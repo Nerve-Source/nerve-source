@@ -11,6 +11,12 @@
 #include <OpenGL/gl.h>
 #include <OpenGL/glext.h>
 #include <IOKit/IOKitLib.h>
+#include <Availability.h>
+
+/// [samuelfzormeister]: ERRATA: they stopped defining this at some point.
+#if MAC_OS_X_VERSION_MIN_REQUIRED > MAC_OS_X_VERSION_10_9
+typedef int32_t CGMouseDelta;
+#endif
 
 #undef MIN
 #undef MAX
@@ -2685,7 +2691,7 @@ GLMRendererInfo::GLMRendererInfo( GLMRendererInfoFields *info )
 		kCGLPFADoubleBuffer, kCGLPFANoRecovery, kCGLPFAAccelerated,
 		kCGLPFADepthSize, 0,
 		kCGLPFAColorSize, 32,
-		kCGLPFARendererID, info->m_rendererID,
+		kCGLPFARendererID, (unsigned int)info->m_rendererID,
 		0
 	};
 	NSOpenGLPixelFormat	*pixFmt		=	[[NSOpenGLPixelFormat alloc] initWithAttributes:(NSOpenGLPixelFormatAttribute*)attribs]; 
@@ -3260,7 +3266,16 @@ void	GLMDisplayDB::PopulateRenderers( void )
 					{
 						// grab the OS version
 						long vMajor = 0;	long vMinor = 0;	long vMinorMinor = 0;
-						
+
+#if MAC_OS_X_VERSION_MIN_REQUIRED >= MAC_OS_X_VERSION_10_10
+						/// [samuelfzormeister]: NSProcessInfo was extended in 10.10 to grant this function.
+						NSProcessInfo *process_info = [NSProcessInfo processInfo];
+						NSOperatingSystemVersion vers = [process_info operatingSystemVersion];
+						vMajor = vers.majorVersion;
+						vMinor = vers.minorVersion;
+						vMinorMinor = vers.patchVersion;
+						[process_info release];			/// [samuelfzormeister]: largely sure ARC isn't on by default...
+#else
 						OSStatus gestalt_err = 0;
 						gestalt_err = Gestalt(gestaltSystemVersionMajor, &vMajor);
 						Assert(!gestalt_err);
@@ -3269,6 +3284,7 @@ void	GLMDisplayDB::PopulateRenderers( void )
 						Assert(!gestalt_err);
 						gestalt_err = Gestalt(gestaltSystemVersionBugFix, &vMinorMinor);
 						Assert(!gestalt_err);
+#endif
 						//encode into one quantity - 10.6.3 becomes 0x000A0603
 						fields.m_osComboVersion = (vMajor << 16) | (vMinor << 8) | (vMinorMinor);
 						if (CommandLine()->FindParm("-fakeleopard"))
