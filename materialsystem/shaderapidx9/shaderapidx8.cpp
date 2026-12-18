@@ -4069,10 +4069,10 @@ void CShaderAPIDx8::ResetRenderState( bool bFullReset )
 
 	// save vertex/pixel shader constant pointers
 	Vector4D *pVectorPixelShaderConstants = m_DesiredState.m_pVectorPixelShaderConstant;
-	int *pBooleanPixelShaderConstants = m_DesiredState.m_pBooleanPixelShaderConstant;
+	BOOL *pBooleanPixelShaderConstants = m_DesiredState.m_pBooleanPixelShaderConstant;
 	IntVector4D *pIntegerPixelShaderConstants = m_DesiredState.m_pIntegerPixelShaderConstant;
 	Vector4D *pVectorVertexShaderConstants = m_DesiredState.m_pVectorVertexShaderConstant;
-	int *pBooleanVertexShaderConstants = m_DesiredState.m_pBooleanVertexShaderConstant;
+	BOOL *pBooleanVertexShaderConstants = m_DesiredState.m_pBooleanVertexShaderConstant;
 	IntVector4D *pIntegerVertexShaderConstants = m_DesiredState.m_pIntegerVertexShaderConstant;
 
 	// DesiredState = DynamicState
@@ -6850,7 +6850,7 @@ void CShaderAPIDx8::NotifyShaderConstantsChangedInRenderPass()
 //-----------------------------------------------------------------------------
 // Sets the boolean registers for vertex shader control flow
 //-----------------------------------------------------------------------------
-void CShaderAPIDx8::SetBooleanVertexShaderConstant( int var, int const* pVec, int numBools, bool bForce )
+void CShaderAPIDx8::SetBooleanVertexShaderConstant( int var, BOOL const* pVec, int numBools, bool bForce )
 {
 	Assert( pVec );
 	Assert( var + numBools <= g_pHardwareConfig->NumBooleanVertexShaderConstants() );
@@ -7242,7 +7242,7 @@ void CShaderAPIDx8::ExecuteCommandBuffer( uint8 *pCmdBuf )
 
 				if ( IsX360() )
 				{
-					SetBooleanPixelShaderConstant( 0, &m_FlashlightState.m_nShadowQuality, 1 );
+					SetBooleanPixelShaderConstant( 0, (const BOOL *)&m_FlashlightState.m_nShadowQuality, 1 );
 				}
 
 				break;
@@ -7887,7 +7887,7 @@ void CShaderAPIDx8::ExecuteInstanceCommandBuffer( const unsigned char *pCmdBuf, 
 //-----------------------------------------------------------------------------
 // Sets the boolean registers for pixel shader control flow
 //-----------------------------------------------------------------------------
-void CShaderAPIDx8::SetBooleanPixelShaderConstant( int var, int const* pVec, int numBools, bool bForce )
+void CShaderAPIDx8::SetBooleanPixelShaderConstant( int var, BOOL const* pVec, int numBools, bool bForce )
 {
 	Assert( pVec );
 	Assert( var + numBools <= g_pHardwareConfig->NumBooleanPixelShaderConstants() );
@@ -11974,7 +11974,7 @@ void CShaderAPIDx8::CommitVertexShaderLighting( CompiledLightingState_t *pLighti
 		SetIntegerVertexShaderConstant( 0, pLightingState->m_VertexShaderLocalLightLoopControl, 1 );
 	}
 
-	SetBooleanVertexShaderConstant( VERTEX_SHADER_LIGHT_ENABLE_BOOL_CONST, pLightingState->m_VertexShaderLocalLightEnable, VERTEX_SHADER_LIGHT_ENABLE_BOOL_CONST_COUNT );
+	SetBooleanVertexShaderConstant( VERTEX_SHADER_LIGHT_ENABLE_BOOL_CONST, (const BOOL *)pLightingState->m_VertexShaderLocalLightEnable, VERTEX_SHADER_LIGHT_ENABLE_BOOL_CONST_COUNT );
 }
 
 void CShaderAPIDx8::CommitPixelShaderLighting( int pshReg, CompiledLightingState_t *pLightingState )

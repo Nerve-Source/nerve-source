@@ -260,7 +260,7 @@ void D3DDeviceWrapper::SubmitIfNotBusy( void )
 
 void D3DDeviceWrapper::UpdateStereoTexture( IDirect3DTexture9 *pTex, bool devLost, bool *pStereoActiveThisFrame )
 {
-#if ( IS_WINDOWS_PC )
+#if ( IS_WINDOWS_PC ) && 0
 	Assert( m_pStereoTexUpdater );
 	if ( m_pStereoTexUpdater )
 	{
