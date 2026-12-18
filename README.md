@@ -1,0 +1,73 @@
+# Nerve Source
+
+This is Nerve Source, named after the nerve to even create this repository/pseudo fork of the Source Engine.
+
+Nerve aims to provide the following:
+1. The upgrade to 64-bit platforms
+2. The modernisation of the codebase
+3. The clean up of the Portal 2 code leak.
+4. The removal of pre-compiled blobs.
+
+## How To Build
+
+### Build Customisation
+
+The build system can be indirectly changed through variables passed to the CMake command invoked in the build process.
+
+The `NERVE_ENABLE_PROJECTS` variable controls what Source projects are enabled. This will eventually expand to the following options:
+- `game`, The actual Source games.
+- `dedicated`, The Source dedicated server.
+- `hammer`, The Hammer editor
+- `tests`, The unit tests for Source.
+
+The `NERVE_ENABLE_GAMES` variable controls what Source games are enabled. As of now, these are the available options:
+- `portal2`, Portal 2.
+
+### Windows
+
+> [!WARNING]
+> The Windows build is currently untested. You will be entirely on your own. Good luck.
+
+A Windows 64-bit build requires Microsoft Visual Studio (tested on 2026), alongside the CMake for Windows distribution, which can be found [here](https://cmake.org/download/), you'll want the MSI installer under 'Binary Distribution'.
+
+You will also need a copy of Perl, see [this page](https://strawberryperl.com)
+
+To build a debug build; it is as easy as the following commands:
+1. `cmake -S . -B build`
+2. `cmake --build build`
+3. `cmake --install build --prefix </path/to/portal2/>`
+
+The Windows build will only compile under MSVC, and not LLVM/clang-cl.
+
+### macOS
+
+Source for macOS (under 64-bit) targets a minimum of macOS 10.15 Catalina and higher, and requries either the Command Line Tools for Xcode, or the full Xcode installation.
+
+CMake can be installed either via [Homebrew](https://brew.sh/) or [MacPorts](https://www.macports.org/).
+
+Homebrew:
+- `brew install cmake`
+
+MacPorts:
+- `sudo port install cmake`
+
+To build a debug build; it is as easy as the following commands:
+1. `cmake -S . -B build`
+2. `cmake --build build`
+3. `cmake --install build --prefix </path/to/portal2/>`
+
+### Linux
+
+On Fedora Linux, the following packages are required:
+- libXcursor-devel
+- libXi-devel
+- libXrandr-devel
+- libXScrnSaver-devel
+- libXtst-devel
+- wayland-devel
+- vulkan-devel (is this really necessary? SDL2 can build w/o VK...)
+- pipewire-devel
+- libGL-devel
+- freetype2-devel
+- libxkbcommon-devel
+- libuuid-devel
