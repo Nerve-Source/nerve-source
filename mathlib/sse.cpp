@@ -58,7 +58,7 @@ _PS_EXTERN_CONST(am_pi_o_2, (float)(M_PI / 2.0));
 _PS_EXTERN_CONST(am_2_o_pi, (float)(2.0 / M_PI));
 _PS_EXTERN_CONST(am_pi_o_4, (float)(M_PI / 4.0));
 _PS_EXTERN_CONST(am_4_o_pi, (float)(4.0 / M_PI));
-_PS_EXTERN_CONST_TYPE(am_sign_mask, int32, 0x80000000);
+_PS_EXTERN_CONST_TYPE(am_sign_mask, int32, (int32)0x80000000);
 _PS_EXTERN_CONST_TYPE(am_inv_sign_mask, int32, ~0x80000000);
 _PS_EXTERN_CONST_TYPE(am_min_norm_pos,int32, 0x00800000);
 _PS_EXTERN_CONST_TYPE(am_mant_mask, int32, 0x7f800000);
@@ -164,7 +164,7 @@ float FASTCALL _SSE_VectorNormalize (Vector& vec)
 }
 
 
-#ifdef _WIN32
+#if defined( _WIN32 ) && !_WIN64
 void FastSinCos( float x, float* s, float* c )  // any x
 {
 	float t4, t8, t12;
@@ -342,7 +342,7 @@ void FastSinCos( float x, float* s, float* c )  // any x
 //#define _PS_CONST(Name, Val) static const ALIGN16 float _ps_##Name[4] ALIGN16_POST = { Val, Val, Val, Val }
 #define _PS_CONST_TYPE(Name, Type, Val) static const ALIGN16 Type _ps_##Name[4] ALIGN16_POST = { Val, Val, Val, Val }
 
-_PS_CONST_TYPE(sign_mask, int, 0x80000000);
+_PS_CONST_TYPE(sign_mask, int, (int)0x80000000);
 _PS_CONST_TYPE(inv_sign_mask, int, ~0x80000000);
 
 
@@ -382,7 +382,7 @@ typedef __m64 v2si;   // vector of 2 int (mmx)
 
 float FastCos( float x )  
 {
-#ifdef _WIN32
+#if defined( _WIN32 ) && !_WIN64
 	float temp;
 	__asm
 	{
@@ -431,7 +431,7 @@ float FastCos( float x )
 		movss   x,    xmm0
 		
 	}
-#elif POSIX
+#elif POSIX || _WIN64
 	
 	v4sf xmm1, xmm2 = _mm_setzero_ps(), xmm3, y;
 	v2si mm0, mm1, mm2, mm3;
@@ -538,7 +538,7 @@ void VectorTransformSSE(const float *in1, const matrix3x4_t& in2, float *out1)
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out1 );
 
-#ifdef _WIN32
+#if defined( _WIN32 ) && !_WIN64
 	__asm
 	{
 		mov eax, in1;
@@ -592,7 +592,7 @@ void VectorRotateSSE( const float *in1, const matrix3x4_t& in2, float *out1 )
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out1 );
 
-#ifdef _WIN32
+#if defined( _WIN32 ) && !_WIN64
 	__asm
 	{
 		mov eax, in1;
@@ -669,7 +669,7 @@ void _declspec(naked) _SSE_VectorMA( const float *start, float scale, const floa
 }
 #endif
 
-#ifdef _WIN32
+#if defined( _WIN32 ) && !_WIN64
 #ifdef PFN_VECTORMA
 void _declspec(naked) __cdecl _SSE_VectorMA( const Vector &start, float scale, const Vector &direction, Vector &dest )
 {
