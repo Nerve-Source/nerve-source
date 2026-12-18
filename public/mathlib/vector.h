@@ -26,7 +26,7 @@
 #include "mathlib/math_pfns.h"
 #endif
 
-#ifndef PLATFORM_PPC // we want our linux with xmm support
+#if !defined(PLATFORM_PPC) && !defined(PLATFORM_ARM64) // we want our linux with xmm support
 // For MMX intrinsics
 #include <xmmintrin.h>
 #endif
@@ -241,7 +241,7 @@ private:
 
 
 
-#define USE_M64S defined( PLATFORM_WINDOWS_PC )
+
 
 
 
@@ -258,7 +258,7 @@ public:
 	void Init(short ix = 0, short iy = 0, short iz = 0, short iw = 0 );
 
 
-#if USE_M64S
+#if defined( PLATFORM_WINDOWS_PC )
 	__m64 &AsM64() { return *(__m64*)&x; }
 	const __m64 &AsM64() const { return *(const __m64*)&x; } 
 #endif
@@ -315,7 +315,7 @@ public:
 	// Initialization
 	void Init(int ix = 0, int iy = 0, int iz = 0, int iw = 0 );
 
-#if USE_M64S
+#if defined( PLATFORM_WINDOWS_PC )
 	__m64 &AsM64() { return *(__m64*)&x; }
 	const __m64 &AsM64() const { return *(const __m64*)&x; } 
 #endif
