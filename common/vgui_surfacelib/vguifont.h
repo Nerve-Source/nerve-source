@@ -27,8 +27,16 @@ typedef CWin32Font font_t;
 #include "ps3font.h"
 typedef CPS3Font font_t;
 #elif defined(OSX)
+#include <AvailabilityMacros.h>
+
+#if MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_15
 #include "osxfont.h"
 typedef COSXFont font_t;
+#else
+#include "macosfont.h"
+typedef CmacOSFont font_t;
+#endif
+
 #elif defined(LINUX)
 #include "linuxfont.h"
 typedef CLinuxFont font_t;
