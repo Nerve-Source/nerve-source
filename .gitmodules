@@ -10,3 +10,6 @@
 [submodule "thirdparty/steamworks"]
 	path = thirdparty/steamworks
 	url = https://github.com/Nerve-Source/nerve-steamworks.git
+[submodule "thirdparty/sse2neon"]
+	path = thirdparty/sse2neon
+	url = https://github.com/DLTcollab/sse2neon.git
