@@ -3337,6 +3337,8 @@ void TextEntry::CopySelected()
 	}
 }
 
+#undef SendMessage
+
 //-----------------------------------------------------------------------------
 // Purpose: Pastes the selected chars from the clipboard into the text buffer
 //			truncates if text is longer than our _maxCharCount

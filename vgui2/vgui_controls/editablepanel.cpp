@@ -995,6 +995,8 @@ void EditablePanel::SetDialogVariable(const char *varName, float value)
 	ForceSubPanelsToUpdateWithNewDialogVariables();
 }
 
+#undef SendMessage
+
 //-----------------------------------------------------------------------------
 // Purpose: redraws child panels with new localization vars
 //-----------------------------------------------------------------------------

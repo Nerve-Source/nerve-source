@@ -12,7 +12,9 @@
 #pragma once
 #endif
 
+#if !defined( null ) && !defined (__OBJC__)
 #define null 0L
+#endif
 
 #ifndef NULL
 #ifdef __cplusplus
@@ -49,7 +51,11 @@ namespace vgui
 {
 // handle to an internal vgui panel
 // this is the only handle to a panel that is valid across dll boundaries
+#if ( __SIZEOF_POINTER__ == 8 ) || defined( _WIN64 )
+typedef unsigned long long VPANEL;
+#else
 typedef unsigned int VPANEL;
+#endif
 
 // handles to vgui objects
 // NULL values signify an invalid value

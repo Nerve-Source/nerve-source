@@ -15,6 +15,10 @@
 //#include "tier1/utlvector.h"
 #include "dmxloader/dmxelement.h"
 
+#ifdef GetClassName
+#undef GetClassName
+#endif
+
 namespace vgui
 {
 
@@ -50,7 +54,11 @@ class __virtual_inheritance Panel; // needs to be virtual so the compile knows t
 class Panel;
 #endif
 
+#if ( __SIZEOF_POINTER__ == 8 ) || defined( _WIN64 )
+typedef unsigned long long VPANEL;
+#else
 typedef unsigned int VPANEL;
+#endif
 typedef void (Panel::*MessageFunc_t)(void);
 
 //-----------------------------------------------------------------------------

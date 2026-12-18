@@ -1552,6 +1552,8 @@ Panel *Panel::FindSiblingByName(const char *siblingName)
 	return NULL;
 }
 
+#undef SendMessage
+
 //-----------------------------------------------------------------------------
 // Purpose: Dispatches immediately a message to the parent
 //-----------------------------------------------------------------------------

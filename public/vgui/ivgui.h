@@ -17,6 +17,10 @@
 
 #include "appframework/iappsystem.h"
 
+#ifdef PostMessage
+#undef PostMessage
+#endif
+
 class KeyValues;
 
 namespace vgui

@@ -805,6 +805,8 @@ void PropertySheet::SetTabWidth(int pixels)
 	InvalidateLayout();
 }
 
+#undef SendMessage
+
 //-----------------------------------------------------------------------------
 // Purpose: reloads the data in all the property page
 //-----------------------------------------------------------------------------
