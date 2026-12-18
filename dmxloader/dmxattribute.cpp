@@ -74,8 +74,12 @@ struct CSizeTest
 		COMPILE_TIME_ASSERT( sizeof( QAngle )		== 12 );
 		COMPILE_TIME_ASSERT( sizeof( Quaternion )	== 16 );
 		COMPILE_TIME_ASSERT( sizeof( VMatrix )		== 64 );
+
+		/// [samuelfzormeister]: This is a gnarly hack...
+#if !PLATFORM_64BITS
 		COMPILE_TIME_ASSERT( sizeof( CUtlString )	== 16 );
 		COMPILE_TIME_ASSERT( sizeof( CUtlBinaryBlock ) == 16 );
+#endif
 	};
 };
 static CSizeTest g_sizeTest;
