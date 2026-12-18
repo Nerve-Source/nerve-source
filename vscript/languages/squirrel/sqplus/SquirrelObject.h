@@ -71,12 +71,12 @@ public:
 	SquirrelObject GetValue(const SQChar *key) const;
 	BOOL Exists(const SQChar *key) const;
 	FLOAT GetFloat(const SQChar *key) const;
-	INT GetInt(const SQChar *key) const;
+	SQInteger GetInt(const SQChar *key) const;
 	const SQChar *GetString(const SQChar *key) const;
 	bool GetBool(const SQChar *key) const;
 	SquirrelObject GetValue(INT key) const;
 	FLOAT GetFloat(INT key) const;
-	INT GetInt(INT key) const;
+	SQInteger GetInt(INT key) const;
 	const SQChar *GetString(INT key) const;
 	bool GetBool(INT key) const;
 	SquirrelObject GetAttributes(const SQChar *key = NULL);
