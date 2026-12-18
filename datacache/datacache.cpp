@@ -34,6 +34,10 @@
 extern uint32 gMinAllocSize;
 #endif //_PS3
 
+#ifdef UnlockResource
+#undef UnlockResource
+#endif
+
 //-----------------------------------------------------------------------------
 // Singleton
 //-----------------------------------------------------------------------------

@@ -59,7 +59,7 @@ private:
 	void FixupResourceName( const char *pResourceName, char *pBuf, int nBufLen );
 
 	CUtlVector< ResourceInfo_t > m_ResourceLists;
-	int m_pLimitAccess[MAX_THREADS];
+	intp m_pLimitAccess[MAX_THREADS];
 	unsigned long m_pThread[MAX_THREADS];
 	int m_nThreadCount;
 	CThreadMutex m_Mutex;
@@ -152,7 +152,7 @@ void CResourceAccessControl::FixupResourceName( const char *pResourceName, char 
 //-----------------------------------------------------------------------------
 ResourceList_t CResourceAccessControl::CreateResourceList( const char *pDebugName )
 {
-	int nIndex = m_ResourceLists.AddToTail();
+	intp nIndex = m_ResourceLists.AddToTail();
 	m_ResourceLists[nIndex].m_DebugName.Set( pDebugName );
 	return (ResourceList_t)nIndex;
 }
@@ -165,7 +165,7 @@ void CResourceAccessControl::DestroyAllResourceLists( )
 
 void CResourceAccessControl::AddResource( ResourceList_t hResourceList, ResourceTypeOld_t nType, const char *pResourceName )
 {
-	int nIndex = (int)hResourceList;
+	int nIndex = (intp)hResourceList;
 	int nSubIndex = m_ResourceLists[nIndex].m_Resources[nType].AddToTail();
 
 	char pBuf[MAX_PATH];
@@ -185,7 +185,7 @@ void CResourceAccessControl::LimitAccess( ResourceList_t hResourceList )
 		return;
 	}
 
-	m_pLimitAccess[nIndex] = (int)hResourceList;
+	m_pLimitAccess[nIndex] = (intp)hResourceList;
 }
 
 bool CResourceAccessControl::IsAccessAllowed( ResourceTypeOld_t nType, const char *pResourceName )
