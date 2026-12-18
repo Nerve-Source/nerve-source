@@ -4,6 +4,8 @@
 //
 //=============================================================================//
 
+#include "tier0/platform.h"
+
 #ifdef IS_WINDOWS_PC
 #include <windows.h>
 #endif
@@ -19,13 +21,18 @@
 #include "tier1/utlmemory.h"
 #include "tier1/strtools.h"
 #include "mathlib/compressed_vector.h"
-#include "nvtc.h"
+//#include "nvtc.h"		[samuelfzormeister]: Proprietary library. Removed for obvious reasons.
 
-#if defined( POSIX ) && !defined( _PS3 )
-typedef int32 *DWORD_PTR;
-#endif
+//#if defined( POSIX ) && !defined( _PS3 )
+//typedef intp *DWORD_PTR;
+//#endif
 
-#include "ati_compress.h"
+///
+/// [samuelfzormeister]: AMD's Compressonator library is basically just the ATI one on steroids, and open-source.
+///						 I'm not sure if any other Source derivates (ex: Strata) also make use of this library
+///						 or if they use the proprietary blobs. I'd assume otherwise.
+///
+#include "Compressonator.h"
 #include "bitmap/floatbitmap.h"
 
 // Should be last include
@@ -852,6 +859,7 @@ static void ConvertFromATIxN( const uint8 *src, CDestPixel *dst, int width, int 
 	}
 }
 
+#if 0
 static uint32 GetDXTCEncodeType( ImageFormat imageFormat )
 {
 	switch ( imageFormat )
@@ -866,6 +874,33 @@ static uint32 GetDXTCEncodeType( ImageFormat imageFormat )
 		return S3TC_ENCODE_RGB_FULL | S3TC_ENCODE_ALPHA_INTERPOLATED;
 	default:
 		return 0;
+	}
+}
+#endif
+
+CMP_FORMAT GetCompressonatorFormat ( ImageFormat imageFormat )
+{
+	switch ( imageFormat )
+	{
+	case IMAGE_FORMAT_RGBA8888:
+		return CMP_FORMAT_RGBA_8888;
+	case IMAGE_FORMAT_RGB888:
+		return CMP_FORMAT_RGB_888;
+	case IMAGE_FORMAT_ARGB8888:
+		return CMP_FORMAT_ARGB_8888;
+	case IMAGE_FORMAT_BGRA8888:
+		return CMP_FORMAT_BGRA_8888;
+	case IMAGE_FORMAT_BGRX8888:
+		return CMP_FORMAT_BGR_888;
+	case IMAGE_FORMAT_DXT1:
+	case IMAGE_FORMAT_DXT1_ONEBITALPHA:
+		return CMP_FORMAT_DXT1;
+	case IMAGE_FORMAT_DXT3:
+		return CMP_FORMAT_DXT3;
+	case IMAGE_FORMAT_DXT5:
+		return CMP_FORMAT_DXT5;
+	default:
+		return CMP_FORMAT_Unknown;
 	}
 }
 
@@ -885,17 +920,18 @@ bool ConvertToATIxN(  const uint8 *src, ImageFormat srcImageFormat,
 		return false;
 
 	// Define source image parameters and copy the bits into buffer
-	ATI_TC_Texture srcTexture;
+	CMP_Texture srcTexture;
 	srcTexture.dwSize = sizeof( srcTexture );
 	srcTexture.dwWidth = width;
 	srcTexture.dwHeight = height;
 	srcTexture.dwPitch = srcStride;
-	srcTexture.format = ATI_TC_FORMAT_ARGB_8888;
-	srcTexture.dwDataSize = ATI_TC_CalculateBufferSize( &srcTexture );
-	srcTexture.pData = (ATI_TC_BYTE*) malloc( srcTexture.dwDataSize );
+	srcTexture.format = GetCompressonatorFormat(srcImageFormat);
+	srcTexture.dwDataSize = CMP_CalculateBufferSize( &srcTexture );
+	srcTexture.pData = (CMP_BYTE*) malloc( srcTexture.dwDataSize );
 	memcpy( srcTexture.pData, src, srcTexture.dwDataSize );
+	Assert(srcTexture.format != CMP_FORMAT_Unknown);
 
-	ATI_TC_Texture destTexture;
+	CMP_Texture destTexture;
 	destTexture.dwSize = sizeof( destTexture );
 	destTexture.dwWidth = width;
 	destTexture.dwHeight = height;
@@ -903,22 +939,22 @@ bool ConvertToATIxN(  const uint8 *src, ImageFormat srcImageFormat,
 
 	if ( bDXT5GA )
 	{
-		destTexture.format = ATI_TC_FORMAT_ATI2N_DXT5;
+		destTexture.format = CMP_FORMAT_ATI2N_DXT5;
 	}
 	else
 	{
-		destTexture.format = dstImageFormat == IMAGE_FORMAT_ATI2N ? ATI_TC_FORMAT_ATI2N : ATI_TC_FORMAT_ATI1N;	// Assume it can only be one of these two...
+		destTexture.format = dstImageFormat == IMAGE_FORMAT_ATI2N ? CMP_FORMAT_ATI2N : CMP_FORMAT_ATI1N;	// Assume it can only be one of these two...
 	}
 
-	destTexture.dwDataSize = ATI_TC_CalculateBufferSize( &destTexture );
-	destTexture.pData = (ATI_TC_BYTE*) dst;
+	destTexture.dwDataSize = CMP_CalculateBufferSize( &destTexture );
+	destTexture.pData = (CMP_BYTE*) dst;
 
-	ATI_TC_CompressOptions tcOptions;
-	ATI_TC_CompressOptions *pOptions = NULL;
+	CMP_CompressOptions tcOptions;
+	CMP_CompressOptions *pOptions = NULL;
 
 	if ( bDXT5GA )
 	{
-		tcOptions.dwSize = sizeof( ATI_TC_CompressOptions );
+		tcOptions.dwSize = sizeof( CMP_CompressOptions );
 		tcOptions.bUseChannelWeighting = true;
 		tcOptions.fWeightingRed = 1;
 		tcOptions.fWeightingGreen = 1;
@@ -929,11 +965,11 @@ bool ConvertToATIxN(  const uint8 *src, ImageFormat srcImageFormat,
 		pOptions = &tcOptions;
 	}
 
-	ATI_TC_ERROR errATI = ATI_TC_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );	// Convert it!
+	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );	// Convert it!
 	
 	free( srcTexture.pData );																				// Free temporary buffers
 
-	if ( errATI != ATI_TC_OK )
+	if ( errATI != CMP_OK )
 		return false;
 
 	return true;
@@ -948,7 +984,7 @@ bool ConvertToDXT(  const uint8 *src, ImageFormat srcImageFormat,
  					uint8 *dst, ImageFormat dstImageFormat, 
 					int width, int height, int srcStride, int dstStride )
 {
-#if !defined( _X360 ) && !defined( POSIX )
+#if !defined( _X360 ) && !defined( POSIX ) && 0
 	// from rgb(a) to dxtN
 	if( srcStride != 0 || dstStride != 0 )
 		return false;
@@ -1017,8 +1053,46 @@ bool ConvertToDXT(  const uint8 *src, ImageFormat srcImageFormat,
 	S3TCencode( &descIn, NULL, &descOut, dst, dwEncodeType, weight );
 	return true;
 #else
-	Assert( 0 );
-	return false;
+	// from rgb(a) to ATIxN
+	if( srcStride != 0 || dstStride != 0 )
+		return false;
+
+	// Define source image parameters and copy the bits into buffer
+	CMP_Texture srcTexture;
+	srcTexture.dwSize = sizeof( srcTexture );
+	srcTexture.dwWidth = width;
+	srcTexture.dwHeight = height;
+	srcTexture.dwPitch = srcStride;
+	srcTexture.format = GetCompressonatorFormat(srcImageFormat);
+	srcTexture.dwDataSize = CMP_CalculateBufferSize( &srcTexture );
+	srcTexture.pData = (CMP_BYTE*) malloc( srcTexture.dwDataSize );
+	memcpy( srcTexture.pData, src, srcTexture.dwDataSize );
+	Assert(srcTexture.format != CMP_FORMAT_Unknown);
+
+	CMP_Texture destTexture;
+	destTexture.dwSize = sizeof( destTexture );
+	destTexture.dwWidth = width;
+	destTexture.dwHeight = height;
+	destTexture.dwPitch = 0;
+	destTexture.format = GetCompressonatorFormat(dstImageFormat);
+	Assert(destTexture.format != CMP_FORMAT_Unknown);
+
+	CMP_CompressOptions tcOptions;
+	CMP_CompressOptions *pOptions = NULL;
+
+	if (srcImageFormat == IMAGE_FORMAT_DXT1_ONEBITALPHA) {
+		tcOptions.bDXT1UseAlpha = 1;
+		pOptions = &tcOptions;
+	}
+
+	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );
+	
+	free( srcTexture.pData );
+
+	if ( errATI != CMP_OK )
+		return false;
+
+	return true;
 #endif
 }
 
