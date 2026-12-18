@@ -4281,6 +4281,12 @@ FORCEINLINE i32x4 IntShiftLeftWordSIMD(const i32x4 &vSrcA, const i32x4 &vSrcB)
 // like this.
 FORCEINLINE void ConvertStoreAsIntsSIMD(intx4 * RESTRICT pDest, const fltx4 &vSrc)
 {
+#if __SSE2__ || defined (COMPILER_MSVC64)
+	/// [samuelfzormeister]: I think for modern platforms, we should prefer SSE2 over MMX.
+	///						 This should in theory do the exact same function.
+	__m128i conv = _mm_cvttps_epi32(vSrc);
+	*reinterpret_cast<__m128i *>(&(*pDest)[0]) = conv;
+#else
 	__m64 bottom = _mm_cvttps_pi32( vSrc );
 	__m64 top    = _mm_cvttps_pi32( _mm_movehl_ps(vSrc,vSrc) );
 
@@ -4288,6 +4294,7 @@ FORCEINLINE void ConvertStoreAsIntsSIMD(intx4 * RESTRICT pDest, const fltx4 &vSr
 	*reinterpret_cast<__m64 *>(&(*pDest)[2]) = top;
 
 	_mm_empty();
+#endif
 }
 
 
@@ -4304,7 +4311,7 @@ FORCEINLINE void RotateLeftDoubleSIMD( fltx4 &a, fltx4 &b )
 
 // // Some convenience operator overloads, which are just aliasing the functions above.
 // Unneccessary on 360, as you already have them from xboxmath.h (same for PS3 PPU and SPU)
-#if !defined(PLATFORM_PPC) && !defined( POSIX ) && !defined(SPU)
+#if !defined(PLATFORM_PPC) && !defined( POSIX ) && !defined(SPU) && !defined (__clang__)
 #if 1  // TODO: verify generation of non-bad code. 
 // Componentwise add
 FORCEINLINE fltx4 operator+( FLTX4 a, FLTX4 b )

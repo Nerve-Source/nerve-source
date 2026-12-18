@@ -16,6 +16,11 @@
 #include "mathlib/math_pfns.h"
 #include "mathlib/fltx4.h"
 
+#if COMPILER_MSVC64
+#include <cmath>
+#include <cstdlib>
+#endif
+
 #ifndef ALIGN8_POST
 #define ALIGN8_POST
 #endif
@@ -384,8 +389,8 @@ void inline SinCos( float radians, float * RESTRICT sine, float * RESTRICT cosin
 		fstp DWORD PTR [edx]
 		fstp DWORD PTR [eax]
 	}
-#elif defined( GNUC )
-	register double __cosr, __sinr;
+#elif defined( GNUC ) && !defined (PLATFORM_ARM64)
+	double __cosr, __sinr;
  	__asm __volatile__ ("fsincos" : "=t" (__cosr), "=u" (__sinr) : "0" (double(radians)));
 
   	*sine = __sinr;
@@ -1257,10 +1262,12 @@ FORCEINLINE int RoundFloatToInt(float f)
 		fld f
 		fistp nResult
 	}
-#elif GNUC
+#elif GNUC && !defined (PLATFORM_ARM64)
 	__asm __volatile__ (
 		"fistpl %0;": "=m" (nResult): "t" (f) : "st"
 	);
+#elif GNUC && defined (PLATFORM_ARM64)
+	nResult = vcvtas_s32_f32(f);
 #else
 	nResult = static_cast<int>(f);
 #endif
@@ -1298,10 +1305,12 @@ FORCEINLINE unsigned char RoundFloatToByte(float f)
 		fld f
 		fistp nResult
 	}
-#elif GNUC
+#elif GNUC && !PLATFORM_ARM64
 	__asm __volatile__ (
 		"fistpl %0;": "=m" (nResult): "t" (f) : "st"
 	);
+#elif GNUC && defined (PLATFORM_ARM64)
+	nResult = (vcvtas_u32_f32(f) & 0x000000FF);
 #else
 	nResult = static_cast<unsigned int> (f) & 0xff;
 #endif
@@ -1341,11 +1350,14 @@ FORCEINLINE unsigned long RoundFloatToUnsignedLong(float f)
 		fistp       qword ptr nResult
 	}
 	return *((unsigned long*)nResult);
-#elif defined( COMPILER_GCC )
+#elif defined( COMPILER_GCC ) && !defined (PLATFORM_ARM64)
 	unsigned char nResult[8];
 	__asm __volatile__ (
 		"fistpl %0;": "=m" (nResult): "t" (f) : "st"
 	);
+	return *((unsigned long*)nResult);
+#elif defined( COMPILER_GCC ) && defined (PLATFORM_ARM64)
+	uint64 nResult = (vcvtas_u64_f32(f) & 0x000000FF);
 	return *((unsigned long*)nResult);
 #else
 	return static_cast<unsigned long>(f);
