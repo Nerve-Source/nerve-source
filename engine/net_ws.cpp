@@ -1234,6 +1234,13 @@ bool NET_GetLong( const int sock, netpacket_t *packet )
 
 	// Copy the incoming data to the appropriate place in the buffer
 	offset = (packetNumber * nSplitSizeMinusHeader);
+	if ((size > NET_MAX_MESSAGE)) {
+		Msg( "NET_GetLong: someone tried to fuck up our memcpy! (triggering var: size)\n" );
+		return false;
+	} else if ((offset > NET_MAX_MESSAGE)) {
+		Msg( "NET_GetLong: someone tried to fuck up our memcpy! (triggering var: offset)\n" );
+		return false;
+	}
 	memcpy( entry->netsplit.buffer + offset, packet->data + sizeof(SPLITPACKET), size );
 	
 	// Have we received all of the pieces to the packet?

@@ -1883,6 +1883,15 @@ bool CBaseClientState::ProcessCreateStringTable( SVC_CreateStringTable *msg )
 		unsigned int msgUncompressedSize = msg->m_DataIn.ReadLong();
 		unsigned int msgCompressedSize = msg->m_DataIn.ReadLong();
 		unsigned int uncompressedSize = msgUncompressedSize;
+		unsigned int padUncompressedSize = PAD_NUMBER( msgUncompressedSize, 4 );
+		unsigned int padCompressedSize = PAD_NUMBER( msgCompressedSize, 4 );
+		
+		/// [samuelfzormeister]: Check that we didn't accidentally incite an overflow...
+		if ((padUncompressedSize < uncompressedSize) || (padCompressedSize < msgCompressedSize)) {
+			COM_TimestampedLog( " CBaseClientState::ProcessCreateStringTable: Bad string table? (0x%08x vs 0x%08x) and (0x%08x vs 0x%8x)", 
+								uncompressedSize, padUncompressedSize, msgCompressedSize, padCompressedSize);
+			return false;
+		}
 
 		// allocate buffer for uncompressed data, align to 4 bytes boundary
 		char *uncompressedBuffer = new char[PAD_NUMBER( msgUncompressedSize, 4 )];

@@ -299,15 +299,20 @@ bool CGameClient::ProcessMove(CLC_Move *msg)
 	return true;
 }
 
+/// [samuelfzormeister]: See https://hackerone.com/reports/733267
 bool CGameClient::ProcessVoiceData( CLC_VoiceData *msg )
 {
-	char voiceDataBuffer[4096];
+	/// [samuelfzormeister] :troll: Also, assume we want 8-byte boundaries.
+	char * voiceDataBuffer = (char *)MemAlloc_AllocAligned(Bits2Bytes(msg->m_nLength), 8);
 
 	msg->m_DataIn.ReadBits( voiceDataBuffer, msg->m_nLength );
 
 	serverGameClients->ClientVoice( edict );
 
 	SV_BroadcastVoiceData( this, Bits2Bytes(msg->m_nLength), voiceDataBuffer, msg->m_xuid ); // length is in bits
+
+	/// [samuelfzormeister]: We're not idiots. Clean up after ourself.
+	MemAlloc_FreeAligned(voiceDataBuffer);
 
 	return true;
 }
