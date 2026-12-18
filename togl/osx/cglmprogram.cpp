@@ -95,7 +95,7 @@ CGLMProgram::~CGLMProgram( )
 	GLMShaderDesc *glslDesc = &m_descs[kGLMGLSL];
 	if (glslDesc->m_object.glsl)
 	{
-		gGL->glDeleteShader( (uint)glslDesc->m_object.glsl );	// why do I need a cast here again ?
+		gGL->glDeleteShader( (uintp)glslDesc->m_object.glsl );	// why do I need a cast here again ?
 		GLMCheckError();
 		glslDesc->m_object.glsl = 0;
 	}
@@ -691,7 +691,7 @@ void	CGLMProgram::LogSlow( EGLMProgramLang lang )
 				m_type==kGLMVertexProgram ? "VS" : "FS",
 			        this,
 				lang==kGLMGLSL ? "GLSL" : "ARB",
-				(int)(lang==kGLMGLSL ? (int)desc->m_object.glsl : (int)desc->m_object.arb),
+				(int)(lang==kGLMGLSL ? (intp)desc->m_object.glsl : (intp)desc->m_object.arb),
 				m_text
 		);
 	}
@@ -704,7 +704,7 @@ void	CGLMProgram::LogSlow( EGLMProgramLang lang )
 					m_type==kGLMVertexProgram ? "VS" : "FS",
 					this,
 					lang==kGLMGLSL ? "GLSL" : "ARB",
-					(int)(lang==kGLMGLSL ? (int)desc->m_object.glsl : (int)desc->m_object.arb),
+					(int)(lang==kGLMGLSL ? (intp)desc->m_object.glsl : (intp)desc->m_object.arb),
 					desc->m_slowMark+1
 			);
 		}
