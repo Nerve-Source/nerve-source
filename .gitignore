@@ -8,3 +8,4 @@ common/.DS_Store
 *.o
 *.exp
 .DS_Store
+build
