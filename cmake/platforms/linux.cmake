@@ -37,6 +37,9 @@ else()
     set(NERVE_PLATFORM_NAME linux32)
 endif()
 
+find_package(Freetype)
+find_package(Fontconfig)
+
 function(nerve_platform_defaults target)
     get_target_property(type ${target} TYPE)
 

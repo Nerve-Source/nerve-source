@@ -40,11 +40,6 @@ function(nerve_posix_defaults target)
         COMPILER_GCC            # Despite the fact that clang is not GCC, we still declare it as such. They're compatible enough.
     )
 
-    target_compile_options(${target} PRIVATE 
-        -Wno-inconsistent-missing-override
-        -Wno-declaration-after-statement
-    )
-
     target_compile_options(${target} PRIVATE
         -fpermissive
     )
@@ -63,6 +58,14 @@ function(nerve_posix_defaults target)
             -Wno-deprecated-declarations
             -Wno-writable-strings
             -Wno-null-conversion
+            -Wno-inconsistent-missing-override
+            -Wno-declaration-after-statement
+        )
+    elseif(CMAKE_CXX_COMPILER_ID STREQUAL GNU)
+        target_compile_options(${target} PRIVATE 
+            -Wno-ignored-attributes
+            -Wno-write-strings
+            -Wno-attributes
         )
     endif()
 endfunction()
