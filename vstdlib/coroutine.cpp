@@ -412,7 +412,12 @@ void Coroutine_ReleaseThreadMemory()
 {
 	AUTO_LOCK( g_ThreadMutexCoroutineMgr );
 
+#if VSTDLIB_DIRTY_DIRTY_DIRTY_WHY_ROOM_SO_MESSY_QUESTION
+	/// [samuelfzormeister]: We have to cast to intp to satisfy an ambiguous operator call...
+	if ( g_ThreadLocalCoroutineMgr != (intp)NULL )
+#else
 	if ( g_ThreadLocalCoroutineMgr != NULL )
+#endif
 	{
 		int iCoroutineMgr = g_VecPCoroutineMgr.Find( g_ThreadLocalCoroutineMgr );
 		delete g_VecPCoroutineMgr[iCoroutineMgr];
