@@ -11,13 +11,17 @@
 #include <math.h>
 #include <malloc.h>
 #include <tier0/dbg.h>
-#include <vgui/ISurface.h>
+#include <vgui/isurface.h>
 #include <tier0/mem.h>
 #include <utlbuffer.h>
 #include <vstdlib/vstrtools.h>
 
+#include <Availability.h>
+
 #include "vgui_surfacelib/osxfont.h"
 #include "FontEffects.h"
+
+#if MAC_OS_X_VERSION_MIN_REQUIRED < MAC_OS_X_VERSION_10_15
 
 #define DEBUG_FONT_CREATE 0
 
@@ -819,3 +823,5 @@ void COSXFont::Validate( CValidator &validator, char *pchName )
 	validator.Pop();
 }
 #endif // DBGFLAG_VALIDATE
+
+#endif
