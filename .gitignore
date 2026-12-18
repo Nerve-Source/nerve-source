@@ -1,0 +1,10 @@
+*.lib
+*.a
+*.dylib
+common/.DS_Store
+*.so
+*.pdb
+*.dll
+*.o
+*.exp
+.DS_Store
