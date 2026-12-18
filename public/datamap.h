@@ -84,7 +84,7 @@ public:
 		SIZE = 0
 	};
 
-	static int FieldSize( )
+	static size_t FieldSize( )
 	{
 		return 0;
 	}
@@ -276,7 +276,7 @@ struct typedescription_t
 {
 	fieldtype_t			fieldType;
 	const char			*fieldName;
-	int					fieldOffset; // Local offset value
+	size_t				fieldOffset; // Local offset value
 	unsigned short		fieldSize;
 	short				flags;
 	// the name of the variable in the map/fgd data, or the name of the action
