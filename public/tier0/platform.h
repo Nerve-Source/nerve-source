@@ -105,6 +105,7 @@
 	#include <memory.h>
 	#include <limits.h>
 	#include <float.h>
+	#include <stdint.h>
 	#include <stdlib.h>
 	#include <string.h>
 #ifdef OSX
