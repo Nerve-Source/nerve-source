@@ -1,21 +1,21 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
 // $NoKeywords: $
 //=============================================================================//
 
-#include <vgui/ISurface.h>
+#include <vgui/isurface.h>
 #include "memorybitmap.h"
 #include <string.h>
 #include <stdlib.h>
-#include "MatSystemSurface.h"
-#include "materialsystem/IMaterialVar.h"
-#include "materialsystem/ITexture.h"
+#include "matsystemsurface.h"
+#include "materialsystem/imaterialvar.h"
+#include "materialsystem/itexture.h"
 #include "bitmap/imageformat.h"
 #include "vtf/vtf.h"
-#include "KeyValues.h"
-#include "vgui_surfacelib/TextureDictionary.h"
+#include "keyvalues.h"
+#include "vgui_surfacelib/texturedictionary.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
