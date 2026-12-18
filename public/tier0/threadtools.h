@@ -402,6 +402,21 @@ PLATFORM_INTERFACE void ThreadNotifySyncReleasing(void *p);
 #endif
 
 //-----------------------------------------------------------------------------
+// [samuelfzormeister]: Platform defaults... by god...
+//-----------------------------------------------------------------------------
+#if PLATFORM_64BITS
+#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf64
+#define PlatformThreadInterlockedExchange ThreadInterlockedExchange64
+#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement64
+#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd64
+#else
+#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf
+#define PlatformThreadInterlockedExchange ThreadInterlockedExchange
+#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement
+#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd
+#endif
+
+//-----------------------------------------------------------------------------
 // Encapsulation of a thread local datum (needed because THREAD_LOCAL doesn't
 // work in a DLL loaded with LoadLibrary()
 //-----------------------------------------------------------------------------
@@ -560,6 +575,8 @@ private:
 		bool        operator !() const							{ return (!Get()); }
 		bool        operator!=( int i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() != NULL); }
 		bool        operator==( int i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() == NULL); }
+		bool        operator!=( intp i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() != NULL); }
+		bool        operator==( intp i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() == NULL); }
 		bool		operator==( const void *p ) const			{ return (Get() == p); }
 		bool		operator!=( const void *p ) const			{ return (Get() != p); }
 		bool		operator==( const T *p ) const				{ return operator==((const void*)p); }
@@ -674,7 +691,7 @@ template <typename T>
 class CInterlockedPtr
 {
 public:
-	CInterlockedPtr() : m_value( 0 ) 				{ COMPILE_TIME_ASSERT( sizeof(T *) == sizeof(int32) ); /* Will need to rework operator+= for 64 bit */ }
+	CInterlockedPtr() : m_value( 0 ) 				{ COMPILE_TIME_ASSERT( sizeof(T *) == sizeof(intp) ); /* Will need to rework operator+= for 64 bit */ }
 	CInterlockedPtr( T *value ) : m_value( value ) 	{}
 
 	operator T *() const			{ return m_value; }
@@ -683,21 +700,21 @@ public:
 	bool operator==( T *rhs ) const	{ return ( m_value == rhs ); }
 	bool operator!=( T *rhs ) const	{ return ( m_value != rhs ); }
 
-	T *operator++()					{ return ((T *)ThreadInterlockedExchangeAdd( (int32 *)&m_value, sizeof(T) )) + 1; }
-	T *operator++(int)				{ return (T *)ThreadInterlockedExchangeAdd( (int32 *)&m_value, sizeof(T) ); }
+	T *operator++()					{ return ((T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, sizeof(T) )) + 1; }
+	T *operator++(int)				{ return (T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, sizeof(T) ); }
 
-	T *operator--()					{ return ((T *)ThreadInterlockedExchangeAdd( (int32 *)&m_value, -sizeof(T) )) - 1; }
-	T *operator--(int)				{ return (T *)ThreadInterlockedExchangeAdd( (int32 *)&m_value, -sizeof(T) ); }
+	T *operator--()					{ return ((T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, -sizeof(T) )) - 1; }
+	T *operator--(int)				{ return (T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, -sizeof(T) ); }
 
 	bool AssignIf( T *conditionValue, T *newValue )	{ return ThreadInterlockedAssignPointerToConstIf( (void const **) &m_value, (void const *) newValue, (void const *) conditionValue ); }
 
 	T *operator=( T *newValue )		{ ThreadInterlockedExchangePointerToConst( (void const **) &m_value, (void const *) newValue ); return newValue; }
 
-	void operator+=( int add )		{ ThreadInterlockedExchangeAdd( (int32 *)&m_value, add * sizeof(T) ); }
+	void operator+=( int add )		{ PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, add * sizeof(T) ); }
 	void operator-=( int subtract )	{ operator+=( -subtract ); }
 
 	// Atomic add is like += except it returns the previous value as its return value
-	T *AtomicAdd( int add ) { return ( T * ) ThreadInterlockedExchangeAdd( (int32 *)&m_value, add * sizeof(T) ); }
+	T *AtomicAdd( int add ) { return ( T * ) PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, add * sizeof(T) ); }
 
 	T *operator+( int rhs ) const		{ return m_value + rhs; }
 	T *operator-( int rhs ) const		{ return m_value - rhs; }

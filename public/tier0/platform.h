@@ -1121,7 +1121,7 @@ PLATFORM_INTERFACE void Plat_MessageBox( const char *pTitle, const tchar *pMessa
 #define _wtoi64(arg) wcstoll(arg, NULL, 10)
 
 #ifndef _PS3
-typedef uint32 HMODULE;
+typedef uintp HMODULE;
 #endif
 typedef void *HANDLE;
 #define __cdecl
@@ -1596,12 +1596,12 @@ inline uint64 Plat_Rdtsc()
 	public:
 
 // Define a reasonable operator=
-#define IMPLEMENT_OPERATOR_EQUAL( _classname )			\
-	public:												\
-		_classname &operator=( const _classname &src )	\
-		{												\
-			memcpy( this, &src, sizeof(_classname) );	\
-			return *this;								\
+#define IMPLEMENT_OPERATOR_EQUAL( _classname )					\
+	public:														\
+		_classname &operator=( const _classname &src )			\
+		{														\
+			memcpy( (void*)this, &src, sizeof(_classname) );	\
+			return *this;										\
 		}
 	
 // Processor Information:
