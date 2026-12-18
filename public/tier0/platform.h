@@ -55,6 +55,9 @@
 #define PLATFORM_PPC 1
 #endif
 
+#if defined( __arm64__ ) || defined( __aarch64__ )
+#define PLATFORM_ARM64	1
+#endif
 
 #ifdef COMPILER_MSVC
 #pragma once
@@ -1587,6 +1590,9 @@ inline uint64 Plat_Rdtsc()
 	uint32 lo, hi;
 	__asm__ __volatile__ ( "rdtsc" : "=a" (lo), "=d" (hi));
 	return ( ( ( uint64 )hi ) << 32 ) | lo;
+#elif defined (__arm64__)
+	uint64 val;
+	__asm__	 __volatile__ ( "mrs %0, CNTVCT_EL0" : "=r"(val) :: "memory" );
 #else
 #error
 #endif
