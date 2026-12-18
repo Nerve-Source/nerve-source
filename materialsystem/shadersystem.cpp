@@ -420,7 +420,7 @@ bool CShaderSystem::LoadShaderDLL( const char *pFullPath )
 // Instead of including windows.h
 extern "C"
 {
-	extern void * __stdcall GetProcAddress( void *hModule, const char *pszProcName );
+	extern FARPROC __stdcall GetProcAddress( HMODULE hModule, const char *pszProcName );
 };
 #endif
 
@@ -431,7 +431,7 @@ void CShaderSystem::VerifyBaseShaderDLL( CSysModule *pModule )
 
 	unsigned char *testData1 = new unsigned char[SHADER_DLL_VERIFY_DATA_LEN1];
 
-	ShaderDLLVerifyFn fn = (ShaderDLLVerifyFn)GetProcAddress( (void *)pModule, SHADER_DLL_FNNAME_1 );
+	ShaderDLLVerifyFn fn = (ShaderDLLVerifyFn)GetProcAddress( ( HMODULE )pModule, SHADER_DLL_FNNAME_1 );
 	if ( !fn )
 		Error( pErrorStr );
 
