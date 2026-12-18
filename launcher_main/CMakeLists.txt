@@ -36,7 +36,7 @@ nerve_platform_defaults(launcher_main)
 if (NERVE_PLATFORM_DARWIN)
     set_target_properties(launcher_main PROPERTIES OUTPUT_NAME hl2_osx)
 
-    if ("portal2" IN_LIST SOURCE_ENABLE_GAMES)
+    if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
         add_custom_command(
             OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/portal2_osx"
             COMMAND ${CMAKE_COMMAND} -E create_symlink
