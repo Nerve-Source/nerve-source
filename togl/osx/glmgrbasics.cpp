@@ -2601,7 +2601,7 @@ bool	GLMDetectOGLP( void )
 		// enable a breakpoint on color4sv
 		int oglp_bkpt[3] = { kCGLFEglColor4sv, kCGLProfBreakBefore, 1 };
 		
-		CGLSetOption( kCGLGOEnableBreakpoint, (GLint)oglp_bkpt );			
+		CGLSetOption( kCGLGOEnableBreakpoint, (intp)oglp_bkpt );			
 	}
 	
 #endif
@@ -3171,7 +3171,7 @@ void GLMBeginPIXEvent( const char *str )
 		// route PIX event strings to OGLP
 		sprintf( temp,"> %s",sg_pPIXName );
 #ifdef OSX
-		CGLSetOption( kCGLGOComment, (GLint)temp );
+		CGLSetOption( kCGLGOComment, (intp)temp );
 #endif
 		if (gGL->m_bHave_GL_GREMEDY_string_marker)
 		{
@@ -3188,7 +3188,7 @@ void GLMEndPIXEvent( void )
 		// route PIX event strings to OGLP
 		sprintf( temp,"< %s",sg_pPIXName );
 #ifdef OSX
-		CGLSetOption( kCGLGOComment, (GLint)temp );
+		CGLSetOption( kCGLGOComment, (intp)temp );
 #endif
 		if (gGL->m_bHave_GL_GREMEDY_string_marker)
 		{
