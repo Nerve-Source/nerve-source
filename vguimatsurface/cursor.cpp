@@ -18,7 +18,12 @@
 #include "filesystem.h"
 
 #if defined( PLATFORM_OSX )
-#include <carbon/carbon.h>
+#if PLATFORM_64BITS
+#include <CoreGraphics/CoreGraphics.h>
+extern void SetThemeCursorAppKit(vgui::HCursor cursor);
+#else
+#include <Carbon/Carbon.h>
+#endif
 #endif
 
 #include <appframework/ilaunchermgr.h>
@@ -250,6 +255,11 @@ void CursorSelect( InputContextHandle_t hContext, HCursor hCursor )
             s_bCursorVisible = false;
 
 			break;
+#if PLATFORM_64BITS
+		default:
+			SetThemeCursorAppKit(hCursor);
+			break;
+#else
 		case dc_arrow:
 
 			SetThemeCursor( kThemeArrowCursor );
@@ -302,6 +312,7 @@ void CursorSelect( InputContextHandle_t hContext, HCursor hCursor )
 
 			SetThemeCursor( kThemePointingHandCursor );
 			break;
+#endif
 	};
 	
 	g_pInputSystem->SetMouseCursorVisible( s_bCursorVisible );
