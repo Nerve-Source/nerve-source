@@ -1001,7 +1001,14 @@ typedef void * HINSTANCE;
 	#if defined( _PS3 )
 		#define DebuggerBreak() {  __asm volatile ("tw 31,1,1"); } 
 	#elif defined( OSX )
-		#define DebuggerBreak()  if ( Plat_IsInDebugSession() ) __asm ( "int $3" ); else { raise(SIGTRAP); }
+		#define DebuggerBreak()  					\
+			do { 									\
+				if ( Plat_IsInDebugSession() ) { 	\
+					__asm ( "int $3" ); 			\
+				} else { 							\
+					raise(SIGTRAP); 				\
+				} 									\
+			} while(0)
 	#elif defined( PLATFORM_CYGWIN ) || defined( PLATFORM_POSIX )
 		#define DebuggerBreak()		__asm__( "int $0x3;")
 	#else
