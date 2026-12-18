@@ -1,9 +1,9 @@
-[submodule "thirdparty/nerve-sdl2"]
-	path = thirdparty/nerve-sdl2
-	url = https://github.com/Nerve-Source/nerve-sdl2.git
 [submodule "thirdparty/half"]
 	path = thirdparty/half
 	url = https://github.com/Nerve-Source/nerve-half.git
 [submodule "thirdparty/compressonator"]
 	path = thirdparty/compressonator
 	url = https://github.com/Nerve-Source/nerve-compressonator.git
+[submodule "thirdparty/SDL2"]
+	path = thirdparty/SDL2
+	url = https://github.com/Nerve-Source/nerve-sdl2.git
