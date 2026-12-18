@@ -379,7 +379,11 @@ bool CGCClientSharedObjectCache::BUpdateFromMsg( int nTypeID, const void *pvData
 
 // DEBUG!!!
 #ifdef _WIN32
+#if (_MSC_VER >= 1923)
+#include <typeinfo>
+#else
 #include <typeinfo.h>
+#endif
 #endif
 //----------------------------------------------------------------------------
 // Purpose: Adds a listener object to be notified of object changes in this 

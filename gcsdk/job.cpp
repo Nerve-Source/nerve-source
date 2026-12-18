@@ -9,7 +9,11 @@
 #include "stdafx.h"
 
 #ifdef WIN32
-#include "typeinfo.h"
+#if (_MSC_VER >= 1923)
+#include <typeinfo>
+#else
+#include <typeinfo.h>
+#endif
 #else
 #include <typeinfo>
 #endif
