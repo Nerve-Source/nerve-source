@@ -15,7 +15,13 @@
 #include <windows.h>
 #endif
 #ifdef OSX
+#if PLATFORM_64BITS
+#include <CoreFoundation/CoreFoundation.h>
+#include <CoreText/CoreText.h>
+#include <CoreText/CTFontManager.h>
+#else
 #include <Carbon/Carbon.h>
+#endif
 #endif
 #ifdef LINUX
 #include <fontconfig/fontconfig.h>
@@ -2442,13 +2448,57 @@ bool CMatSystemSurface::AddCustomFontFile( const char *fontFileName )
 		return false;
 	}
 	
-  OSStatus err;
+#if PLATFORM_64BITS
+	OSStatus __block err = noErr;
+	/// [samuelfzormeister]: eughhhhhhhhhhh
+	CFDataRef cfData = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)buf.Base(), buf.TellPut());
+	if ( cfData ) {
+		CFArrayRef array = CTFontManagerCreateFontDescriptorsFromData(cfData);
+		if ( array ) {
+			CTFontManagerRegisterFontDescriptors(array, 
+												kCTFontManagerScopeProcess,
+												true, 
+												^(CFArrayRef errors, bool done) {
+				if (errors) {
+					CFShow(errors);
+					err = -1;
+					return false;
+				}
+
+				return true;
+			});
+		} else {
+			if ( ValveFont::DecodeFont( buf ) ) {
+				CFDataRef decodedData = CFDataCreate(kCFAllocatorDefault, (const UInt8 *)buf.Base(), buf.TellPut());
+				array = CTFontManagerCreateFontDescriptorsFromData(decodedData);
+				if (array) {
+					CTFontManagerRegisterFontDescriptors(array, 
+														kCTFontManagerScopeProcess,
+														true, 
+														^(CFArrayRef errors, bool done) {
+						if (errors) {
+							CFShow(errors);
+							err = -1;
+							return false;
+						}
+
+						return true;
+					});
+				}
+			}
+		}
+	}
+
+	CFRelease(cfData);
+#else
+  OSStatus block err = noErr;
 	ATSFontContainerRef container;
   err = ATSFontActivateFromMemory( buf.Base(), buf.TellPut(), kATSFontContextLocal, kATSFontFormatUnspecified, NULL, kATSOptionFlagsDefault, &container );
   if ( err != noErr && ValveFont::DecodeFont( buf ) )
 	{
     err = ATSFontActivateFromMemory( buf.Base(), buf.TellPut(), kATSFontContextLocal, kATSFontFormatUnspecified, NULL, kATSOptionFlagsDefault, &container );
   }
+#endif
 	
 #if 0
   if ( err == noErr )
