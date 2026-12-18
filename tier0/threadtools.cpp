@@ -60,6 +60,9 @@
 
 #include <map>
 
+/// [samuelfzormeister]: I have a feeling the above memory.h include meant the C++ file. Unsure.
+#include <memory>
+
 // Must be last header...
 #include "tier0/memdbgon.h"
 
@@ -1841,7 +1844,12 @@ bool ThreadInterlockedAssignIf( long volatile *pDest, long value, long comperand
 	return __sync_bool_compare_and_swap( pDest, comperand, value );
 }
 
-#if !defined( USE_INTRINSIC_INTERLOCKED ) 
+///
+/// [samuelfzormeister]: This was one of those weird things that I encountered while
+///						 doing my first pass in building the engine. Without this mod,
+///						 libtier0 will error at link declaring that this symbol is missing.
+///
+#if defined( USE_INTRINSIC_INTERLOCKED ) 
 void *ThreadInterlockedExchangePointer( void * volatile *pDest, void *value )
 {
 	return __sync_lock_test_and_set( pDest, value );
