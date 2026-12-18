@@ -11,6 +11,10 @@
 #pragma once
 #endif
 
+#ifdef _WIN64
+#include <xmmintrin.h>
+#endif
+
 #include "tier1/interface.h"
 #include "materialsystem/imaterial.h"
 #include <float.h>
@@ -1246,7 +1250,7 @@ inline void CVertexBuilder::FastVertex( const ModelVertexDX8_t &vertex )
 	Assert( m_CompressionType == VERTEX_COMPRESSION_NONE ); // FIXME: support compressed verts if needed
 	Assert( m_nCurrentVertex < m_nMaxVertexCount );
 
-#if defined( _WIN32 ) && !defined( _X360 )
+#if defined( _WIN32 ) && !defined( _X360 ) && !defined (_WIN64)
 	const void *pRead = &vertex;
 	void *pCurrPos = m_pCurrPosition;
 	__asm
@@ -1292,6 +1296,16 @@ inline void CVertexBuilder::FastVertex( const ModelVertexDX8_t &vertex )
 						  "movntq %%mm7, 56(%1)\n"
 						  "emms\n"
 						  :: "r" (pRead), "r" (pCurrPos) : "memory");
+#elif defined _WIN64
+		/// [samuelfzormeister]: This is a botched reimplementation of SSE2 style vector copy.
+		///						 for Win64, we'll just automatically use SSE2.
+		const unsigned char *pRead = (const unsigned char *)&vertex;
+		unsigned char *pCurrPos = (unsigned char *)m_pCurrPosition;
+		/// [samuelfzormeister]: My interpretation is that it copies 64 bytes from pRead to pCurrPos
+		_mm_stream_ps(m_pCurrPosition, _mm_load_ps((const float *)pRead));
+		_mm_stream_ps(m_pCurrPosition+16, _mm_load_ps((const float *)(pRead+16)));
+		_mm_stream_ps(m_pCurrPosition+32, _mm_load_ps((const float *)(pRead+32)));
+		_mm_stream_ps(m_pCurrPosition+48, _mm_load_ps((const float *)(pRead+48)));
 #else
 	Error( "Implement CMeshBuilder::FastVertex(dx8)" );
 #endif
@@ -1310,7 +1324,7 @@ inline void CVertexBuilder::FastVertexSSE( const ModelVertexDX8_t &vertex )
 	Assert( m_CompressionType == VERTEX_COMPRESSION_NONE ); // FIXME: support compressed verts if needed
 	Assert( m_nCurrentVertex < m_nMaxVertexCount );
 
-#if defined( _WIN32 ) && !defined( _X360 )
+#if defined( _WIN32 ) && !defined( _X360 ) && ! defined (_WIN64)
 	const void *pRead = &vertex;
 	void *pCurrPos = m_pCurrPosition;
 	__asm
@@ -1339,6 +1353,16 @@ inline void CVertexBuilder::FastVertexSSE( const ModelVertexDX8_t &vertex )
 						  "movntps %%xmm2, 32(%1)\n"
 						  "movntps %%xmm3, 48(%1)\n"						  
 						  :: "r" (pRead), "r" (pCurrPos) : "memory");
+#elif defined _WIN64
+		/// [samuelfzormeister]: This is a botched reimplementation of SSE2 style vector copy.
+		///						 for Win64, we'll just automatically use SSE2.
+		const unsigned char *pRead = (const unsigned char *)&vertex;
+		unsigned char *pCurrPos = (unsigned char *)m_pCurrPosition;
+		/// [samuelfzormeister]: My interpretation is that it copies 64 bytes from pRead to pCurrPos
+		_mm_stream_ps(m_pCurrPosition, _mm_load_ps((const float *)pRead));
+		_mm_stream_ps(m_pCurrPosition+16, _mm_load_ps((const float *)(pRead+16)));
+		_mm_stream_ps(m_pCurrPosition+32, _mm_load_ps((const float *)(pRead+32)));
+		_mm_stream_ps(m_pCurrPosition+48, _mm_load_ps((const float *)(pRead+48)));
 #else
 	Error( "Implement CMeshBuilder::FastVertexSSE((dx8)" );
 #endif
@@ -1358,7 +1382,7 @@ inline void CVertexBuilder::FastQuadVertexSSE( const QuadTessVertex_t &vertex )
 	Assert( m_CompressionType == VERTEX_COMPRESSION_NONE ); // FIXME: support compressed verts if needed
 	Assert( m_nCurrentVertex < m_nMaxVertexCount );
 
-#if defined( _WIN32 ) && !defined( _X360 )
+#if defined( _WIN32 ) && !defined( _X360 ) && ! defined (_WIN64)
 	const void *pRead = &vertex;
 	void *pCurrPos = m_pCurrPosition;
 	__asm
@@ -1374,6 +1398,15 @@ inline void CVertexBuilder::FastQuadVertexSSE( const QuadTessVertex_t &vertex )
 		movntps [edi + 16], xmm1
 		movntps [edi + 32], xmm2
 	}
+#elif defined _WIN64
+		/// [samuelfzormeister]: This is a botched reimplementation of SSE2 style vector copy.
+		///						 for Win64, we'll just automatically use SSE2.
+		const unsigned char *pRead = (const unsigned char *)&vertex;
+		unsigned char *pCurrPos = (unsigned char *)m_pCurrPosition;
+		/// [samuelfzormeister]: My interpretation is that it copies 64 bytes from pRead to pCurrPos
+		_mm_stream_ps(m_pCurrPosition, _mm_load_ps((const float *)pRead));
+		_mm_stream_ps(m_pCurrPosition+16, _mm_load_ps((const float *)(pRead+16)));
+		_mm_stream_ps(m_pCurrPosition+32, _mm_load_ps((const float *)(pRead+32)));
 #endif
 
 	IncrementFloatPointer( m_pCurrPosition, m_VertexSize_Position );
