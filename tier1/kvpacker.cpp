@@ -145,8 +145,13 @@ bool KVPacker::WriteAsBinary( KeyValues *pNode, CUtlBuffer &buffer )
 			}
 		case KeyValues::TYPE_PTR:
 			{
+#if PLATFORM_64BITS
+				buffer.PutInt64((intp)dat->GetPtr());
+				break;
+#else
 				buffer.PutUnsignedInt( (int)dat->GetPtr() );
 				break;
+#endif
 			}
 
 		default:
