@@ -10,6 +10,49 @@
 // NOTE: This has to be the last file included! (turned off below, since this is included like a header)
 #include "tier0/memdbgon.h"
 
+#if PLATFORM_64BITS
+
+/// [samuelfzormeister]: I need to check just how far back this header goes.
+#include <cpuid.h>
+
+bool CheckMMXTechnology(void)
+{
+    unsigned long eax,ebx,edx,unused;
+    __cpuid(1,eax,ebx,unused,edx);
+
+    return edx & 0x800000;
+}
+
+bool CheckSSETechnology(void)
+{
+    unsigned long eax,ebx,edx,unused;
+    __cpuid(1,eax,ebx,unused,edx);
+
+    return edx & 0x2000000L;
+}
+
+bool CheckSSE2Technology(void)
+{
+    unsigned long eax,ebx,edx,unused;
+    __cpuid(1,eax,ebx,unused,edx);
+
+    return edx & 0x04000000;
+}
+
+bool Check3DNowTechnology(void)
+{
+    unsigned long eax, unused;
+    __cpuid(0x80000000,eax,unused,unused,unused);
+
+    if ( eax > 0x80000000L )
+    {
+     	__cpuid(0x80000001,unused,unused,unused,eax);
+		return ( eax & 1<<31 );
+    }
+    return false;
+}
+
+#else
 
 #define cpuid(in,a,b,c,d)												\
 	asm("pushl %%ebx\n\t" "cpuid\n\t" "movl %%ebx,%%esi\n\t" "pop %%ebx": "=a" (a), "=S" (b), "=c" (c), "=d" (d) : "a" (in));
@@ -51,6 +94,7 @@ bool Check3DNowTechnology(void)
     return false;
 }
 
+#endif
 
 // Turn off memdbg macros (turned on up top) since this is included like a header
 #include "tier0/memdbgoff.h"

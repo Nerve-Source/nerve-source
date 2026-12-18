@@ -20,7 +20,7 @@ bool CheckSSETechnology(void) { return false; }
 bool CheckSSE2Technology(void) { return false; }
 bool Check3DNowTechnology(void) { return false; }
 
-#elif defined( _WIN32 ) && !defined( _X360 )
+#elif defined( _WIN32 ) && !defined( _X360 ) && !defined (_WIN64)
 
 #pragma optimize( "", off )
 #pragma warning( disable: 4800 ) //'int' : forcing value to bool 'true' or 'false' (performance warning)
@@ -277,6 +277,32 @@ bool Check3DNowTechnology(void)
 }
 
 #pragma optimize( "", on )
+
+#elif defined (_WIN64)
+
+/// [samuelfzormeister]: Is this include check even necessary?
+#ifdef PLATFORM_WINDOWS_PC
+#include <intrin.h>
+#endif
+
+/// Honestly, if we wanted to be pedantic about these routines, we could legitimately just use __cpuid.
+
+bool CheckMMXTechnology(void) { 
+	int regs[4];
+
+	__cpuid(regs, 1);
+
+	return true; 
+}
+
+/// [samuelfzormeister]: We can safely assume that all x86_64 processors support SSE.
+bool CheckSSETechnology(void) { return true; }
+
+/// [samuelfzormeister]: We can safely assume that all x86_64 processors support SSE2.
+bool CheckSSE2Technology(void) { return true; }
+
+/// [samuelfzormeister]: No modern AMD processor supports 3DNow. 3DNow was removed in Bobcat (14h)
+bool Check3DNowTechnology(void) { return false; }
 
 #endif // _WIN32
 
