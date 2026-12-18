@@ -150,12 +150,13 @@ inline bool ValidStackAddress( void *pAddress, const void *pNoLessThan, const vo
 	return true;
 }
 
+/// [samuelfzormeister]: Should this be brought forward for Win64? MSVC doesn't support __asm invocations.
 #pragma auto_inline( off )
 int GetCallStack_Fast( void **pReturnAddressesOut, int iArrayCount, int iSkipCount )
 {
 	//Only tested in windows. This function won't work with frame pointer omission enabled. "vpc /nofpo" all projects
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _X360 ) && !defined(WIN64))
 	void *pStackCrawlEBP;
 	__asm
 	{
@@ -836,8 +837,17 @@ int CrawlStack_StackWalk64( CONTEXT *pExceptionContext, void **pReturnAddressesO
 
 	STACKFRAME64 sfFrame = { 0 }; //memset(&sfFrame, 0x0, sizeof(sfFrame));
 	sfFrame.AddrPC.Mode = sfFrame.AddrFrame.Mode = AddrModeFlat;
+#if WIN64
+	///
+	/// [samuelfzormeister]: I'm not sure as to what Windows SDK this changed in.
+	///						 The host is building using 10.0.26100.0
+	///
+	sfFrame.AddrPC.Offset = currentContext.Rip;	
+	sfFrame.AddrFrame.Offset = currentContext.Rbp;
+#else
 	sfFrame.AddrPC.Offset = currentContext.Eip;	
 	sfFrame.AddrFrame.Offset = currentContext.Ebp;
+#endif
 
 	HANDLE hThread = GetCurrentThread();
 
@@ -1436,13 +1446,13 @@ CCallStackStorage::CCallStackStorage( FN_GetCallStack GetStackFunction, uint32 i
 }
 
 
-
+/// [samuelfzormeister]: Should this be brought forward for Win64? MSVC doesn't support __asm invocations.
 CStackTop_CopyParentStack::CStackTop_CopyParentStack( void * const *pParentStackTrace, int iParentStackTraceLength )
 {
 #if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 	//miniature version of GetCallStack_Fast()
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _X360 ) && !defined(WIN64))
 	void *pStackCrawlEBP;
 	__asm
 	{
@@ -1500,7 +1510,7 @@ CStackTop_ReferenceParentStack::CStackTop_ReferenceParentStack( void * const *pP
 #if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 	//miniature version of GetCallStack_Fast()
 #if (defined( TIER0_FPO_DISABLED ) || defined( _DEBUG )) &&\
-	(defined( WIN32 ) && !defined( _X360 ))
+	(defined( WIN32 ) && !defined( _X360 ) && !defined( WIN64 ))
 	void *pStackCrawlEBP;
 	__asm
 	{
