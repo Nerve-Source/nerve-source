@@ -1361,15 +1361,26 @@ void CInputSystem::GetCursorPosition( int *pX, int *pY )
 #elif defined( PLATFORM_OSX )
 	if ( m_bCursorVisible )
 	{
+#if PLATFORM_64BITS
+		/// [samuelfzormeister]: Use CG for mouse finding since Carbon has been dead since 10.8.
+		CGEventRef event = CGEventCreate(NULL);
+		CGPoint pnt = CGEventGetLocation(event);
+		CFRelease(event);
+
+		*pX = pnt.x;
+		*pY = pnt.y;
+#else
 		::Point pnt;
 		GetGlobalMouse( &pnt );
+
+		*pX = pnt.h;
+		*pY = pnt.v;
+#endif
 		
 		// [will] - QuickDraw functions removed in 10.7, so using using CocoaMgr for window info instead.
 		unsigned int displayWidth, displayHeight;
 		m_pLauncherMgr->DisplayedSize( displayWidth, displayHeight );
 
-		*pX = pnt.h;
-		*pY = pnt.v;
 		CMatRenderContextPtr pRenderContext( g_pMaterialSystem );
 		int rx, ry, width, height;
 		pRenderContext->GetViewport( rx, ry, width, height );
