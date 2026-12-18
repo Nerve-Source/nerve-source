@@ -47,7 +47,7 @@
 
 #endif // SN_TARGET_PS3 
 
-#ifdef __GCC__
+#if defined (__GCC__) || defined (__clang__)
 #define COMPILER_GCC 1
 #endif
 
