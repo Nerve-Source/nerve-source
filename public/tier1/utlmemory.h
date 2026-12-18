@@ -42,7 +42,7 @@
 // The CUtlMemory class:
 // A growable memory class which doubles in size by default.
 //-----------------------------------------------------------------------------
-template< class T, class I = int >
+template< class T, class I = intp >
 class CUtlMemory
 {
 public:
@@ -440,7 +440,11 @@ CUtlMemory<T,I>::~CUtlMemory()
 	Purge();
 
 #ifdef _DEBUG
+#if PLATFORM_64BITS
+	m_pMemory = reinterpret_cast< T* >( 0xFEFEBAADDEADBEEF );
+#else
 	m_pMemory = reinterpret_cast< T* >( 0xFEFEBAAD );
+#endif
 	m_nAllocationCount = 0x7BADF00D;
 #endif
 }

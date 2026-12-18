@@ -1100,7 +1100,7 @@ FORCEINLINE int CBitRead::GetNumBitsRead( void ) const
 	if ( ! m_pData )									   // pesky null ptr bitbufs. these happen.
 		return 0;
 
-	int nCurOfs = ((int(m_pDataIn) - int(m_pData))/4) - 1;
+	int nCurOfs = ((intp(m_pDataIn) - intp(m_pData))/4) - 1;
 	nCurOfs  *= 32;
 	nCurOfs += ( 32 - m_nBitsAvail );
 	int nAdjust = 8 * ( m_nDataBytes & 3 );

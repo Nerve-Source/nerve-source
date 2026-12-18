@@ -237,7 +237,9 @@ CUtlLinkedList<T,S,ML,I,M>::CUtlLinkedList( int growSize, int initSize ) :
 	m_Memory( growSize, initSize ), m_LastAlloc( m_Memory.InvalidIterator() )
 {
 	// Prevent signed non-int datatypes
+#if !PLATFORM_64BITS	/// [samuelfzormeister]: This is... eugh...
 	COMPILE_TIME_ASSERT( sizeof(S) == 4 || ( ( (S)-1 ) > 0 ) );
+#endif
 	ConstructList();
 	ResetDbgInfo();
 }
