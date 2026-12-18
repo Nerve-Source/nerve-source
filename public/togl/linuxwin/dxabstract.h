@@ -351,6 +351,25 @@ struct RenderTargetState_t
 
 	static inline bool LessFunc( const RenderTargetState_t &lhs, const RenderTargetState_t &rhs ) 
 	{
+#if PLATFORM_64BITS && __GNUC__
+		COMPILE_TIME_ASSERT( sizeof( lhs.m_pRenderTargets[0] ) == sizeof( uint64 ) );
+		__uint128_t lhs0 = reinterpret_cast<const __uint128_t *>(lhs.m_pRenderTargets)[0];
+		__uint128_t rhs0 = reinterpret_cast<const __uint128_t *>(rhs.m_pRenderTargets)[0];
+		if ( lhs0 < rhs0 )
+			return true;
+		else if ( lhs0 == rhs0 )
+		{
+			__uint128_t lhs1 = reinterpret_cast<const __uint128_t *>(lhs.m_pRenderTargets)[1];
+			__uint128_t rhs1 = reinterpret_cast<const __uint128_t *>(rhs.m_pRenderTargets)[1];
+			if ( lhs1 < rhs1 )
+				return true;
+			else if ( lhs1 == rhs1 )
+			{
+				return lhs.m_pDepthStencil < rhs.m_pDepthStencil;
+			}
+		}
+		return false;
+#else
 		COMPILE_TIME_ASSERT( sizeof( lhs.m_pRenderTargets[0] ) == sizeof( uint32 ) );
 		uint64 lhs0 = reinterpret_cast<const uint64 *>(lhs.m_pRenderTargets)[0];
 		uint64 rhs0 = reinterpret_cast<const uint64 *>(rhs.m_pRenderTargets)[0];
@@ -368,6 +387,7 @@ struct RenderTargetState_t
 			}
 		}
 		return false;
+#endif
 	}
 
 	inline bool operator < ( const RenderTargetState_t &rhs ) const

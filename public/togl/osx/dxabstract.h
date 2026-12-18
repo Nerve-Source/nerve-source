@@ -48,7 +48,11 @@ typedef HWND VD3DHWND;
 #include "togl/rendermechanism.h"
 
 #ifdef OSX
+#if PLATFORM_64BITS
+#define Debugger __builtin_debugtrap
+#else
 extern "C" void Debugger(void);
+#endif
 #endif
 
 // turn this on to get refcount logging from IUnknown

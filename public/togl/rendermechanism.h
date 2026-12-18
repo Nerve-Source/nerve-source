@@ -5,8 +5,17 @@
 
 #undef PROTECTED_THINGS_ENABLE
 
+#if defined (LINUX) || defined(_WIN32)
 #include <GL/gl.h>
 #include <GL/glext.h>
+#elif defined(OSX)
+#define GL_SILENCE_DEPRECATION
+#include <OpenGL/gl.h>
+#include <OpenGL/glext.h>
+#else
+#error Unsupported platform for OpenGL.
+#endif
+
 #include "tier0/basetypes.h"
 #include "tier0/platform.h"
 
