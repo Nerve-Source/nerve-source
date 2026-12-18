@@ -4,7 +4,7 @@
 //
 //=============================================================================//
 
-#include "nvtc.h"
+//#include "nvtc.h"
 #include "bitmap/imageformat.h"
 #include "basetypes.h"
 #include "tier0/dbg.h"

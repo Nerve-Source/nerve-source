@@ -18,7 +18,7 @@
 #else
 #include <stdlib.h>
 #endif
-#include "nvtc.h"
+//#include "nvtc.h"
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
 #include "tier1/utlmemory.h"
