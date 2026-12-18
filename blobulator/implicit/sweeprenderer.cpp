@@ -505,9 +505,9 @@ DOINLINE void DOFASTCALL SweepRenderer::seed_surface(Point3D& _center)
 
 	// NOTE: ints for x,y and z because it might have to go negative. cube_index_t can't go negative.
 
-	int start_x = round(center[0]); if(start_x < 0) start_x = 0; if(start_x >= xsize) start_x = xsize-1;
-	int start_y = round(center[1]); if(start_y < 0) start_y = 0; if(start_y >= ysize) start_y = ysize-1;
-	int start_z = round(center[2]); if(start_z < 0) start_z = 0; if(start_z >= zsize) start_z = zsize-1;
+	int start_x = vround(center[0]); if(start_x < 0) start_x = 0; if(start_x >= xsize) start_x = xsize-1;
+	int start_y = vround(center[1]); if(start_y < 0) start_y = 0; if(start_y >= ysize) start_y = ysize-1;
+	int start_z = vround(center[2]); if(start_z < 0) start_z = 0; if(start_z >= zsize) start_z = zsize-1;
 	/*
 	// With tiling on, we can't have any field at borders, so we have to clamp closer than border
 	int start_x = round(center[0]); if(start_x <= 0) start_x = 1; if(start_x >= xsize) start_x = xsize-1;
@@ -562,7 +562,7 @@ DOINLINE void DOFASTCALL SweepRenderer::seed_surface(Point3D& _center)
 				#endif
 				)
 			{
-				YZ todo = { y, z };
+				YZ todo = { (cube_index_t)y, (cube_index_t)z };
 				slices[x+1].seed_list.pushAutoSize(todo); // The +1 here is very important... because there is an extra slice below slice 0.
 				return;
 			}

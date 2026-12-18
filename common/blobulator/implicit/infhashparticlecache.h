@@ -30,9 +30,9 @@
 	#if (USE_BIT_MASK == 1)
 		#define START_LOOP_OVER_NEARBY_PARTICLES(ix, iy, iz, fx, fy, fz, pCache, guard)									\
 																														\
-				int __x = trunc((fx-pCache->BBMins[0]) * pCache->oneOverCubeWidth);										\
-				int __y = trunc((fy-pCache->BBMins[1]) * pCache->oneOverCubeWidth);										\
-				int __z = trunc((fz-pCache->BBMins[2]) * pCache->oneOverCubeWidth);										\
+				int __x = vtrunc((fx-pCache->BBMins[0]) * pCache->oneOverCubeWidth);										\
+				int __y = vtrunc((fy-pCache->BBMins[1]) * pCache->oneOverCubeWidth);										\
+				int __z = vtrunc((fz-pCache->BBMins[2]) * pCache->oneOverCubeWidth);										\
 																														\
 				for(int i = 0; i < pCache->check_list_size; i++)														\
 				{																										\
@@ -49,9 +49,9 @@
 	#else
 		#define START_LOOP_OVER_NEARBY_PARTICLES(ix, iy, iz, fx, fy, fz, pCache, guard)									\
 																														\
-				int __x = trunc((fx-pCache->BBMins[0]) * pCache->oneOverCubeWidth);										\
-				int __y = trunc((fy-pCache->BBMins[1]) * pCache->oneOverCubeWidth);										\
-				int __z = trunc((fz-pCache->BBMins[2]) * pCache->oneOverCubeWidth);										\
+				int __x = vtrunc((fx-pCache->BBMins[0]) * pCache->oneOverCubeWidth);										\
+				int __y = vtrunc((fy-pCache->BBMins[1]) * pCache->oneOverCubeWidth);										\
+				int __z = vtrunc((fz-pCache->BBMins[2]) * pCache->oneOverCubeWidth);										\
 																														\
 				for(int i = 0; i < pCache->check_list_size; i++)														\
 				{																										\
@@ -240,9 +240,9 @@ ImpParticle** InfHashParticleCache::get(float ocx, float ocy, float ocz)
 	// the pocessor stupidly writes back to memory and loads again...
 	// Also, halfXYZSize can be integers and added using an integer add... not floating
 	// point.
-	int x = trunc((ocx-BBMins[0]) * oneOverCubeWidth);
-	int y = trunc((ocy-BBMins[1]) * oneOverCubeWidth);
-	int z = trunc((ocz-BBMins[2]) * oneOverCubeWidth);
+	int x = vtrunc((ocx-BBMins[0]) * oneOverCubeWidth);
+	int y = vtrunc((ocy-BBMins[1]) * oneOverCubeWidth);
+	int z = vtrunc((ocz-BBMins[2]) * oneOverCubeWidth);
 
 	MCArrayItem_t* centerItem = findArrayItem(x, y, z);
 

@@ -272,7 +272,7 @@ void ProjectingParticleCache::insertIntoCache(int particleIndex, ImpParticle* p,
 					}
 					else
 					{
-						pcache_YZ_t e = {i,j};
+						pcache_YZ_t e = {(cube_index_t)i,(cube_index_t)j};
 						clearList.pushAutoSize(e);
 					}
 					*planeElem = elem;

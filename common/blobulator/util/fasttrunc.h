@@ -3,14 +3,14 @@
 
 #include <float.h>
 
-#ifdef IS_WINDOWS_PC
+#if defined (IS_WINDOWS_PC) && !defined (COMPILER_MSVC64)
 
 // Truncating a float by casting to an int i = (int)f
 // is extremely slow because it calls a function that does the work
 // Use this instead.
 // Truncation mode must be enabled first by a call to turnOnTruncMode.
 // Node that this changes the default mode and can possibly cause problems.
-inline int round(register float a)
+inline int vround(register float a)
 {
 	int i;
 	__asm {
@@ -24,13 +24,13 @@ inline int round(register float a)
 // The version above might alter other calculations
 // because the truncation mode has to be different.
 /*
-inline int trunc(float a)
+inline int vtrunc(float a)
 {
 	return (int)a;
 }
 */
 /*
-inline int round(float a)
+inline int vround(float a)
 {
 	return (int)a;
 }
@@ -69,7 +69,7 @@ return i;
 // TODO: Shouldn't we be subtracting FLT_EPSILON?????
 #define round_down trunc
 
-inline int trunc( float x ) {
+inline int vtrunc( float x ) {
 x += -0.5f+FLT_EPSILON;
 int i;
 _asm {
@@ -95,7 +95,7 @@ return i;
 // X360TBD: 360 asm implementations?
 
 // TODO (ilya): Verify that these work. Are there faster versions?
-inline int round(float a)
+inline int vround(float a)
 {
 	return (int)(a + 0.5f);
 }
@@ -108,7 +108,7 @@ inline int Trunc3( float x )
 	return (int)x;
 }
 #define round_down trunc
-inline int trunc( float x ) 
+inline int vtrunc( float x ) 
 {
 	return (int)x;
 }

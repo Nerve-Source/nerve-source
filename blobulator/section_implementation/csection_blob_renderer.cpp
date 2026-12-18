@@ -467,9 +467,9 @@ void CSectionBlobRenderer::SeedSurface(Point3D & center)
 
 	// NOTE: ints for x,y and z because it might have to go negative. cube_index_t can't go negative.
 
-	int start_x = round(localCenter[0]); if(start_x < 0) start_x = 0; if(start_x >= X_SIZE) start_x = X_SIZE-1;
-	int start_y = round(localCenter[1]); if(start_y < 0) start_y = 0; if(start_y >= Y_SIZE) start_y = Y_SIZE-1;
-	int start_z = round(localCenter[2]); if(start_z < 0) start_z = 0; if(start_z >= Z_SIZE) start_z = Z_SIZE-1;
+	int start_x = vround(localCenter[0]); if(start_x < 0) start_x = 0; if(start_x >= X_SIZE) start_x = X_SIZE-1;
+	int start_y = vround(localCenter[1]); if(start_y < 0) start_y = 0; if(start_y >= Y_SIZE) start_y = Y_SIZE-1;
+	int start_z = vround(localCenter[2]); if(start_z < 0) start_z = 0; if(start_z >= Z_SIZE) start_z = Z_SIZE-1;
 	/*
 	// With tiling on, we can't have any field at borders, so we have to clamp closer than border
 	int start_x = round(center[0]); if(start_x <= 0) start_x = 1; if(start_x >= xsize) start_x = xsize-1;

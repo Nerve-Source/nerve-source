@@ -1241,7 +1241,12 @@ namespace Blobulator
 			Stack	m_Stack2;
 			int		m_nStopInDebugger;
 			// This should be 20 bytes long
+#if PLATFORM_64BITS
+			/// [samuelfzormeister]: On 64-bit platforms, we only need one integer for padding.
+			int m_nPad1;
+#else
 			int m_nPad1, m_nPad2, m_nPad3;			// To make it 32 bytes long
+#endif
 
 			void SetTestToRun(Stack & stack, UnitTest kind)
 			{
