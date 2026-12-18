@@ -40,4 +40,6 @@ elseif (NERVE_PLATFORM_DARWIN)
         macosfont.cpp)
 elseif (NERVE_PLATFORM_LINUX)
     target_sources(vgui_surfacelib PRIVATE linuxfont.cpp)
+
+    target_link_libraries(vgui_surfacelib PUBLIC Freetype::Freetype)
 endif()
