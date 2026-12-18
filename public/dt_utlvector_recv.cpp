@@ -43,6 +43,11 @@ void RecvProxy_UtlVectorElement( const CRecvProxyData *pData, void *pStruct, voi
 	// NOTE: this is cheesy, but it does the trick.
 	CUtlVector<int> *pUtlVec = (CUtlVector<int>*)((char*)pStruct + pExtra->m_Offset);
 
+	/// [samuelfzormeister]: assert perhaps?
+	if ((pUtlVec->Count() >= iElement)) {
+		return;
+	}
+
 	// Call through to the proxy they passed in, making pStruct=the CUtlVector.
 	// Note: there should be space here as long as the element is < the max # elements
 	// that we ensured capacity for in DataTableRecvProxy_LengthProxy.
@@ -58,6 +63,11 @@ void RecvProxy_UtlVectorElement_DataTable( const RecvProp *pProp, void **pOut, v
 
 	// NOTE: this is cheesy, but it does the trick.
 	CUtlVector<int> *pUtlVec = (CUtlVector<int>*)((char*)pData + pExtra->m_Offset);
+
+	/// [samuelfzormeister]: assert perhaps?
+	if ((pUtlVec->Count() >= iElement)) {
+		return;
+	}
 
 	// Call through to the proxy they passed in, making pStruct=the CUtlVector and forcing iElement to 0.
 	pExtra->m_DataTableProxyFn( pProp, pOut, (char*)pUtlVec->Base() + iElement*pExtra->m_ElementStride, objectID );
