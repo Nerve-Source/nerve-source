@@ -257,6 +257,8 @@ static void PSDConvertToRGBA8888( int nChannelsCount, PSDMode_t mode, PSDPalette
 			}
 		}
 		break;
+	default:
+		break;
 	}
 
 	if ( bShouldFillInAlpha )
