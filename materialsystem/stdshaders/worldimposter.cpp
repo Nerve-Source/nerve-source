@@ -137,7 +137,7 @@ BEGIN_VS_SHADER( worldimposter, "Help for worldimposter" )
 
 				if ( IsX360() )
 				{
-					pShaderAPI->SetBooleanPixelShaderConstant( 0, &flashlightState.m_nShadowQuality, 1 );
+					pShaderAPI->SetBooleanPixelShaderConstant( 0, (const BOOL *)&flashlightState.m_nShadowQuality, 1 );
 				}
 			}
 

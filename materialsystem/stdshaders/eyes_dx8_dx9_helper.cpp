@@ -91,7 +91,7 @@ static void SetDepthFlashlightParams( CBaseVSShader *pShader, IShaderDynamicAPI 
 
 	if ( IsX360() )
 	{
-		pShaderAPI->SetBooleanPixelShaderConstant( 0, &flashlightState.m_nShadowQuality, 1 );
+		pShaderAPI->SetBooleanPixelShaderConstant( 0, (const BOOL *)&flashlightState.m_nShadowQuality, 1 );
 	}
 }
 

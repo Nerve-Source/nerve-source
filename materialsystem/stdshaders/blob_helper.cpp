@@ -375,7 +375,7 @@ void DrawBlob(  CBaseVSShader *pShader, IMaterialVar** params, IShaderDynamicAPI
 
 			if ( IsX360() )
 			{
-				pShaderAPI->SetBooleanPixelShaderConstant( 0, &state.m_nShadowQuality, 1 );
+				pShaderAPI->SetBooleanPixelShaderConstant( 0, (const BOOL *)&state.m_nShadowQuality, 1 );
 			}
 		}
 

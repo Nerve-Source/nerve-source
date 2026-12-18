@@ -463,7 +463,7 @@ BEGIN_VS_SHADER( Teeth_DX9, "Help for Teeth_DX9" )
 
 			if ( IsX360() )
 			{
-				pShaderAPI->SetBooleanPixelShaderConstant( 0, &flashlightState.m_nShadowQuality, 1 );
+				pShaderAPI->SetBooleanPixelShaderConstant( 0, (const BOOL *)&flashlightState.m_nShadowQuality, 1 );
 			}
 
 #if !defined( _X360 ) && !defined( _PS3 )

@@ -343,7 +343,7 @@ void DrawIceSurface(  CBaseVSShader *pShader, IMaterialVar** params, IShaderDyna
 
 			if ( IsX360() )
 			{
-				pShaderAPI->SetBooleanPixelShaderConstant( 0, &state.m_nShadowQuality, 1 );
+				pShaderAPI->SetBooleanPixelShaderConstant( 0, (const BOOL *)&state.m_nShadowQuality, 1 );
 			}
 		}
 
