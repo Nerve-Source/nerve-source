@@ -1,0 +1,118 @@
+#######################################################################
+#  COPYRIGHT (C) 2026 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
+#
+#  Redistribution and use in source and binary forms, with or without modification, 
+#  are permitted provided that the following conditions are met:
+#
+#  1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+#
+#  2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and 
+#     the following disclaimer in the documentation and/or other materials provided with the distribution.
+#
+#  3. Neither the name of the copyright holder nor the names of its contributors may be used to 
+#     endorse or promote products derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES,
+#  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+#  IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+#  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+#  HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#######################################################################
+
+include(${CMAKE_CURRENT_LIST_DIR}/base.cmake)
+
+set(NERVE_PLATFORM_WINDOWS YES)
+
+if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    set(NERVE_PLATFORM_NAME )
+else()
+    set(NERVE_PLATFORM_NAME x64)
+endif()
+
+enable_language(ASM_MASM)
+
+message(CHECK_START "Locating Windows SDK root.")
+cmake_host_system_information(RESULT SOURCE_WINDOWS_SDK_ROOT QUERY
+  WINDOWS_REGISTRY "HKLM/SOFTWARE/Microsoft/Windows Kits/Installed Roots"
+  VALUE "KitsRoot10"
+  VIEW BOTH
+  ERROR_VARIABLE error)
+if (error)
+    message(CHECK_FAIL "Did not find Windows SDK root : ${error}")
+else()
+    cmake_path(CONVERT "${NERVE_WINDOWS_SDK_ROOT}"
+        TO_CMAKE_PATH_LIST NERVE_WINDOWS_SDK_ROOT
+        NORMALIZE)
+    message(CHECK_PASS "Found Windows SDK root : ${NERVE_WINDOWS_SDK_ROOT}")
+endif()
+
+# WHY ARE THESE VARIABLES SO LARGE
+set(NERVE_WINDOWS_SDK_BIN_ROOT 
+    ${NERVE_WINDOWS_SDK_ROOT}bin/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/${CMAKE_VS_PLATFORM_TOOLSET_HOST_ARCHITECTURE}
+)
+
+message("Windows SDK tool root : ${NERVE_WINDOWS_SDK_BIN_ROOT}")
+
+set(NERVE_WINDOWS_TOOL_MC ${NERVE_WINDOWS_SDK_BIN_ROOT}/mc.exe)
+
+function(nerve_windows_defaults target)
+    nerve_base_defaults(${target})
+
+    target_compile_definitions(${target} PRIVATE
+        # Regardless of a platform, we always define WIN32
+        WIN32
+        _WIN32
+        _WINDOWS
+        _DLL_EXT=.dll
+
+        _CRT_SECURE_NO_DEPRECATE
+        _CRT_NONSTDC_NO_DEPRECATE
+        NO_X360_XDK
+        #$<$<CONFIG:Debug>:_HAS_ITERATOR_DEBUGGING=0>       Causes link failures with Compressonator...
+
+        DLLNAME=${target}
+    )
+
+    target_compile_options(${target} PRIVATE
+        $<$<COMPILE_LANGUAGE:C,CXX>:/GF>
+		$<$<COMPILE_LANGUAGE:C,CXX>:/Gy>
+        $<$<COMPILE_LANGUAGE:C,CXX>:/fp:fast>
+		$<$<COMPILE_LANGUAGE:C,CXX>:/Zc:forScope>
+        $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:wchar_t>
+		$<$<COMPILE_LANGUAGE:C,CXX>:/GR>
+		$<$<COMPILE_LANGUAGE:C,CXX>:/TP>
+		$<$<COMPILE_LANGUAGE:C,CXX>:/EHsc>
+        /errorReport:prompt
+        $<$<COMPILE_LANGUAGE:C,CXX>:/MP>
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Debug>>:/Od>
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/O2>
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Ob2>
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Oi>
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Ot>
+    )
+
+    target_link_options(${target} PRIVATE
+        $<$<CONFIG:Debug>:/FORCE:MULTIPLE>
+        $<$<CONFIG:Debug>:/INCREMENTAL:NO>
+	    $<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/INCREMENTAL>
+		/NODEFAULTLIB:libc
+	    /NODEFAULTLIB:libcd
+	    /NODEFAULTLIB:libcmt
+	    /LARGEADDRESSAWARE
+    )
+
+    if (MSVC OR CMAKE_C_COMPILER_SIMULATE_ID STREQUAL MSVC)
+        target_compile_definitions(${target} PRIVATE
+            COMPILER_MSVC
+        )
+    endif()
+
+    if (CMAKE_C_COMPILER_ID STREQUAL Clang)
+        target_compile_options(${target} PRIVATE -fms-extensions)
+
+        target_compile_definitions(${target} PRIVATE
+            COMPILER_MSVC
+        )
+    endif()
+endfunction()

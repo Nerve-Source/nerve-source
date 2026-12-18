@@ -7,3 +7,6 @@
 [submodule "thirdparty/SDL2"]
 	path = thirdparty/SDL2
 	url = https://github.com/Nerve-Source/nerve-sdl2.git
+[submodule "thirdparty/steamworks"]
+	path = thirdparty/steamworks
+	url = https://github.com/Nerve-Source/nerve-steamworks.git
