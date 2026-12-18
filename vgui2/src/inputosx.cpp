@@ -7,7 +7,13 @@
 
 #include <string.h>
 
+#include <Availability.h>
+
+#if PLATFORM_64BITS
+#include <CoreGraphics/CoreGraphics.h>
+#else
 #include <Carbon/Carbon.h>
+#endif
 
 #include "vgui_internal.h"
 #include "VPanel.h"
@@ -2285,11 +2291,20 @@ void CInputOSX::SurfaceGetCursorPos( int &x, int &y )
 	}
 	else
 	{
+#if PLATFORM_64BITS
+		CGEventRef event = CGEventCreate(NULL);
+		CGPoint pnt = CGEventGetLocation(event);
+		CFRelease(event);
+
+		x = pnt.x;
+		y = pnt.y;
+#else
 		::Point pnt;
 		GetGlobalMouse( &pnt );
 		
 		x = pnt.h;
 		y = pnt.v;
+#endif
 		
 		// translate into coordinates relative to surface
 		int px, py, pw, pt;
