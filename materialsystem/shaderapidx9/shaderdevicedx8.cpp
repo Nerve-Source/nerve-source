@@ -145,7 +145,7 @@ CShaderDeviceMgrDx8::~CShaderDeviceMgrDx8()
 }
 
 #ifdef OSX
-#include <Carbon/Carbon.h>
+//#include <Carbon/Carbon.h>
 #endif
 
 //-----------------------------------------------------------------------------
@@ -635,7 +635,7 @@ bool CShaderDeviceMgrDx8::ComputeCapsFromD3D( HardwareCaps_t *pCaps, int nAdapte
 		if ( pVendorID )
 		{
 			int nVendorID = V_atoi( pVendorID );	// use V_atoi for hex support
-			if ( pVendorID > 0 )
+			if ( nVendorID > 0 )
 			{
 				ident.VendorId = nVendorID;
 			}
