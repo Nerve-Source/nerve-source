@@ -21,6 +21,7 @@
 #######################################################################
 
 include(NerveTargetDefaults)
+include(NerveLinkSteamworks)
 
 add_library(inputsystem SHARED
     inputstacksystem.cpp
@@ -50,7 +51,10 @@ if (NERVE_PLATFORM_DARWIN)
     )
 endif()
 
+if (NERVE_PLATFORM_LINUX)
+    target_link_libraries(inputsystem PRIVATE SDL2)
+endif()
+
 if (NOT NERVE_NO_STEAM)
-    target_link_directories(inputsystem PRIVATE ${NERVE_SRCROOT}/thirdparty/steamworks/lib/osx)
-    target_link_libraries(inputsystem PRIVATE steam_api)
+    nerve_link_steamworks(inputsystem)
 endif()
