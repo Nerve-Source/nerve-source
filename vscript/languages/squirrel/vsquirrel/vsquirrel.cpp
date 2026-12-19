@@ -42,7 +42,9 @@
 #include "vstdlib/random.h"
 
 #pragma warning(push, 3)
+extern "C" {
 #include "squirrel.h"
+}
 #include "sqstdaux.h"
 #include "sqstdstring.h"
 #include "sqstdmath.h"

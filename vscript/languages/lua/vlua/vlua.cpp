@@ -12,7 +12,7 @@
 #endif
 #include "platform.h"
 
-#if !defined(POSIX) || defined(_GAMECONSOLE)
+#if !defined(POSIX) || defined(_GAMECONSOLE) || 1
 extern "C"
 {
 #endif
@@ -22,7 +22,7 @@ extern "C"
 #include "lobject.h"
 #include "lstate.h"
 #include "ldo.h"
-#if !defined(POSIX) || defined(_GAMECONSOLE)
+#if !defined(POSIX) || defined(_GAMECONSOLE) || 1
 }
 #endif
 

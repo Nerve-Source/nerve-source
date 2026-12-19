@@ -20,6 +20,7 @@
 //  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ////////////////////////////////////////////////////////////////////
 
+#include "vgui_surfacelib/ifontsurface.h"
 #include "vgui_surfacelib/macosfont.h"
 
 /*
@@ -72,6 +73,12 @@ CmacOSFont::~CmacOSFont() {
 }
 
 bool CmacOSFont::Create(const char *windowsFontName, int tall, int weight, int blur, int scanlines, int flags) {
+
+    /// [samuelfzormeister]: obligatory font setup...
+    m_iFlags = flags;
+    m_bUnderlined = (flags & FONTFLAG_UNDERLINE) != 0;
+    m_bAntiAliased = (flags & FONTFLAG_ANTIALIAS) != 0;
+
     return false;
 }
 

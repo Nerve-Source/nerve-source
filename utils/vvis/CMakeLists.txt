@@ -50,7 +50,12 @@ target_include_directories(vvis_dll PRIVATE
     ${NERVE_SRCROOT}/utils/vmpi
 )
 
-if (SOURCE_PLATFORM_WINDOWS)
+target_link_libraries(vvis_dll PRIVATE
+    mathlib
+    tier2
+)
+
+if (NERVE_PLATFORM_WINDOWS)
     target_compile_definitions(vvis_dll PRIVATE MPI)
 
     target_sources(vvis_dll PRIVATE 
@@ -65,7 +70,7 @@ if (SOURCE_PLATFORM_WINDOWS)
     )
 endif()
 
-if (SOURCE_PLATFORM_POSIX)
+if (NERVE_PLATFORM_POSIX)
     target_sources(vvis_dll PRIVATE
         ${NERVE_SRCROOT}/filesystem/linux_support.cpp
         ${NERVE_UTILS_COMMON_DIR}/threads_posix.cpp

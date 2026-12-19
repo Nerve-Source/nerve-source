@@ -34,6 +34,7 @@ add_library(vrad_dll SHARED
     samplehash.cpp
     trace.cpp
     vismat.cpp
+    vrad_dispcoll.cpp
     vrad.cpp
     vraddetailprops.cpp
     vraddisps.cpp
@@ -85,7 +86,7 @@ target_include_directories(vrad_dll PRIVATE
     ${NERVE_SRCROOT}/utils/vmpi
 )
 
-if (SOURCE_PLATFORM_WINDOWS)
+if (NERVE_PLATFORM_WINDOWS)
     target_compile_definitions(vrad_dll PRIVATE MPI)
 
     target_sources(vrad_dll PRIVATE 
@@ -99,7 +100,7 @@ if (SOURCE_PLATFORM_WINDOWS)
     )
 endif()
 
-if (SOURCE_PLATFORM_POSIX)
+if (NERVE_PLATFORM_POSIX)
     target_sources(vrad_dll PRIVATE
         ${NERVE_SRCROOT}/filesystem/linux_support.cpp
         ${NERVE_UTILS_COMMON_DIR}/threads_posix.cpp
