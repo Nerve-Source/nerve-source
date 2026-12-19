@@ -130,10 +130,10 @@ HRESULT PME::Close(void)
 
 	if (hFile)					// if we have no driver handle, return FALSE
 	{
-        HRESULT hr = CloseHandle(hFile);
+        BOOL result = CloseHandle(hFile);
 
         hFile = NULL;
-		return hr;
+		return result ? S_OK : HRESULT_FROM_WIN32( GetLastError() );
 	}  
     else
 	    return E_DRIVER_NOT_OPEN;
@@ -238,13 +238,12 @@ HRESULT PME::SelectP5P6PerformanceEvent(uint32 dw_event, uint32 dw_counter,
 //---------------------------------------------------------------------------
 HRESULT PME::ReadMSR(uint32 dw_reg, int64 * pi64_value)
 {
-	HRESULT	hr;
 	DWORD	dw_ret_len;
 
 	if (bDriverOpen == false)				// driver is not going
 		return E_DRIVER_NOT_OPEN;
 
-	hr = DeviceIoControl
+	BOOL result = DeviceIoControl
 	(
 		hFile,						// Handle to device
 		(DWORD) IOCTL_READ_MSR,		// IO Control code for Read
@@ -256,6 +255,7 @@ HRESULT PME::ReadMSR(uint32 dw_reg, int64 * pi64_value)
 		NULL						// NULL means wait till op. completes
 	);
 
+	HRESULT hr = result ? S_OK : HRESULT_FROM_WIN32( GetLastError() );
 	if (hr == S_OK && dw_ret_len != sizeof(int64))
 		hr = E_BAD_DATA;
 
@@ -264,13 +264,12 @@ HRESULT PME::ReadMSR(uint32 dw_reg, int64 * pi64_value)
 
 HRESULT PME::ReadMSR(uint32 dw_reg, uint64 * pi64_value)
 {
-	HRESULT	hr;
 	DWORD	dw_ret_len;
 
 	if (bDriverOpen == false)				// driver is not going
 		return E_DRIVER_NOT_OPEN;
 
-	hr = DeviceIoControl
+	BOOL result = DeviceIoControl
 	(
 		hFile,						// Handle to device
 		(DWORD) IOCTL_READ_MSR,		// IO Control code for Read
@@ -282,6 +281,7 @@ HRESULT PME::ReadMSR(uint32 dw_reg, uint64 * pi64_value)
 		NULL						// NULL means wait till op. completes
 	);
 
+	HRESULT hr = result ? S_OK : HRESULT_FROM_WIN32( GetLastError() );
 	if (hr == S_OK && dw_ret_len != sizeof(uint64))
 		hr = E_BAD_DATA;
 
@@ -293,7 +293,6 @@ HRESULT PME::ReadMSR(uint32 dw_reg, uint64 * pi64_value)
 //---------------------------------------------------------------------------
 HRESULT PME::WriteMSR(uint32 dw_reg, const int64 & i64_value)
 {
-	HRESULT	hr;
 	DWORD	dw_buffer[3];
 	DWORD	dw_ret_len;
 
@@ -303,7 +302,7 @@ HRESULT PME::WriteMSR(uint32 dw_reg, const int64 & i64_value)
 	dw_buffer[0]				= dw_reg;			// setup the 12 byte input
 	*((int64*)(&dw_buffer[1]))= i64_value;
 
-	hr = DeviceIoControl
+	BOOL result = DeviceIoControl
 	(
 		hFile,						// Handle to device
 		(DWORD) IOCTL_WRITE_MSR,	// IO Control code for Read
@@ -315,6 +314,7 @@ HRESULT PME::WriteMSR(uint32 dw_reg, const int64 & i64_value)
 		NULL					  	// NULL means wait till op. completes.
 	);
 
+	HRESULT hr = result ? S_OK : HRESULT_FROM_WIN32( GetLastError() );
 	if (hr == S_OK && dw_ret_len != 0)
 		hr = E_BAD_DATA;
 
@@ -325,7 +325,6 @@ HRESULT PME::WriteMSR(uint32 dw_reg, const int64 & i64_value)
 
 HRESULT PME::WriteMSR(uint32 dw_reg, const uint64 & i64_value)
 {
-	HRESULT	hr;
 	DWORD	dw_buffer[3];
 	DWORD	dw_ret_len;
 
@@ -335,7 +334,7 @@ HRESULT PME::WriteMSR(uint32 dw_reg, const uint64 & i64_value)
 	dw_buffer[0]				= dw_reg;			// setup the 12 byte input
 	*((uint64*)(&dw_buffer[1]))= i64_value;
 
-	hr = DeviceIoControl
+	BOOL result = DeviceIoControl
 	(
 		hFile,						// Handle to device
 		(DWORD) IOCTL_WRITE_MSR,	// IO Control code for Read
@@ -348,6 +347,7 @@ HRESULT PME::WriteMSR(uint32 dw_reg, const uint64 & i64_value)
 	);
 
     //E_POINTER
+	HRESULT hr = result ? S_OK : HRESULT_FROM_WIN32( GetLastError() );
 	if (hr == S_OK && dw_ret_len != 0)
 		hr = E_BAD_DATA;
 

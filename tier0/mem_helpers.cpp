@@ -136,7 +136,7 @@ void DoApplyMemoryInitializations( void *pMem, size_t nSize )
 		else
 		{
 #if defined(_DEBUG) || defined(USE_LIGHT_MEM_DEBUG)
-#ifdef LIGHT_MEM_DEBUG_REQUIRES_CMD_LINE_SWITCH
+#if !defined(_DEBUG) && defined(LIGHT_MEM_DEBUG_REQUIRES_CMD_LINE_SWITCH)
 			extern bool g_bUsingLMD;
 			if ( !g_bUsingLMD )
 			{

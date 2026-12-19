@@ -24,7 +24,7 @@
 
 #include "tier0/platform.h"
 
-#ifdef IS_WINDOWS_PC
+#ifdef	IS_WINDOWS_PC
 // ETW support should be compiled in for all Windows PC platforms. It isn't
 // supported on Windows XP but that is determined at run-time.
 #define	ETW_MARKS_ENABLED
@@ -32,12 +32,16 @@
 
 #ifdef	ETW_MARKS_ENABLED
 
+// This returns true if VTrace is running and tracing is enabled.
+// More exactly it returns true if the VALVE_MAIN provider is enabled.
+PLATFORM_INTERFACE bool ETWIsTracingEnabled();
+
 // Insert a single event to mark a point in an ETW trace. The return value is a 64-bit
 // time stamp.
 PLATFORM_INTERFACE int64 ETWMark( const char *pMessage );
 // Optionally do full printf formatting of the mark string. This will be more expensive,
 // but only when tracing is enabled.
-PLATFORM_INTERFACE int64 ETWMarkPrintf( PRINTF_FORMAT_STRING const char *pMessage, ... ) FMTFUNCTION( 1, 2 );
+PLATFORM_INTERFACE void ETWMarkPrintf( PRINTF_FORMAT_STRING const char *pMessage, ... ) FMTFUNCTION( 1, 2 );
 // Optionally specify one to four floats. They will show up in separate columns in
 // summary tables to allow sorting and easier transfer to spreadsheets.
 PLATFORM_INTERFACE void ETWMark1F( const char *pMessage, float data1 );
@@ -68,12 +72,14 @@ PLATFORM_INTERFACE void ETWRenderFrameMark( bool bIsServerProcess );
 // Mark the start of the next simulation frame. bIsServerProcess must be passed
 // in consistently for a particular process.
 PLATFORM_INTERFACE void ETWSimFrameMark( bool bIsServerProcess );
-// Return the frame number recorded in the ETW trace -- useful for synchronization
+// Return the frame number recorded in the ETW trace -- useful for synchronizing
 // other profile information to the ETW trace.
 PLATFORM_INTERFACE int ETWGetRenderFrameNumber();
 
 PLATFORM_INTERFACE void ETWMouseDown( int nWhichButton, int nX, int nY );
 PLATFORM_INTERFACE void ETWMouseUp( int nWhichButton, int nX, int nY );
+PLATFORM_INTERFACE void ETWMouseMove( int nX, int nY );
+PLATFORM_INTERFACE void ETWMouseWheel( int nWheelDelta, int nX, int nY );
 PLATFORM_INTERFACE void ETWKeyDown( int nScanCode, int nVirtualCode, const char *pChar );
 
 PLATFORM_INTERFACE void ETWSendPacket( const char *pTo, int nWireSize, int nOutSequenceNR, int nOutSequenceNrAck );
@@ -105,8 +111,9 @@ private:
 
 #else
 
+inline bool ETWIsTracingEnabled() { return false; }
 inline int64 ETWMark( const char* ) { return 0; }
-inline int64 ETWMarkPrintf( const char *, ... ) { return 0; }
+inline void ETWMarkPrintf( const char *, ... ) { return; }
 inline void ETWMark1F( const char *, float ) { }
 inline void ETWMark2F( const char *, float , float ) { }
 inline void ETWMark3F( const char *, float , float , float ) { }
@@ -128,6 +135,8 @@ inline int ETWGetRenderFrameNumber() { return 0; }
 
 inline void ETWMouseDown( int nWhichButton, int nX, int nY ) {}
 inline void ETWMouseUp( int nWhichButton, int nX, int nY ) {}
+inline void ETWMouseMove( int nX, int nY ) {}
+inline void ETWMouseWheel( int nWheelDelta, int nX, int nY ) {}
 inline void ETWKeyDown( int nScanCode, int nVirtualCode, const char *pChar ) {}
 
 inline void ETWSendPacket( const char *pTo, int nWireSize, int nOutSequenceNR, int nOutSequenceNrAck ) {}

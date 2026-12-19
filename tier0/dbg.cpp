@@ -16,6 +16,7 @@
 
 #include "tier0/minidump.h"
 #include "tier0/stacktools.h"
+#include "tier0/etwprof.h"
 
 #include <assert.h>
 #include <stdio.h>
@@ -26,13 +27,12 @@
 #include "tier0/dbg.h"
 #include "tier0/threadtools.h"
 #include "tier0/icommandline.h"
+#include "tier0/vprof.h"
 #include <math.h>
 
 #if defined( _X360 )
 #include "xbox/xbox_console.h"
 #endif
-
-#include "tier0/etwprof.h"
 
 #ifndef STEAM
 #define PvRealloc realloc
@@ -44,6 +44,8 @@
 
 #if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 #pragma optimize( "g", off ) //variable argument functions seem to screw up stack walking unless this optimization is disabled
+// Disable this warning: dbg.cpp(479): warning C4748: /GS can not protect parameters and local variables from local buffer overrun because optimizations are disabled in function
+#pragma warning( disable : 4748 )
 #endif
 
 DEFINE_LOGGING_CHANNEL_NO_TAGS( LOG_LOADING, "LOADING" );
@@ -104,6 +106,17 @@ void _Error_AlwaysSpewCallStack_Length( int iMaxCallStackLength )
 
 #endif //#if defined( ENABLE_RUNTIME_STACK_TRANSLATION )
 
+// Skip forward past the directory
+static const char *SkipToFname( const tchar* pFile )
+{
+	if ( pFile == NULL )
+		return "unknown";
+	const tchar* pSlash = _tcsrchr( pFile, '\\' );
+	const tchar* pSlash2 = _tcsrchr( pFile, '/' );
+	if (pSlash < pSlash2) pSlash = pSlash2;
+	return pSlash ? pSlash + 1: pFile;
+}
+
 void _ExitOnFatalAssert( const tchar* pFile, int line )
 {
 	Log_Msg( LOG_ASSERT, _T("Fatal assert failed: %s, line %d.  Application exiting.\n"), pFile, line );
@@ -157,6 +170,15 @@ PLATFORM_INTERFACE void _AssertValidStringPtr( const tchar* ptr, int maxchar/* =
 	#else
 		Assert( !IsBadStringPtrW( ptr, maxchar ) );
 	#endif
+#else
+	Assert( ptr );
+#endif
+}
+
+PLATFORM_INTERFACE void AssertValidWStringPtr( const wchar_t* ptr, int maxchar/* = 0xFFFFFF */ )
+{
+#if defined( _WIN32 ) && !defined( _X360 )
+	Assert( !IsBadStringPtrW( ptr, maxchar ) );
 #else
 	Assert( ptr );
 #endif
@@ -235,6 +257,7 @@ CLoggingSystem *GetGlobalLoggingSystem();
 #define Log_LegacyHelper_Stack( Channel, Severity, MessageFormat, AppendCallStackLength ) Log_LegacyHelperColor_Stack( Channel, Severity, pLoggingSystem->GetChannelColor( Channel ), MessageFormat, AppendCallStackLength )
 #define Log_LegacyHelper( Channel, Severity, MessageFormat ) Log_LegacyHelperColor( Channel, Severity, pLoggingSystem->GetChannelColor( Channel ), MessageFormat )
 
+#if !defined( DBGFLAG_STRINGS_STRIP )
 
 void Msg( const tchar* pMsgFormat, ... )
 {
@@ -251,17 +274,29 @@ void Warning_SpewCallStack( int iMaxCallStackLength, const tchar *pMsgFormat, ..
 	Log_LegacyHelper_Stack( LOG_GENERAL, LS_WARNING, pMsgFormat, iMaxCallStackLength );
 }
 
+#endif // !DBGFLAG_STRINGS_STRIP
 
 void Error( const tchar *pMsgFormat, ... )
 {
+#if !defined( DBGFLAG_STRINGS_STRIP )
 	Log_LegacyHelper_Stack( LOG_GENERAL, LS_ERROR, pMsgFormat, AutomaticErrorCallStackLength() );
+	// Many places that call Error assume that execution will not continue afterwards so it
+	// is important to exit here. The function prototype promises that this will happen.
+	Plat_ExitProcess( 100 );
+#endif
 }
 
 void Error_SpewCallStack( int iMaxCallStackLength, const tchar *pMsgFormat, ... )
 {
+#if !defined( DBGFLAG_STRINGS_STRIP )
 	Log_LegacyHelper_Stack( LOG_GENERAL, LS_ERROR, pMsgFormat, iMaxCallStackLength );
+	// Many places that call Error_SpewCallStack assume that execution will not continue afterwards so it
+	// is important to exit here. The function prototype promises that this will happen.
+	Plat_ExitProcess( 100 );
+#endif
 }
 
+#if !defined( DBGFLAG_STRINGS_STRIP )
 
 //-----------------------------------------------------------------------------
 // A couple of super-common dynamic spew messages, here for convenience 
@@ -305,6 +340,8 @@ void ConDMsg( const tchar *pMsgFormat, ... )
 	Log_LegacyHelper( LOG_DEVELOPER_CONSOLE, LS_MESSAGE, pMsgFormat );
 }
 
+#endif // !DBGFLAG_STRINGS_STRIP
+
 // If we don't have a function from math.h, then it doesn't link certain floating-point
 // functions in and printfs with %f cause runtime errors in the C libraries.
 PLATFORM_INTERFACE float CrackSmokingCompiler( float a )
@@ -320,6 +357,8 @@ void* Plat_SimpleLog( const tchar* file, int line )
 
 	return NULL;
 }
+
+#if !defined( DBGFLAG_STRINGS_STRIP )
 
 //-----------------------------------------------------------------------------
 // Purpose: For debugging startup times, etc.
@@ -339,13 +378,11 @@ void COM_TimestampedLog( char const *fmt, ... )
 	{
 		s_bShouldLog = ( CommandLine()->CheckParm( "-profile" ) ) ? true : false;
 		s_bShouldLogToConsole = ( CommandLine()->ParmValue( "-profile", 0.0f ) != 0.0f ) ? true : false;
-
 		s_bShouldLogToETW = ( CommandLine()->CheckParm( "-etwprofile" ) ) ? true : false;
 		if ( s_bShouldLogToETW )
 		{
 			s_bShouldLog = true;
 		}
-
 		s_bChecked = true;
 	}
 	if ( !s_bShouldLog )
@@ -385,16 +422,39 @@ void COM_TimestampedLog( char const *fmt, ... )
 			FILE* fp = fopen( "timestamped.log", "at+" );
 			fprintf( fp, "%8.4f / %8.4f:  %s\n", curStamp, curStamp - s_LastStamp, string );
 			fclose( fp );
-		}
 
-		if ( s_bShouldLogToConsole )
-		{
-			Msg( "%8.4f / %8.4f:  %s\n", curStamp, curStamp - s_LastStamp, string );
+			if ( s_bShouldLogToConsole )
+			{
+				Msg( "%8.4f / %8.4f:  %s\n", curStamp, curStamp - s_LastStamp, string );
+			}
 		}
 	}
 
 	s_LastStamp = curStamp;
 }
+
+#endif // !DBGFLAG_STRINGS_STRIP
+
+static AssertFailedNotifyFunc_t	s_AssertFailedNotifyFunc = NULL;
+
+//-----------------------------------------------------------------------------
+// Sets an assert failed notify handler
+//-----------------------------------------------------------------------------
+void SetAssertFailedNotifyFunc( AssertFailedNotifyFunc_t func )
+{
+	s_AssertFailedNotifyFunc = func;
+}
+
+
+//-----------------------------------------------------------------------------
+// Calls the assert failed notify handler if one has been set
+//-----------------------------------------------------------------------------
+void CallAssertFailedNotifyFunc( const char *pchFile, int nLine, const char *pchMessage )
+{
+	if ( s_AssertFailedNotifyFunc )
+		s_AssertFailedNotifyFunc( pchFile, nLine, pchMessage );
+}
+
 
 #ifdef IS_WINDOWS_PC
 

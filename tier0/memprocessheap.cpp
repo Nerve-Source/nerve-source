@@ -14,6 +14,10 @@
 
 #if defined( _WIN32 )
 
+#define	OVERRIDE override
+// warning C4481: nonstandard extension used: override specifier 'override'
+#pragma warning( disable : 4481 )
+
 #ifdef _WIN64
 // Set the new-style define that indicates a a 64-bit Windows PC
 #define PLATFORM_WINDOWS_PC64 1
@@ -30,14 +34,14 @@ InterlockedExchangeAdd64(
 
 // Support for CHeapMemAlloc for easy switching to using the process heap.
 
-const size_t MEMALLOC_MAX_AUTO_ALIGN = 16;
+// Track this to decide how to handle out-of-memory.
+static bool s_bPageHeapEnabled = false;
 
 //-----------------------------------------------------------------------------
 // IMemAlloc must guarantee 16-byte alignment for 16n-byte allocations, so we just
 // force 16-byte alignment under win32 (the win64 system heap already 16-byte aligns).
 // TODO: this padding negates some of the buffer-overrun protection provided by pageheap, so...
 //       we should fill padding bytes with a known pattern which is checked in realloc/free
-ASSERT_INVARIANT( MEMALLOC_MAX_AUTO_ALIGN == 16 );
 #ifdef PLATFORM_WINDOWS_PC32
 #define FORCED_ALIGNMENT 16
 #else
@@ -105,7 +109,7 @@ class CHeapDefault : public IMemAlloc
 
 	// FIXME: Make a better stats interface
 	virtual void DumpStats() OVERRIDE {}
-	virtual void DumpStatsFileBase( char const *pchFileBase ) OVERRIDE {}
+	virtual void DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat = FORMAT_TEXT ) OVERRIDE { DumpStats(); }
 	virtual size_t ComputeMemoryUsedBy( char const *pchSubStr ) OVERRIDE { return 0; }
 
 	// FIXME: Remove when we have our own allocator
@@ -225,40 +229,8 @@ void CHeapMemAlloc::Init( bool bZeroMemory )
 {
 	m_HeapFlags = bZeroMemory ? HEAP_ZERO_MEMORY : 0;
 
-	// Enable application termination (breakpoint) on heap corruption. This is
-	// better than trying to patch it up and continue, both from a security and
-	// a bug-finding point of view.
-	//HeapSetInformation( NULL, HeapEnableTerminationOnCorruption, NULL, 0 );
-	// The HeapEnableTerminationOnCorruption requires a recent platform SDK,
-	// so fake it up.
-#if defined(PLATFORM_WINDOWS_PC)
-	HeapSetInformation( NULL, (HEAP_INFORMATION_CLASS)1, NULL, 0 );
-#endif
-
-	// Do some test allocations to see whether PageHeap is enabled.
-	// Initially assume that it is.
-	bool bPageHeap = true;
-	// Test size should be any moderately large number (more than a few
-	// hundred bytes) that is a multiple of sixteen. If allocations of this
-	// size are consistently aligned to the end of pages then PageHeap is
-	// presumed to be enabled.
-	size_t nTestSize = 0x9C0;
-	void* pTestAllocs[ 5 ];
-	for (int i = 0; i < _countof( pTestAllocs ); ++i)
-	{
-		pTestAllocs[ i ] = HeapAlloc( GetProcessHeap(), 0, nTestSize );
-		size_t AllocEnd = ( ( size_t ) pTestAllocs[ i ] ) + nTestSize;
-		// See if the allocation is aligned to the end of a page.
-		if ( AllocEnd & 0xFFF )
-			bPageHeap = false;
-	}
-	for (int i = 0; i < _countof( pTestAllocs ); ++i)
-	{
-		HeapFree( GetProcessHeap(), 0, pTestAllocs[ i ] );
-	}
-
 	// Can't use Msg here because it isn't necessarily initialized yet.
-	if ( bPageHeap )
+	if ( s_bPageHeapEnabled )
 	{
 		OutputDebugStringA("PageHeap is on. Memory use will be larger than normal.\n" );
 	}
@@ -340,15 +312,24 @@ inline void CHeapMemAlloc::OutOfMemory( size_t nBytesAttempted )
 	// that thinks it has more room than it actually does.
 	DebuggerBreakIfDebugging();
 	// Having PageHeap enabled leads to lots of allocation failures. These
-	// then lead to crashes. In order to avoid confusion about the cause of
-	// these crashes, halt immediately on allocation failures.
+	// these crashes we either need to halt immediately on allocation failures,
+	// or print a message and exit. Printing a message and exiting is better
+	// for stress testing purposes.
+
 	DumpStats();
 	char buffer[256];
-	_snprintf( buffer, sizeof( buffer ), "***** OUT OF MEMORY! attempted allocation size: %I64d ****\n", (uint64)nBytesAttempted );
-	buffer[ Q_ARRAYSIZE(buffer) - 1 ] = 0;
-	// Plat_DebugString may allocate memory, so don't call it.
-	//Plat_DebugString( buffer );
-	Plat_ExitProcess( 0 );
+	_snprintf( buffer, sizeof( buffer ), FILE_LINE_STRING "***** OUT OF MEMORY! attempted allocation size: %I64d ****\n", (uint64)nBytesAttempted );
+	buffer[ ARRAYSIZE(buffer) - 1 ] = 0;
+	// Can't use Msg() in a situation like this.
+	Plat_DebugString( buffer );
+
+	// If page heap is enabled then exit cleanly to simplify stress testing.
+	if ( !s_bPageHeapEnabled )
+	{
+		DebuggerBreakIfDebugging();
+	}
+
+	Plat_ExitProcess( EXIT_FAILURE );
 }
 
 inline void CHeapMemAlloc::DumpStats()
@@ -475,11 +456,6 @@ inline size_t CHeapMemAlloc::GetSize( void *pMem )
 
 void EnableHeapMemAlloc( bool bZeroMemory )
 {
-	// Indicate that we are using the process heap so that we don't
-	// VirtualAlloc the memory for the standard heap.
-	// To be implemented.
-	// s_bUsingProcessHeap = true;
-
 	// Place this here to guarantee it is constructed
 	// before we call Init.
 	static CHeapMemAlloc s_HeapMemAlloc;
@@ -492,6 +468,7 @@ void EnableHeapMemAlloc( bool bZeroMemory )
 		s_initCalled = true;
 	}
 }
+
 void ReserveBottomMemory()
 {
 	// If we are running a 64-bit build then reserve all addresses below the
@@ -572,35 +549,132 @@ void ReserveBottomMemory()
 	//OutputDebugString( buffer );
 #endif
 }
-
-void CheckForProcessHeap()
+// Check whether PageHeap (part of App Verifier) has been enabled for this process.
+// It specifically checks whether it was enabled by the EnableAppVerifier.bat
+// batch file. This can be used to automatically enable -processheap when
+// App Verifier is in use.
+static bool IsPageHeapEnabled( bool& bETWHeapEnabled )
 {
-	// Check the command line for the tools option
-	char *pStr = (char*)Plat_GetCommandLineA();
-	if ( pStr )
+	// Assume false.
+	bool result = false;
+	bETWHeapEnabled = false;
+
+	// First we get the application's name so we can look in the registry
+	// for App Verifier settings.
+	HMODULE exeHandle = GetModuleHandle( 0 );
+	if ( exeHandle )
 	{
-		char tempStr[512];
-		strncpy( tempStr, pStr, sizeof( tempStr ) - 1 );
-		tempStr[ sizeof( tempStr ) - 1 ] = 0;
-		_strupr( tempStr );
-		
-		// Should we reserve the bottom 4 GB of RAM in order to flush out pointer
-		// truncation bugs? This helps ensure 64-bit compatibility.
-		// Only applicable in 64-bit builds.
-		if ( strstr( tempStr, "-RESERVELOWMEM" ) )
-			ReserveBottomMemory();
-
-		// Should we force using the process heap? This is handy for memory stressing
-		// with PageHeap/AppVerifier, or gathering memory statistics with ETW/xperf.
-
-		if ( strstr( tempStr, "-PROCESSHEAP" ) )
+		char appName[ MAX_PATH ];
+		if ( GetModuleFileNameA( exeHandle, appName, ARRAYSIZE( appName ) ) )
 		{
-			bool bZeroMemory = !!strstr( tempStr, "-PROCESSHEAPZEROMEM" );
+			// Guarantee null-termination -- not guaranteed on Windows XP!
+			appName[ ARRAYSIZE( appName ) - 1 ] = 0;
+			// Find the file part of the name.
+			const char* pFilePart = strrchr( appName, '\\' );
+			if ( pFilePart )
+			{
+				++pFilePart;
+				size_t len = strlen( pFilePart );
+				if ( len > 0 && pFilePart[ len - 1 ] == ' ' )
+				{
+					OutputDebugStringA( "Trailing space on executable name! This will cause Application Verifier and ETW Heap tracing to fail!\n" );
+					DebuggerBreakIfDebugging();
+				}
 
-			// Now all allocations will go through the system heap.
-			EnableHeapMemAlloc( bZeroMemory );
+				// Generate the key name for App Verifier settings for this process.
+				char regPathName[ MAX_PATH ];
+				_snprintf( regPathName, ARRAYSIZE( regPathName ),
+							"Software\\Microsoft\\Windows NT\\CurrentVersion\\Image File Execution Options\\%s",
+							pFilePart );
+				regPathName[ ARRAYSIZE( regPathName ) - 1 ] = 0;
+
+				HKEY key;
+				LONG regResult = RegOpenKeyA( HKEY_LOCAL_MACHINE,
+							regPathName,
+							&key );
+				if ( regResult == ERROR_SUCCESS )
+				{
+					// If PageHeapFlags exists then that means that App Verifier is enabled
+					// for this application. The StackTraceDatabaseSizeInMB is only
+					// set by Valve's enabling batch file so this indicates that
+					// a developer at Valve is using App Verifier.
+					if ( RegQueryValueExA( key, "StackTraceDatabaseSizeInMB", 0, NULL, NULL, NULL ) == ERROR_SUCCESS &&
+								RegQueryValueExA( key, "PageHeapFlags", 0, NULL, NULL, NULL) == ERROR_SUCCESS )
+					{
+						result = true;
+					}
+
+					if ( RegQueryValueExA( key, "TracingFlags", 0, NULL, NULL, NULL) == ERROR_SUCCESS )
+						bETWHeapEnabled = true;
+
+					RegCloseKey( key );
+				}
+			}
 		}
 	}
+
+	return result;
+}
+
+// Check for various allocator overrides such as -processheap and -reservelowmem.
+// Returns true if -processheap is enabled, by a command line switch or other method.
+bool CheckWindowsAllocSettings( const char* upperCommandLine )
+{
+	// Are we doing ETW heap profiling?
+	bool bETWHeapEnabled = false;
+	s_bPageHeapEnabled = IsPageHeapEnabled( bETWHeapEnabled );
+
+	// Should we reserve the bottom 4 GB of RAM in order to flush out pointer
+	// truncation bugs? This helps ensure 64-bit compatibility.
+	// However this needs to be off by default to avoid causing compatibility problems,
+	// with Steam detours and other systems. It should also be disabled when PageHeap
+	// is on because for some reason the combination turns into 4 GB of working set, which
+	// can easily cause problems.
+	if ( strstr( upperCommandLine, "-RESERVELOWMEM" ) && !s_bPageHeapEnabled )
+		ReserveBottomMemory();
+
+	// Uninitialized data, including pointers, is often set to 0xFFEEFFEE.
+	// If we reserve that block of memory then we can turn these pointer
+	// dereferences into crashes a little bit earlier and more reliably.
+	// We don't really care whether this allocation succeeds, but it's
+	// worth trying. Note that we do this in all cases -- whether we are using
+	// -processheap or not.
+	VirtualAlloc( (void*)0xFFEEFFEE, 1, MEM_RESERVE, PAGE_NOACCESS );
+
+	// Enable application termination (breakpoint) on heap corruption. This is
+	// better than trying to patch it up and continue, both from a security and
+	// a bug-finding point of view. Do this always on Windows since the heap is
+	// used by video drivers and other in-proc components.
+	//HeapSetInformation( NULL, HeapEnableTerminationOnCorruption, NULL, 0 );
+	// The HeapEnableTerminationOnCorruption requires a recent platform SDK,
+	// so fake it up.
+#if defined(PLATFORM_WINDOWS_PC)
+	HeapSetInformation( NULL, (HEAP_INFORMATION_CLASS)1, NULL, 0 );
+#endif
+
+	bool bZeroMemory = false;
+	bool bProcessHeap = false;
+	// Should we force using the process heap? This is handy for gathering memory
+	// statistics with ETW/xperf. When using App Verifier -processheap is automatically
+	// turned on.
+	if ( strstr( upperCommandLine, "-PROCESSHEAP" ) )
+	{
+		bProcessHeap = true;
+		bZeroMemory = !!strstr( upperCommandLine, "-PROCESSHEAPZEROMEM" );
+	}
+
+	// Unless specifically disabled, turn on -processheap if pageheap or ETWHeap tracing
+	// are enabled.
+	if ( !strstr( upperCommandLine, "-NOPROCESSHEAP" ) && ( s_bPageHeapEnabled || bETWHeapEnabled ) )
+		bProcessHeap = true;
+
+	if ( bProcessHeap )
+	{
+		// Now all allocations will go through the system heap.
+		EnableHeapMemAlloc( bZeroMemory );
+	}
+
+	return bProcessHeap;
 }
 
 #endif // _WIN32

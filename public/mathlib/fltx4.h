@@ -93,6 +93,7 @@ typedef __m128 u32x4;
 typedef fltx4 bi32x4;
 
 // llvm gets grumpy trying to call a d'tor on an SSE type, but other compilers are happy with it
+#if 0
 template <>
 inline void Destruct<>( fltx4* pMemory )
 {
@@ -100,6 +101,8 @@ inline void Destruct<>( fltx4* pMemory )
 	memset( pMemory, 0xDD, sizeof(fltx4) );
 #endif    
 }
+
+#endif
 
 #endif
 

@@ -203,25 +203,38 @@
           >
         <templates>
           <template tid="T_MouseClick">
-            <data inType="win:Int32" name="Button Type" />
             <data inType="win:Int32" name="x" />
             <data inType="win:Int32" name="y" />
+            <data inType="win:Int32" name="Button Type" />
           </template>
           <template tid="T_KeyPress">
             <data inType="win:AnsiString" name="Character" />
             <data inType="win:Int32" name="Scan Code" />
             <data inType="win:Int32" name="Virtual Code" />
           </template>
+          <template tid="T_MouseMove">
+            <data inType="win:Int32" name="x" />
+            <data inType="win:Int32" name="y" />
+          </template>
+          <template tid="T_MouseWheel">
+            <data inType="win:Int32" name="x" />
+            <data inType="win:Int32" name="y" />
+            <data inType="win:Int32" name="wheelDelta" />
+          </template>
         </templates>
         <events>
           <event symbol="Mouse_down" template="T_MouseClick" value="400" task="Mouse" opcode="MouseDown" />
           <event symbol="Mouse_up" template="T_MouseClick" value="401" task="Mouse" opcode="MouseUp" />
           <event symbol="Key_down" template="T_KeyPress" value="402" task="Keyboard" opcode="KeyDown" />
+          <event symbol="Mouse_Move" template="T_MouseMove" value="403" task="Mouse" opcode="MouseMove" />
+          <event symbol="Mouse_Wheel" template="T_MouseWheel" value="404" task="Mouse" opcode="MouseWheel" />
         </events>
         <opcodes>
           <opcode name="MouseDown" symbol="_MouseDownOpcode" value="10" />
           <opcode name="MouseUp" symbol="_MouseUpOpcode" value="11" />
           <opcode name="KeyDown" symbol="_KeyDownOpcode" value="12" />
+          <opcode name="MouseMove" symbol="_MouseMoveOpcode" value="13" />
+          <opcode name="MouseWheel" symbol="_MouseWheelOpcode" value="14" />
         </opcodes>
         <tasks>
           <task name="Mouse" symbol="Mouse_Task" value="1" eventGUID="{363A49FD-F15F-4FFa-967C-173936494433}"/>

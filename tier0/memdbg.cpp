@@ -21,6 +21,8 @@
 #undef WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <crtdbg.h>
+#include <errno.h>
+#include <io.h>
 #endif
 #ifdef OSX
 #include <malloc/malloc.h>
@@ -294,9 +296,9 @@ struct DbgMemHeader_t
 	size_t nLogicalSize;
 #if defined( USE_STACK_TRACES )
 	unsigned int nStatIndex;
-	byte reserved[16 - (sizeof(unsigned int) * 2)];	// MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
+	byte reserved[ 16 - (sizeof(unsigned int) + sizeof( size_t ) ) ];	// MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
 #else
-	byte reserved[16 - sizeof(unsigned int)]; // MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
+	byte reserved[16 - sizeof( size_t )]; // MS allocator always returns mem aligned on 16 bytes, which some of our code depends on
 #endif
 	Sentinal_t sentinal;
 };
@@ -319,6 +321,8 @@ void LMDReportInvalidBlock( DbgMemHeader_t *pHeader, const char *pszMessage )
 	char szMsg[256];
 	if ( pHeader )
 	{
+		// $$$REI %x specifier should be %llx on 64-bit, %x on 32-bit.
+		// $$$REI With newer compilers (e.g. vs2015) we can use %zx, but that wasn't supported in VS2013.
 		sprintf( szMsg, "HEAP IS CORRUPT: %s (block 0x%x, %d bytes)\n", pszMessage, (size_t)( ((byte*) pHeader) + sizeof( DbgMemHeader_t ) ), pHeader->nLogicalSize );
 	}
 	else
@@ -952,7 +956,7 @@ private:
 	void DumpCallStackFlow( char const *pchFileBase );
 #endif
 	virtual void DumpStats();
-	virtual void DumpStatsFileBase( char const *pchFileBase );
+	virtual void DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat = FORMAT_TEXT ) OVERRIDE;
 	virtual void DumpBlockStats( void *p );
 	virtual void GlobalMemoryStatus( size_t *pUsedMemory, size_t *pFreeMemory );
 	
@@ -1159,7 +1163,15 @@ CDbgMemAlloc::CDbgMemAlloc() : m_sMemoryAllocFailed( (size_t)0 )
 	int iResult = malloc_stats( &mms );
 	g_pMemOverrideRawCrtFns = reinterpret_cast< MemOverrideRawCrtFunctions_t * >( iResult );
 #elif IsPlatformWindowsPC()
-	CheckForProcessHeap();
+	char *pStr = (char*)Plat_GetCommandLineA();
+	if ( pStr )
+	{
+		char tempStr[512];
+		strncpy( tempStr, pStr, sizeof( tempStr ) - 1 );
+		tempStr[ sizeof( tempStr ) - 1 ] = 0;
+		_strupr( tempStr );
+		CheckWindowsAllocSettings( tempStr );
+	}
 #endif
 }
 
@@ -1366,7 +1378,6 @@ void CDbgMemAlloc::InitDebugInfo( void *pvDebugInfo, const char *pchRootFileName
 	}
 
 }
-
 
 //-----------------------------------------------------------------------------
 // Returns the actual debug info
@@ -2059,14 +2070,14 @@ void CDbgMemAlloc::DumpBlockStats( void *p )
 	DbgMemHeader_t *pBlock = (DbgMemHeader_t *)p - 1;
 	if ( !CrtIsValidHeapPointer( pBlock ) )
 	{
-		Msg( "0x%x is not valid heap pointer\n", p );
+		Msg( "0x%p is not valid heap pointer\n", p );
 		return;
 	}
 
 	const char *pFileName = GetAllocatonFileName( p );
 	int line = GetAllocatonLineNumber( p );
 
-	Msg( "0x%x allocated by %s line %d, %d bytes\n", p, pFileName, line, GetSize( p ) );
+	Msg( "0x%p allocated by %s line %d, %d bytes\n", p, pFileName, line, GetSize( p ) );
 }
 
 //-----------------------------------------------------------------------------
@@ -2128,13 +2139,8 @@ void CDbgMemAlloc::DumpFileStats()
 	}
 }
 
-void CDbgMemAlloc::DumpStatsFileBase( char const *pchFileBase )
+void CDbgMemAlloc::DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat )
 {
-	if ( !pchFileBase )
-	{
-		pchFileBase = "memstats";
-	}
-
 	char szFileName[MAX_PATH];
 	static int s_FileCount = 0;
 	if (m_OutputFunc == DefaultHeapReportFunc)
@@ -2145,9 +2151,57 @@ void CDbgMemAlloc::DumpStatsFileBase( char const *pchFileBase )
 #elif defined( _PS3 )
 		pPath = "/app_home/";
 #endif
+		
 
-		_snprintf( szFileName, sizeof( szFileName ), "%s%s_%d.txt", pPath, pchFileBase, s_FileCount );
+
+		// [mhansen] Give out a unique filename for mem dumps
+#if defined( _MEMTEST )
+		char szXboxName[32];
+		strcpy( szXboxName, "memdump" );
+
+#if defined( _PS3 )
+		_snprintf( szFileName, sizeof( szFileName ), "%s%s_%d.txt", pPath, s_szStatsMapName, s_FileCount );
+#else
+		DWORD numChars = sizeof( szXboxName );
+		DmGetXboxName( szXboxName, &numChars ); 
+		char *pXboxName = strstr( szXboxName, "_360" );
+		if ( pXboxName )
+		{
+			*pXboxName = '\0';
+		}
+
+		SYSTEMTIME systemTime;
+		GetLocalTime( &systemTime );
+		_snprintf( szFileName, sizeof( szFileName ), "%s%s_%2.2d%2.2d_%2.2d%2.2d%2.2d_%d.txt", pPath, s_szStatsMapName, systemTime.wMonth, systemTime.wDay, systemTime.wHour, systemTime.wMinute, systemTime.wSecond, s_FileCount );
+#endif
+
+#else // _MEMTEST
+
+#if defined( _WIN32 ) && !defined( _X360 )
+		bool fileExists = true;
+		while (fileExists)
+		{
+			_snprintf( szFileName, sizeof( szFileName ), "%s%s%d.txt", pPath, pchFileBase, s_FileCount );
+			szFileName[ ARRAYSIZE(szFileName) - 1 ] = 0;
+			if (_access_s(szFileName, 0) == ENOENT)
+			{
+				fileExists = false;
+			}
+			else
+			{
+				++s_FileCount;
+			}
+		}
+#else // _WIN32
+		_snprintf( szFileName, sizeof( szFileName ), "%s%s%d.txt", pPath, pchFileBase, s_FileCount );
+#endif // _WIN32
+
+#endif // _MEMTEST
+
+
 		szFileName[ ARRAYSIZE(szFileName) - 1 ] = 0;
+
+
 		++s_FileCount;
 
 		s_DbgFile = fopen(szFileName, "wt");
@@ -2355,6 +2409,7 @@ void CDbgMemAlloc::SetCRTAllocFailed( size_t nSize )
 	DebuggerBreakIfDebugging();
 	char buffer[256];
 	_snprintf( buffer, sizeof( buffer ), "***** OUT OF MEMORY! attempted allocation size: %u ****\n", nSize );
+	buffer[ ARRAYSIZE(buffer) - 1] = 0;
 #if defined( _PS3 ) && defined( _DEBUG )
 	DebuggerBreak();
 #endif // _PS3

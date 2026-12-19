@@ -271,6 +271,11 @@ void XBX_ProcessEvents(void)
  		case XN_SYS_STORAGEDEVICESCHANGED:
 			{
 				bool bWarnOfDeviceChange = false;
+#if defined ( CSTRIKE15 )
+				// cstrike15 saves info to profile; so we always want to check for profile
+				// backing store whenever a storage device is changed
+				bWarnOfDeviceChange = true;
+#endif
 
 				for ( int k = 0; k < XUSER_MAX_COUNT; ++ k )
  				{
@@ -475,13 +480,21 @@ Language_t s_ValidLanguages[] =
 #ifdef _GAMECONSOLE
 		#ifdef _PS3
 			#define XC_LANGUAGE_JAPANESE CELL_SYSUTIL_LANG_JAPANESE
+#if CELL_SDK_VERSION >= 0x400000
+			#define XC_LANGUAGE_ENGLISH CELL_SYSUTIL_LANG_ENGLISH_US
+#else
 			#define XC_LANGUAGE_ENGLISH CELL_SYSUTIL_LANG_ENGLISH
+#endif
 			#define XC_LANGUAGE_FRENCH CELL_SYSUTIL_LANG_FRENCH
 			#define XC_LANGUAGE_SPANISH CELL_SYSUTIL_LANG_SPANISH
 			#define XC_LANGUAGE_GERMAN CELL_SYSUTIL_LANG_GERMAN
 			#define XC_LANGUAGE_ITALIAN CELL_SYSUTIL_LANG_ITALIAN
 			#define XC_LANGUAGE_DUTCH CELL_SYSUTIL_LANG_DUTCH
-			#define XC_LANGUAGE_PORTUGUESE CELL_SYSUTIL_LANG_PORTUGUESE
+#if CELL_SDK_VERSION >= 0x400000
+#define XC_LANGUAGE_PORTUGUESE CELL_SYSUTIL_LANG_PORTUGUESE_PT
+#else
+#define XC_LANGUAGE_PORTUGUESE CELL_SYSUTIL_LANG_PORTUGUESE
+#endif
 			#define XC_LANGUAGE_RUSSIAN CELL_SYSUTIL_LANG_RUSSIAN
 			#define XC_LANGUAGE_KOREAN CELL_SYSUTIL_LANG_KOREAN
 			#define XC_LANGUAGE_TCHINESE CELL_SYSUTIL_LANG_CHINESE_T

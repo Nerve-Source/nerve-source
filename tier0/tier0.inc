@@ -9,6 +9,7 @@ $Project
 	$Folder	"Source Files" [$WINDOWS||$X360||$PS3||$POSIX]
 	{
 		-$File	"$SRCDIR\public\tier0\memoverride.cpp"  [!$PS3]
+		-$File	"$SRCDIR\public\tier0\crtoverride.cpp"  [!$PS3]
 	}
 }
 
@@ -21,10 +22,11 @@ $Project
 		$File	"assert_dialog.rc"		[$WIN32||$WIN64]
 		$File	"commandline.cpp"
 		$File	"cpu.cpp"
+		$File	"cpumonitoring.cpp"
 		$File   "cputopology.cpp"
 		$File	"cpu_posix.cpp"			[$POSIX]
 		$File	"dbg.cpp"
-		$File	"etwprof.cpp"
+		$File	"etwprof.cpp"			[$WINDOWS]
 		$File	"fasttimer.cpp"
 		$File	"logging.cpp"
 		$File	"mem.cpp"
@@ -34,27 +36,20 @@ $Project
 		$File	"memvirt.cpp"
 		$File	"memstd.cpp"
 		$File	"memvalidate.cpp"
-		$File   "dynfunction.cpp"
+		$File	"dynfunction.cpp"
 		$File	"minidump.cpp"
-		{
-			$Configuration
-			{
-				$Compiler
-				{
-					$AdditionalOptions				"/EHa" [!$X360&&!$PS3]
-				}
-			}
-		}
 		$File	"tier0_strtools.cpp"			
 		$File	"miniprofiler.cpp"			
-		$File	"platform.cpp" [$WIN32||$X360||$PS3]
+		$File	"perfstats.cpp"
+		$File	"platform.cpp" [$WINDOWS||$X360||$PS3]
+        $File   "platform_com.cpp" [$WINDOWS]
 		$File   "platform_posix.cpp" [$POSIX]
 		$File   "platform_independent.cpp"
 		$File	"platwindow.cpp"
 		$File	"pmc360.cpp"		[$X360]
 		$File	"pme.cpp"			[$WIN32||$WIN64]
 		$File	"pme_posix.cpp"		[$PS3||$POSIX]
-		$File	"pmelib.cpp"		[$WIN32||$WIN64||$PS3]
+		$File	"PMELib.cpp"		[$WIN32||$WIN64||$PS3]
 		$File	"progressbar.cpp"	
 		$File	"prx.cpp"			[$PS3]
 		$File	"prxexport.cpp"		[$PS3]
@@ -63,32 +58,16 @@ $Project
 		$File	"stacktools.cpp"
 		$File	"systeminformation.cpp"
 		$File	"threadtools.cpp"
-		{
-			$Configuration
-			{
-				$Compiler
-				{
-					$AdditionalOptions	"/wd4652" [!$PS3]
-				}
-			}
-		}
 		$File	"tslist.cpp"
 		$File	"vatoms.cpp"
 		$File	"vprof.cpp"
-		$File	"win32consoleio.cpp"	[$WIN32||$WIN64]
+		$File	"vprof_telemetry3.cpp"
+		$File	"vtuneinterface.cpp"
+		$File	"win32consoleio.cpp"
 
 		$Folder	"dlmalloc"
 		{
-			$File	"dlmalloc\malloc.cpp"	[$WIN32||$X360||$PS3]
-			{
-				$Configuration
-				{
-					$Compiler
-					{
-						$AdditionalOptions				"/EHa" [!$X360&&!$PS3]
-					}
-				}
-			}
+			$File	"dlmalloc\malloc.cpp"	[$WINDOWS||$X360||$PS3]
 			$File	"dlmalloc\malloc-2.8.3.h"
 		}
 
@@ -102,12 +81,13 @@ $Project
 		$File	"$SRCDIR\public\tier0\basetypes.h"
 		$File	"$SRCDIR\public\tier0\commonmacros.h"
 		$File	"$SRCDIR\public\tier0\cache_hints.h"
+		$File	"$SRCDIR\public\tier0\cpumonitoring.h"
 		$File	"cputopology.h"
 		$File	"$SRCDIR\public\tier0\dbg.h"
 		$File	"$SRCDIR\public\tier0\dbgflag.h"
+		$File	"$SRCDIR\public\tier0\etwprof.h"
 		$File	"$SRCDIR\public\tier0\EventMasks.h"
 		$File	"$SRCDIR\public\tier0\EventModes.h"
-		$File	"$SRCDIR\public\tier0\etwprof.h"
 		$File	"$SRCDIR\public\tier0\fasttimer.h"
 		$File	"$SRCDIR\public\tier0\ia32detect.h"
 		$File	"$SRCDIR\public\tier0\icommandline.h"
@@ -132,11 +112,14 @@ $Project
 		$File	"$SRCDIR\public\tier0\P5P6PerformanceCounters.h"
 		$File	"pch_tier0.h"
 		$File	"tier0_strtools.h"
+		$File	"$SRCDIR\public\tier0\perfstats.h"
 		$File	"$SRCDIR\public\tier0\platform.h"
+		$File	"$SRCDIR\public\tier0\platform_com.h" [$WINDOWS]
 		$File	"$SRCDIR\public\tier0\platform_override.h"	[$PS3]
 		$File	"$SRCDIR\public\tier0\platwindow.h"
 		$File	"$SRCDIR\public\tier0\PMELib.h"
 		$File	"$SRCDIR\public\tier0\progressbar.h"
+		$File	"$SRCDIR\public\tier0\protected_things.h"
 		$File	"resource.h"
 		$File	"$SRCDIR\public\tier0\stackstats.h"
 		$File	"$SRCDIR\public\tier0\stacktools.h"
@@ -150,9 +133,12 @@ $Project
 		$File	"$SRCDIR\public\tier0\valve_on.h"
 		$File	"$SRCDIR\public\tier0\vatoms.h"
 		$File	"$SRCDIR\public\tier0\vprof.h"
+		$File	"$SRCDIR\public\tier0\vtuneinterface.h"
 		$File	"$SRCDIR\public\tier0\vprof_sn.h"
+		$File	"$SRCDIR\public\tier0\vprof_telemetry.h"
+		$File	"$SRCDIR\public\tier0\vprof_telemetry3.h"
 		$File	"$SRCDIR\public\tier0\wchartypes.h"
-		$File	"$SRCDIR\public\tier0\win32consoleio.h"	[$WIN32||$WIN64]
+		$File	"$SRCDIR\public\tier0\win32consoleio.h"
 		$File	"$SRCDIR\public\tier0\xbox_codeline_defines.h"
 		$File	"$SRCDIR\public\tier0\dynfunction.h"
 	}
@@ -194,9 +180,9 @@ $Project
 		}
 	}
 
-	$Folder "Manifest Files" [$WIN32||$WIN64]
+	$Folder "Manifest Files" [$WINDOWS]
 	{
-		$File	"ValveETWProvider.man"
+		$File	"valveetwprovider.man"
 		{
 			$Configuration
 			{

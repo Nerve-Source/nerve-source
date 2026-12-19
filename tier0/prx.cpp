@@ -51,6 +51,7 @@ SYS_LIB_EXPORT( LoggingSystem_IsChannelEnabled, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_SetChannelSpewLevel, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_SetChannelSpewLevelByName, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_SetChannelSpewLevelByTag, tier0_ps3 );
+SYS_LIB_EXPORT( LoggingSystem_SetGlobalSpewLevel, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_SetChannelFlags, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_SetLoggingResponsePolicy, tier0_ps3 );
 SYS_LIB_EXPORT( LoggingSystem_AddTagToCurrentChannel, tier0_ps3 );
@@ -73,7 +74,9 @@ SYS_LIB_EXPORT( DoNewAssertDialog, tier0_ps3 );
 SYS_LIB_EXPORT( GetCPUInformation, tier0_ps3 );
 SYS_LIB_EXPORT( _ExitOnFatalAssert, tier0_ps3 );
 
+#if !defined( DBGFLAG_STRINGS_STRIP )
 SYS_LIB_EXPORT( COM_TimestampedLog, tier0_ps3 );
+#endif
 SYS_LIB_EXPORT( Plat_SetBenchmarkMode, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_IsInDebugSession, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_IsInBenchmarkMode, tier0_ps3 );
@@ -81,6 +84,11 @@ SYS_LIB_EXPORT( Plat_FloatTime, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_MSTime, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_GetClockStart, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_GetLocalTime, tier0_ps3 );
+SYS_LIB_EXPORT( Plat_ConvertToLocalTime, tier0_ps3 );
+SYS_LIB_EXPORT( Platform_gmtime, tier0_ps3 );
+SYS_LIB_EXPORT( Plat_timegm, tier0_ps3 );
+SYS_LIB_EXPORT( Plat_timezone, tier0_ps3 );
+SYS_LIB_EXPORT( Plat_daylight, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_GetTimeString, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_DebugString, tier0_ps3 );
 SYS_LIB_EXPORT( Plat_SetWindowTitle, tier0_ps3 );
@@ -100,16 +108,20 @@ SYS_LIB_EXPORT( MemAllocScratch, tier0_ps3 );
 SYS_LIB_EXPORT( MemFreeScratch, tier0_ps3 );
 SYS_LIB_EXPORT( ZeroMemory, tier0_ps3 );
 
+#if !defined( DBGFLAG_STRINGS_STRIP )
 SYS_LIB_EXPORT( Msg, tier0_ps3 );
 SYS_LIB_EXPORT( Warning, tier0_ps3 );
 SYS_LIB_EXPORT( DevMsg, tier0_ps3 );
 SYS_LIB_EXPORTPICKUP_CPP_FUNC( "DevMsg(int, char const*, ...)", tier0_ps3 );
 SYS_LIB_EXPORT( DevWarning, tier0_ps3 );
 SYS_LIB_EXPORTPICKUP_CPP_FUNC( "DevWarning(int, char const*, ...)", tier0_ps3 );
+#endif
 SYS_LIB_EXPORT( Error, tier0_ps3 );
+#if !defined( DBGFLAG_STRINGS_STRIP )
 SYS_LIB_EXPORT( ConMsg, tier0_ps3 );
 SYS_LIB_EXPORT( ConDMsg, tier0_ps3 );
 SYS_LIB_EXPORT( ConColorMsg, tier0_ps3 );
+#endif
 
 SYS_LIB_EXPORT( ThreadSetAffinity, tier0_ps3 );
 SYS_LIB_EXPORT( ThreadGetCurrentId, tier0_ps3 );
@@ -263,6 +275,20 @@ extern "C"
 void(*g_pfnPushMarker)( const char * pName );
 void(*g_pfnPopMarker)();
 void(*g_pfnSwapBufferMarker)();
+
+
+
+void (*g_snRawSPULockHandler) (void);
+void (*g_snRawSPUUnlockHandler) (void);
+void (*g_snRawSPUNotifyCreation) (unsigned int uID);
+void (*g_snRawSPUNotifyDestruction) (unsigned int uID);
+void (*g_snRawSPUNotifyElfLoad) (unsigned int uID, unsigned int uEntry, const char *pFileName);
+void (*g_snRawSPUNotifyElfLoadNoWait) (unsigned int uID, unsigned int uEntry, const char *pFileName);
+void (*g_snRawSPUNotifyElfLoadAbs) (unsigned int uID, unsigned int uEntry, const char *pFileName);
+void (*g_snRawSPUNotifyElfLoadAbsNoWait) (unsigned int uID, unsigned int uEntry, const char *pFileName);
+void (*g_snRawSPUNotifySPUStopped) (unsigned int uID);
+void (*g_snRawSPUNotifySPUStarted) (unsigned int uID);
+
 PS3_GcmSharedData *g_pGcmSharedData = NULL;
 
 };
@@ -277,6 +303,16 @@ SYS_LIB_EXPORT_VAR( g_pOtherMiniProfilers, tier0_ps3 );
 SYS_LIB_EXPORT_VAR( g_pLastMiniProfiler, tier0_ps3 );
 SYS_LIB_EXPORT_VAR( g_nMiniProfilerFrame, tier0_ps3 );
 
+SYS_LIB_EXPORT_VAR( g_snRawSPULockHandler				, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUUnlockHandler				, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyCreation			, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyDestruction			, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyElfLoad				, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyElfLoadNoWait		, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyElfLoadAbs			, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifyElfLoadAbsNoWait	, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifySPUStopped			, tier0_ps3 );
+SYS_LIB_EXPORT_VAR( g_snRawSPUNotifySPUStarted			, tier0_ps3 );
 
 PS3_PrxModuleEntry_t ** g_ppPrxModuleEntryList;
 extern "C" PS3_PrxModuleEntry_t ** PS3_PrxGetModulesList()
@@ -327,6 +363,24 @@ extern "C" int _tier0_ps3_prx_entry( unsigned int args, void *pArg )
 	g_pfnSwapBufferMarker = pParams->pfnSwapBufferMarker;
 	g_pGcmSharedData = pParams->m_pGcmSharedData;
 	g_nCLNumber = pParams->nCLNumber;
+
+	// snlilb.h
+
+#ifndef _CERT
+
+	g_snRawSPULockHandler = pParams->snRawSPULockHandler;
+	g_snRawSPUUnlockHandler = pParams->snRawSPUUnlockHandler;
+	g_snRawSPUNotifyCreation = pParams->snRawSPUNotifyCreation;
+	g_snRawSPUNotifyDestruction = pParams->snRawSPUNotifyDestruction;
+	g_snRawSPUNotifyElfLoad = pParams->snRawSPUNotifyElfLoad;
+	g_snRawSPUNotifyElfLoadNoWait = pParams->snRawSPUNotifyElfLoadNoWait;
+	g_snRawSPUNotifyElfLoadAbs = pParams->snRawSPUNotifyElfLoadAbs;
+	g_snRawSPUNotifyElfLoadAbsNoWait = pParams->snRawSPUNotifyElfLoadAbsNoWait;
+	g_snRawSPUNotifySPUStopped = pParams->snRawSPUNotifySPUStopped;
+	g_snRawSPUNotifySPUStarted = pParams->snRawSPUNotifySPUStarted;
+
+#endif
+
 
 	// Return tier0 shutdown callback
 	pParams->pfnTier0Shutdown = Tier0_ShutdownCallback;

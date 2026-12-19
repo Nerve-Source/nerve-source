@@ -12,6 +12,7 @@
 #pragma once
 #endif
 
+
 // This is a trick to get the DLL extension off the -D option on the command line.
 #define DLLExtTokenPaste(x) #x
 #define DLLExtTokenPaste2(x) DLLExtTokenPaste(x)
@@ -22,6 +23,11 @@
 #ifndef schema
 #define schema namespace ValveSchemaMarker {}
 #endif
+#define noschema
+#define schema_pragma( ... )
+#define META( ... )
+#define TYPEMETA( ... )
+
 
 #ifdef COMPILING_SCHEMA
 #define UNSCHEMATIZED_METHOD( x )
@@ -40,6 +46,29 @@
 #include <math.h>
 #endif
 
+#include <type_traits>
+
+// is_copy_cheap is for types that can be moved around as efficiently as
+// a scalar.  (E.g. they fit in a register, copy trivially, etc.)
+//
+// By default, we just assume that T is can be copied cheaply if it's
+// trivially copyable and 8 bytes or smaller.  If you have a class
+// that you feel is cheap to copy but doesn't meet this criterial,
+// than you can tag your type as being cheap to copy like this::
+//
+//	template<> struct is_copy_cheap<MyType> : public std::true_type {}
+//
+// Note that a common reason for a type not satisfying std::is_trivially_copyable
+// is the presence of a user-defined copy constructor, and for classes that
+// really are cheap to copy, it's also very common that the default compiler
+// constructor would work just fine, so the solution might just be to delete
+// your code that does what the compiler would have done anyway.
+#if defined( __GNUC__ ) && ( __GNUC__ < 5 ) && !defined( __clang__ )
+	template<typename T> struct is_copy_cheap : std::integral_constant<bool, ( std::has_trivial_copy_constructor<T>::value && sizeof(T) <= 8 ) > {};
+#else
+	template<typename T> struct is_copy_cheap : std::integral_constant<bool, ( std::is_trivially_copy_constructible<T>::value && sizeof(T) <= 8 ) > {};
+#endif
+
 #include "tier0/valve_off.h"
 
 // There's a different version of this file in the xbox codeline
@@ -48,8 +77,12 @@
 #include "xbox_codeline_defines.h"
 
 #if defined(_PS3)
+#if defined( __SPU__ )
+#include <spu_intrinsics.h>
+#else
 #include <ppu_intrinsics.h>
 #include <sys/fs.h>
+#endif
 #define PATH_MAX CELL_FS_MAX_FS_PATH_LENGTH
 #define _MAX_PATH PATH_MAX
 #endif
@@ -124,6 +157,45 @@ inline T clamp( T const &val, Y const &minVal, X const &maxVal )
 		return val;
 }
 
+// This is the preferred clamp operator. Using the clamp macro can lead to
+// unexpected side-effects or more expensive code. Even the clamp (all
+// lower-case) function can generate more expensive code because of the
+// mixed types involved.
+template< class T >
+T Clamp( T const &val, T const &minVal, T const &maxVal )
+{
+	if( val < minVal )
+		return minVal;
+	else if( val > maxVal )
+		return maxVal;
+	else
+		return val;
+}
+
+// This is the preferred Min operator. Using the MIN macro can lead to unexpected
+// side-effects or more expensive code.
+template< class T >
+T Min( T const &val1, T const &val2 )
+{
+	return val1 < val2 ? val1 : val2;
+}
+
+// This is the preferred Max operator. Using the MAX macro can lead to unexpected
+// side-effects or more expensive code.
+template< class T >
+T Max( T const &val1, T const &val2 )
+{
+	return val1 > val2 ? val1 : val2;
+}
+
+template <typename T>
+void Swap( T &a, T &b )
+{
+	T temp = a;
+	a = b;
+	b = temp;
+}
+
 #else
 
 #define clamp(val, min, max) (((val) > (max)) ? (max) : (((val) < (min)) ? (min) : (val)))
@@ -138,6 +210,7 @@ inline T clamp( T const &val, Y const &minVal, X const &maxVal )
 //-----------------------------------------------------------------------------
 // fsel
 //-----------------------------------------------------------------------------
+
 #if !defined(_PS3) && !defined(_X360)
 
 #define fsel(c,x,y) ( (c) >= 0 ? (x) : (y) )
@@ -193,8 +266,14 @@ FORCEINLINE double fclamp( double x, double a, double b )
 FORCEINLINE double fsel(double fComparand, double fValGE, double fLT) { return __fsel( fComparand, fValGE, fLT ); }
 FORCEINLINE float fsel(float fComparand, float fValGE, float fLT) { return __fself( fComparand, fValGE, fLT ); }
 #else
+#if defined(__SPU__)
+#define fsel(c,x,y) ( (c) >= 0 ? (x) : (y) )
+#define __fsel fsel
+#define __fsels fsel
+#else
 FORCEINLINE double fsel(double fComparand, double fValGE, double fLT) { return __fsel( fComparand, fValGE, fLT ); }
 FORCEINLINE float fsel(float fComparand, float fValGE, float fLT) { return __fsels( fComparand, fValGE, fLT ); }
+#endif
 #endif
 
 #if !defined(_X360)
@@ -296,6 +375,7 @@ FORCEINLINE int iclamp( int x, int min, int max )
 
 #endif
 
+
 #if CROSS_PLATFORM_VERSION < 1
 
 #ifndef DONT_DEFINE_BOOL // Needed for Cocoa stuff to compile.
@@ -348,34 +428,19 @@ inline T AlignValue( T val, uintp alignment )
 
 #ifdef __cplusplus
 
-// This header file gets its own copy of COMPILE_TIME_ASSERT because it doesn't include dbg.h
-// Sorry.
-#define COMPILE_TIME_ASSERT_BASETYPES( pred ) {typedef char compile_time_assert_type[(pred) ? 1 : -1];}
-
-
-inline uint32 FloatBits( const vec_t &f )
+inline unsigned long& FloatBits( vec_t& f )
 {
-	union Convertor_t
-	{
-		vec_t f;
-		uint32 ul;
-	}tmp;
-	
-	COMPILE_TIME_ASSERT_BASETYPES( sizeof( tmp ) == 4 && sizeof( tmp.f ) == 4 && sizeof( tmp.ul ) == 4 );
-	tmp.f = f;
-	return tmp.ul;
+	return *reinterpret_cast<unsigned long*>(&f);
 }
 
-inline vec_t BitsToFloat( uint32 i )
+inline unsigned long const& FloatBits( vec_t const& f )
 {
-	union Convertor_t
-	{
-		vec_t f;
-		uint32 ul;
-	}tmp;
-	COMPILE_TIME_ASSERT_BASETYPES( sizeof( tmp ) == 4 && sizeof( tmp.f ) == 4 && sizeof( tmp.ul ) == 4 );
-	tmp.ul = i;
-	return tmp.f;
+	return *reinterpret_cast<unsigned long const*>(&f);
+}
+
+inline vec_t BitsToFloat( unsigned long i )
+{
+	return *reinterpret_cast<vec_t*>(&i);
 }
 
 inline bool IsFinite( const vec_t &f )
@@ -397,7 +462,7 @@ extern "C"
 #endif
 	double __cdecl fabs(double);
 	//_CRT_JIT_INTRINSIC  _CRTIMP float  __cdecl fabsf( __in float  _X);
-	float __cdecl fabsf( float );
+	float __cdecl fabsf( _In_ float );
 #ifdef __cplusplus
 }
 #endif
@@ -462,6 +527,8 @@ typedef struct color32_s
 
 } color32;
 
+inline void EnsureValidValue( color32_s &x ) { x.r = x.g = x.b = x.a = 0; }
+
 inline bool color32::operator!=( const color32 &other ) const
 {
 	return r != other.r || g != other.g || b != other.b || a != other.a;
@@ -474,7 +541,7 @@ struct colorVec
 
 
 #ifndef NOTE_UNUSED
-#define NOTE_UNUSED(x)	(x = x)	// for pesky compiler / lint warnings
+#define NOTE_UNUSED(x)	(void)(x)	// for pesky compiler / lint warnings
 #endif
 #ifdef __cplusplus
 
@@ -494,6 +561,17 @@ struct Rect_t
 {
 	int x, y;
 	int width, height;
+
+
+	FORCEINLINE Rect_t() {}
+	FORCEINLINE Rect_t( int nX, int nY, int nWidth, int nHeight )
+	{
+		x = nX;
+		y = nY;
+		width = nWidth;
+		height = nHeight;
+	}
+
 };
 
 struct Rect3D_t
@@ -604,6 +682,40 @@ protected:
 #define DECLARE_DERIVED_POINTER_HANDLE( _name, _basehandle ) struct _name##__ : public _basehandle##__ {}; typedef struct _name##__ *_name
 #define DECLARE_ALIASED_POINTER_HANDLE( _name, _alias ) typedef struct _alias##__ *name
 
+namespace basetypes
+{
+	template <class T>
+	inline bool IsPowerOf2( T n )
+	{
+		return n > 0 && ( n & ( n - 1 ) ) == 0;
+	}
+
+	template <class T1, class T2>
+	inline T2 ModPowerOf2( T1 a, T2 b )
+	{
+		return T2( a ) & ( b - 1 );
+	}
+
+	template <class T>
+	inline T RoundDownToMultipleOf( T n, T m )
+	{
+		return n - ( IsPowerOf2( m ) ? ModPowerOf2( n, m ) : ( n%m ) );
+	}
+
+	template <class T>
+	inline T RoundUpToMultipleOf( T n, T m )
+	{
+		if ( !n )
+		{
+			return m;
+		}
+		else
+		{
+			return RoundDownToMultipleOf( n + m - 1, m );
+		}
+	}
+}
+
 // @TODO: Find a better home for this
 #if !defined(_STATIC_LINKED) && !defined(PUBLISH_DLL_SUBSYSTEM)
 // for platforms built with dynamic linking, the dll interface does not need spoofing
@@ -650,6 +762,77 @@ protected:
 // this should == MAX_JOYSTICKS in InputEnums.h
 #define MAX_SPLITSCREEN_CLIENTS	( 1 << MAX_SPLITSCREEN_CLIENT_BITS ) // 2
 
+#define MAKE_NONCASTABLE_INTEGER_TYPE( className, InternalIntType_t, defaultValue )			\
+class className																				\
+{																							\
+public:																						\
+	className( InternalIntType_t val = defaultValue ) : m_Data( val )						\
+	{																						\
+	}																						\
+	InternalIntType_t GetRaw() const														\
+	{																						\
+		return m_Data;																		\
+	}																						\
+	void SetRaw( InternalIntType_t other )													\
+	{																						\
+		m_Data = other;																		\
+	}																						\
+	InternalIntType_t *GetRawPtrForWrite()													\
+	{																						\
+		return &m_Data;																		\
+	}																						\
+	bool operator==( const className &other ) const { return other.m_Data == m_Data; }		\
+	bool operator!=( const className &other ) const { return other.m_Data != m_Data; }		\
+	bool operator<( const className &other ) const { return m_Data < other.m_Data; }		\
+	bool operator<=( const className &other ) const { return m_Data <= other.m_Data; }		\
+	bool operator>( const className &other ) const { return m_Data > other.m_Data; }		\
+	bool operator>=( const className &other ) const { return m_Data >= other.m_Data; }		\
+	className &operator++() { ++m_Data; return *this; }										\
+	className operator++(int) { className copy( *this ); ++(*this); return copy; }			\
+	className &operator--() { --m_Data; return *this; }										\
+	className operator--(int) { className copy( *this ); --(*this); return copy; }			\
+private:																					\
+	InternalIntType_t m_Data;																\
+	className &operator =( InternalIntType_t other );										\
+};																							\
+COMPILE_TIME_ASSERT( ::is_copy_cheap< className >::value );
+
+#define MAKE_NONAUTOCONSTRUCT_INTEGER_TYPE( className, InternalIntType_t, defaultValue )	\
+class className																				\
+{																							\
+public:																						\
+																							\
+	className() : m_Data( defaultValue ) {}													\
+    explicit constexpr className( InternalIntType_t val ) : m_Data( val ) {}				\
+	constexpr InternalIntType_t GetRaw() const												\
+	{																						\
+		return m_Data;																		\
+	}																						\
+	void SetRaw( InternalIntType_t other )													\
+	{																						\
+		m_Data = other;																		\
+	}																						\
+	InternalIntType_t *GetRawPtrForWrite()													\
+	{																						\
+		return &m_Data;																		\
+	}																						\
+	bool operator==( const className &other ) const { return other.m_Data == m_Data; }		\
+	bool operator!=( const className &other ) const { return other.m_Data != m_Data; }		\
+	bool operator<( const className &other ) const { return m_Data < other.m_Data; }		\
+	bool operator<=( const className &other ) const { return m_Data <= other.m_Data; }		\
+	bool operator>( const className &other ) const { return m_Data > other.m_Data; }		\
+	bool operator>=( const className &other ) const { return m_Data >= other.m_Data; }		\
+	className &operator++() { ++m_Data; return *this; }										\
+	className operator++(int) { className copy( *this ); ++(*this); return copy; }			\
+	className &operator--() { --m_Data; return *this; }										\
+	className operator--(int) { className copy( *this ); --(*this); return copy; }			\
+private:																					\
+	inttype m_Data;																			\
+	className &operator =( InternalIntType_t other );										\
+};																							\
+COMPILE_TIME_ASSERT( ::is_copy_cheap< className >::value );
+
 #include "tier0/valve_on.h"
+
 
 #endif // BASETYPES_H

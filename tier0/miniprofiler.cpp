@@ -10,10 +10,10 @@
 #include "tier0/miniprofiler.h"
 #include "tier0/cache_hints.h"
 #include "tier0/dbg.h"
+#include "tier0/threadtools.h"
 #include <time.h>
 #include <string.h>
 #include <stdio.h>
-#include <time.h>
 
 #ifdef _PS3
 #include "ps3/ps3_helpers.h"
@@ -27,21 +27,143 @@
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
+#ifdef IS_WINDOWS_PC
+CTHREADLOCALPTR( CMiniProfiler ) s_pLastMiniProfilerTS;
+#else
+CMiniProfiler *s_pLastMiniProfilerTS;
+#endif
 
-#if 1//ENABLE_HARDWARE_PROFILER
-CMiniProfiler g_rootMiniProfiler;
+static CLinkedMiniProfiler *s_pDummyList = NULL;
+
+class CRootMiniProfiler : public CLinkedMiniProfiler
+{
+public:
+	CRootMiniProfiler( void ) : CLinkedMiniProfiler( "DummyRoot", &s_pDummyList )
+	{
+		s_pLastMiniProfilerTS = this;
+	}
+};
+CRootMiniProfiler g_rootMiniProfiler;
+
+#if defined( STATIC_LINK ) || defined( _LINUX )
+// in static link scenario, we don't need any extra linkage specified where we define our variables
+#undef MINIPROFILER_DLL_LINKAGE
+#define MINIPROFILER_DLL_LINKAGE
+#else
 extern "C"
 {
-	DLL_GLOBAL_EXPORT CLinkedMiniProfiler *g_pPhysicsMiniProfilers = NULL;
-	DLL_GLOBAL_EXPORT CLinkedMiniProfiler *g_pOtherMiniProfilers = NULL;
-	DLL_GLOBAL_EXPORT CMiniProfiler *g_pLastMiniProfiler = &g_rootMiniProfiler;
-	DLL_GLOBAL_EXPORT uint32 g_nMiniProfilerFrame = 0;
-	
+#endif
+	MINIPROFILER_DLL_LINKAGE CMiniProfiler *g_pRootMiniProfiler = &g_rootMiniProfiler;
+	MINIPROFILER_DLL_LINKAGE CLinkedMiniProfiler *g_pGlobalMiniProfilers = NULL;
+	MINIPROFILER_DLL_LINKAGE CLinkedMiniProfiler *g_pAssertMiniProfilers = NULL;
+	MINIPROFILER_DLL_LINKAGE CMiniProfiler *g_pLastMiniProfiler = &g_rootMiniProfiler;
+	MINIPROFILER_DLL_LINKAGE uint32 g_nMiniProfilerFrame = 0;
+#if defined( STATIC_LINK ) || defined( _LINUX )
+#else
 }
 #endif
 
-//DLL_EXPORT LinkedMiniProfiler g_mp_Special_SimulateCall("Simulate_Call", &g_pPhysicsMiniProfilers);
+int64 GetHardwareClockReliably()
+{
+	int64 res = 0;
+#if ENABLE_MINI_PROFILER && IS_WINDOWS_PC
+	QueryPerformanceCounter( ( LARGE_INTEGER* )&res );
+#endif
+	return res;
+}
 
+CMiniProfiler* PushMiniProfilerTS( CMiniProfiler *pProfiler )
+{
+	CMiniProfiler *pLast = s_pLastMiniProfilerTS;
+	if ( !pLast )
+	{
+		pLast = &g_rootMiniProfiler;
+	}
+	s_pLastMiniProfilerTS = pProfiler;
+	return pLast;
+}
+
+
+CThreadFastMutex g_ProfilerListMutex;
+//CInterlockedInt g_LinkedMiniProfilerIdCount;
+
+void AppendMiniProfilerToList( CLinkedMiniProfiler *pProfiler, CLinkedMiniProfiler **ppList )
+{
+#if ENABLE_MINI_PROFILER
+	g_ProfilerListMutex.Lock();
+	//pProfiler->m_nId = g_LinkedMiniProfilerIdCount++;
+	if( IsDebug() )
+	{
+		int nProfilerCount = 0; NOTE_UNUSED( nProfilerCount );
+		CLinkedMiniProfiler *pTest;
+		for( pTest = *ppList; pTest; pTest = pTest->m_pNext )
+		{
+			nProfilerCount++;
+			if( pTest == pProfiler )
+			{
+				break;
+			}
+		}
+		if( pProfiler == pTest && !pProfiler->m_ppPrev )
+			DebuggerBreak(); // the miniprofiler is not yet added to any list (pprev == 0) but it's already in this list (pTest == pProfiler)
+		if( !pTest && pProfiler->m_ppPrev )
+			DebuggerBreak(); // the profiler is not in this list, but it's already in some list (pNext!=0)
+	}
+
+	if( !pProfiler->m_ppPrev )
+	{
+		// the profiler is not yet in any list
+
+		if ( ppList )
+		{
+			pProfiler->m_pNext = *ppList;
+			pProfiler->m_ppPrev = ppList;
+			if( pProfiler->m_pNext )
+			{
+				pProfiler->m_pNext->m_ppPrev = &pProfiler->m_pNext;
+			}
+			*ppList = pProfiler;
+		}
+	}
+	else
+	{
+		if( !ppList )
+		{
+			// Warning: unhooking something that wasn't removed from the previous list?
+			if( IsDebug() )
+			{
+				DebuggerBreak();
+			}
+			pProfiler->m_pNext = NULL;
+			pProfiler->m_ppPrev = NULL;
+		}
+	}
+	g_ProfilerListMutex.Unlock();
+#endif // ENABLE_MINI_PROFILER
+}
+
+
+void RemoveMiniProfilerFromList( CLinkedMiniProfiler *pProfiler ) 
+{
+#if ENABLE_MINI_PROFILER
+	g_ProfilerListMutex.Lock();
+	// We need to remove miniprofiler from the list properly. This is an issue because we unload DLLs sometimes. 
+	if ( pProfiler->m_ppPrev )
+	{
+		*pProfiler->m_ppPrev = pProfiler->m_pNext; // that's it: we just remove this object from the list by linking previous object with the next
+	}
+	if ( pProfiler->m_pNext )
+	{
+		pProfiler->m_pNext->m_ppPrev = pProfiler->m_ppPrev;
+	}
+
+	// unhook the profiler from the list completely, so that we don't try to do it twice
+	pProfiler->m_ppPrev = NULL;
+	pProfiler->m_pNext = NULL;
+	
+	g_ProfilerListMutex.Unlock();
+#endif // ENABLE_MINI_PROFILER
+}
 
 #if ENABLE_HARDWARE_PROFILER
 DLL_CLASS_EXPORT  void CMiniProfiler::Publish(const char *szMessage, ...)
@@ -92,6 +214,7 @@ void CLinkedMiniProfiler::Publish(uint nHistoryMax)
 #endif
 }
 
+
 #if ENABLE_HARDWARE_PROFILER
 static char g_szFileName[128] = "";
 static FILE *g_pPurgeFile = NULL;
@@ -114,14 +237,31 @@ void CLinkedMiniProfiler::PurgeHistory()
 #endif
 }
 
-
-DLL_EXPORT void PublishAll(CLinkedMiniProfiler*pList, uint32 nHistoryMax)
+extern "C"
+MINIPROFILER_DLL_LINKAGE void PublishAll( CLinkedMiniProfiler*pList, uint32 nHistoryMax )
 {
 #if ENABLE_HARDWARE_PROFILER
 	for(CLinkedMiniProfiler *prof = pList; prof; prof = prof->m_pNext)
 		prof->Publish(nHistoryMax);	
 #endif		
 }
+
+void MicroProfilerAddTS( CMicroProfiler *pProfiler, uint64 numTimeBaseTicks )
+{
+#if ENABLE_MICRO_PROFILER > 0
+	ThreadInterlockedExchangeAdd64( ( int64* )&pProfiler->m_numTimeBaseTicks, numTimeBaseTicks );
+	ThreadInterlockedIncrement( ( int32* )&pProfiler->m_numCalls );
+#endif
+}
+
+void PopMiniProfilerTS( CMiniProfiler *pProfiler )
+{
+	s_pLastMiniProfilerTS = pProfiler;
+}
+
+
+
+
 
 
 static void GetPerformanceFrequency( int64 *pFreqOut )
@@ -131,7 +271,7 @@ static void GetPerformanceFrequency( int64 *pFreqOut )
 #elif defined( _PS3 )
 	*pFreqOut = 3200000000ll;
 #else
-	QueryPerformanceFrequency((LARGE_INTEGER*) pFreqOut );
+	QueryPerformanceFrequency( ( LARGE_INTEGER* ) pFreqOut );
 #endif
 }
 

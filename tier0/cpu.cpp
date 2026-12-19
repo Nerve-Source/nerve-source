@@ -27,12 +27,39 @@
 #include "tier0/memdbgon.h"
 
 const tchar* GetProcessorVendorId();
+const tchar* GetProcessorBrand();
 
-static bool cpuid(uint32 function, uint32& out_eax, uint32& out_ebx, uint32& out_ecx, uint32& out_edx)
+struct CpuIdResult_t
+{
+	unsigned int eax;
+	unsigned int ebx;
+	unsigned int ecx;
+	unsigned int edx;
+
+	void Reset()
+	{
+		eax = ebx = ecx = edx = 0;
+	}
+};
+
+
+static bool cpuid( unsigned long function, CpuIdResult_t &out )
 {
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #elif defined(GNUC)
+	unsigned long out_eax,out_ebx,out_ecx,out_edx;
+#ifdef PLATFORM_64BITS
+	asm("mov %%rbx, %%rsi\n\t"
+		"cpuid\n\t"
+		"xchg %%rsi, %%rbx"
+		: "=a" (out_eax),
+		  "=S" (out_ebx),
+		  "=c" (out_ecx),
+		  "=d" (out_edx)
+		: "a" (function) 
+	);
+#else
 	asm("mov %%ebx, %%esi\n\t"
 		"cpuid\n\t"
 		"xchg %%esi, %%ebx"
@@ -42,18 +69,24 @@ static bool cpuid(uint32 function, uint32& out_eax, uint32& out_ebx, uint32& out
 		  "=d" (out_edx)
 		: "a" (function) 
 	);
+#endif
+	out.eax = out_eax;
+	out.ebx = out_ebx;
+	out.ecx = out_ecx;
+	out.edx = out_edx;	
+
 	return true;
 #elif defined(_WIN64)
 	int pCPUInfo[4];
 	__cpuid( pCPUInfo, (int)function );
-	out_eax = pCPUInfo[0];
-	out_ebx = pCPUInfo[1];
-	out_ecx = pCPUInfo[2];
-	out_edx = pCPUInfo[3];
-	return false;
+	out.eax = pCPUInfo[0];
+	out.ebx = pCPUInfo[1];
+	out.ecx = pCPUInfo[2];
+	out.edx = pCPUInfo[3];
+	return true;
 #else
 	bool retval = true;
-	uint32 local_eax, local_ebx, local_ecx, local_edx;
+	unsigned long out_eax = 0, out_ebx = 0, out_ecx = 0, out_edx = 0;
 	_asm pushad;
 
 	__try
@@ -66,10 +99,10 @@ static bool cpuid(uint32 function, uint32& out_eax, uint32& out_ebx, uint32& out
             mov eax, function   // set up CPUID to return processor version and features
 								//      0 = vendor string, 1 = version info, 2 = cache info
             cpuid				// code bytes = 0fh,  0a2h
-            mov local_eax, eax	// features returned in eax
-            mov local_ebx, ebx	// features returned in ebx
-            mov local_ecx, ecx	// features returned in ecx
-            mov local_edx, edx	// features returned in edx
+            mov out_eax, eax	// features returned in eax
+            mov out_ebx, ebx	// features returned in ebx
+            mov out_ecx, ecx	// features returned in ecx
+            mov out_edx, edx	// features returned in edx
 		}
     } 
 	__except(EXCEPTION_EXECUTE_HANDLER) 
@@ -77,10 +110,10 @@ static bool cpuid(uint32 function, uint32& out_eax, uint32& out_ebx, uint32& out
 		retval = false; 
 	}
 
-	out_eax = local_eax;
-	out_ebx = local_ebx;
-	out_ecx = local_ecx;
-	out_edx = local_edx;
+	out.eax = out_eax;
+	out.ebx = out_ebx;
+	out.ecx = out_ecx;
+	out.edx = out_edx;
 
 	_asm popad
 
@@ -88,17 +121,95 @@ static bool cpuid(uint32 function, uint32& out_eax, uint32& out_ebx, uint32& out
 #endif
 }
 
-static bool CheckMMXTechnology(void)
-{
-#if defined( _X360 ) || defined( _PS3 ) 
-	return true;
-#else
-    uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-		return false;
 
-    return ( edx & 0x800000 ) != 0;
+static bool cpuidex( unsigned long function, unsigned long subfunction, CpuIdResult_t &out )
+{
+#if defined( _X360 ) || defined( _PS3 )
+	return false;
+#elif defined(GNUC)
+	unsigned long out_eax, out_ebx, out_ecx, out_edx;
+
+	asm( "mov %%ebx, %%esi\n\t"
+		"cpuid\n\t"
+		"xchg %%esi, %%ebx"
+		: "=a" ( out_eax ),
+		"=S" ( out_ebx ),
+		"=c" ( out_ecx ),
+		"=d" ( out_edx )
+		: "a" ( function ),
+		  "c" ( subfunction )
+		);
+
+	out.eax = out_eax;
+	out.ebx = out_ebx;
+	out.ecx = out_ecx;
+	out.edx = out_edx;
+
+	return true;
+#elif defined(_WIN64)
+	int pCPUInfo[ 4 ];
+	__cpuidex( pCPUInfo, ( int )function, ( int )subfunction );
+	out.eax = pCPUInfo[ 0 ];
+	out.ebx = pCPUInfo[ 1 ];
+	out.ecx = pCPUInfo[ 2 ];
+	out.edx = pCPUInfo[ 3 ];
+	return false;
+#else
+	bool retval = true;
+	unsigned long out_eax = 0, out_ebx = 0, out_ecx = 0, out_edx = 0;
+	_asm pushad;
+
+	__try
+	{
+		_asm
+		{
+			xor edx, edx		// Clue the compiler that EDX & others is about to be used. 
+			mov ecx, subfunction
+			xor ebx, ebx        // <Sergiy> Note: if I don't zero these out, cpuid sometimes won't work, I didn't find out why yet
+			mov eax, function   // set up CPUID to return processor version and features
+			//      0 = vendor string, 1 = version info, 2 = cache info
+			cpuid				// code bytes = 0fh,  0a2h
+			mov out_eax, eax	// features returned in eax
+			mov out_ebx, ebx	// features returned in ebx
+			mov out_ecx, ecx	// features returned in ecx
+			mov out_edx, edx	// features returned in edx
+		}
+	}
+	__except ( EXCEPTION_EXECUTE_HANDLER )
+	{
+		retval = false;
+	}
+
+	out.eax = out_eax;
+	out.ebx = out_ebx;
+	out.ecx = out_ecx;
+	out.edx = out_edx;
+
+	_asm popad
+
+	return retval;
 #endif
+}
+
+
+static CpuIdResult_t cpuid( unsigned long function )
+{
+	CpuIdResult_t out;
+	if ( !cpuid( function, out ) )
+	{
+		out.Reset();
+	}
+	return out;
+}
+
+static CpuIdResult_t cpuidex( unsigned long function, unsigned long subfunction )
+{
+	CpuIdResult_t out;
+	if ( !cpuidex( function, subfunction, out ) )
+	{
+		out.Reset();
+	}
+	return out;
 }
 
 //-----------------------------------------------------------------------------
@@ -160,13 +271,7 @@ static bool CheckSSETechnology(void)
 		return false;
 	}
 
-    uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-	{
-		return false;
-	}
-
-    return ( edx & 0x2000000L ) != 0;
+    return ( cpuid( 1 ).edx & 0x2000000L ) != 0;
 #endif
 }
 
@@ -175,11 +280,7 @@ static bool CheckSSE2Technology(void)
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-	uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-		return false;
-
-    return ( edx & 0x04000000 ) != 0;
+    return ( cpuid( 1 ).edx & 0x04000000 ) != 0;
 #endif
 }
 
@@ -188,11 +289,7 @@ bool CheckSSE3Technology(void)
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-	uint32 eax,ebx,edx,ecx;
-	if( !cpuid(1,eax,ebx,ecx,edx) )
-		return false;
-
-	return ( ecx & 0x00000001 ) != 0;	// bit 1 of ECX
+	return ( cpuid( 1 ).ecx & 0x00000001 ) != 0;	// bit 1 of ECX
 #endif
 }
 
@@ -203,11 +300,7 @@ bool CheckSSSE3Technology(void)
 #else
 	// SSSE 3 is implemented by both Intel and AMD
 	// detection is done the same way for both vendors
-	uint32 eax,ebx,edx,ecx;
-	if( !cpuid(1,eax,ebx,ecx,edx) )
-		return false;
-
-	return ( ecx & ( 1 << 9 ) ) != 0;	// bit 9 of ECX
+	return ( cpuid( 1 ).ecx & ( 1 << 9 ) ) != 0;	// bit 9 of ECX
 #endif
 }
 
@@ -219,11 +312,7 @@ bool CheckSSE41Technology(void)
 	// SSE 4.1 is implemented by both Intel and AMD
 	// detection is done the same way for both vendors
 
-	uint32 eax,ebx,edx,ecx;
-	if( !cpuid(1,eax,ebx,ecx,edx) )
-		return false;
-
-	return ( ecx & ( 1 << 19 ) ) != 0;	// bit 19 of ECX
+	return ( cpuid( 1 ).ecx & ( 1 << 19 ) ) != 0;	// bit 19 of ECX
 #endif
 }
 
@@ -238,11 +327,7 @@ bool CheckSSE42Technology(void)
 	if ( 0 != V_tier0_stricmp( pchVendor, "GenuineIntel" ) )
 		return false;
 
-	uint32 eax,ebx,edx,ecx;
-	if( !cpuid(1,eax,ebx,ecx,edx) )
-		return false;
-
-	return ( ecx & ( 1 << 20 ) ) != 0;	// bit 20 of ECX
+	return ( cpuid( 1 ).ecx & ( 1 << 20 ) ) != 0;	// bit 20 of ECX
 #endif
 }
 
@@ -258,11 +343,7 @@ bool CheckSSE4aTechnology( void )
 	if ( 0 != V_tier0_stricmp( pchVendor, "AuthenticAMD" ) )
 		return false;
 
-	uint32 eax,ebx,edx,ecx;
-	if( !cpuid( 0x80000001,eax,ebx,ecx,edx) )
-		return false;
-
-	return ( ecx & ( 1 << 6 ) ) != 0;	// bit 6 of ECX
+	return ( cpuid( 1 ).ecx & ( 1 << 6 ) ) != 0;	// bit 6 of ECX
 #endif
 }
 
@@ -272,16 +353,9 @@ static bool Check3DNowTechnology(void)
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-	uint32 eax, unused;
-    if ( !cpuid(0x80000000,eax,unused,unused,unused) )
-		return false;
-
-    if ( eax > 0x80000000L )
+	if ( cpuid( 0x80000000 ).eax > 0x80000000L )
     {
-     	if ( !cpuid(0x80000001,unused,unused,unused,eax) )
-			return false;
-
-		return ( eax & 1<<31 ) != 0;
+		return ( cpuid( 0x80000001 ).eax & ( 1 << 31 ) ) != 0;
     }
     return false;
 #endif
@@ -292,11 +366,7 @@ static bool CheckCMOVTechnology()
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-	uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-		return false;
-
-    return ( edx & (1<<15) ) != 0;
+	return ( cpuid( 1 ).edx & ( 1 << 15 ) ) != 0;
 #endif
 }
 
@@ -305,11 +375,7 @@ static bool CheckFCMOVTechnology(void)
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-    uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-		return false;
-
-    return ( edx & (1<<16) ) != 0;
+	return ( cpuid( 1 ).edx & ( 1 << 16 ) ) != 0;
 #endif
 }
 
@@ -318,13 +384,23 @@ static bool CheckRDTSCTechnology(void)
 #if defined( _X360 ) || defined( _PS3 )
 	return false;
 #else
-	uint32 eax,ebx,edx,unused;
-    if ( !cpuid(1,eax,ebx,unused,edx) )
-		return false;
-
-    return ( edx & 0x10 ) != 0;
+	return ( cpuid( 1 ).edx & 0x10 ) != 0;
 #endif
 }
+
+
+static tchar s_CpuVendorID[ 13 ] = "unknown";
+
+bool s_bCpuVendorIdInitialized = false;
+
+union CpuBrand_t
+{
+	CpuIdResult_t cpuid[ 3 ];
+	char name[ 49 ];
+};
+CpuBrand_t s_CpuBrand;
+
+bool s_bCpuBrandInitialized = false;
 
 // Return the Processor's vendor identification string, or "Generic_x86" if it doesn't exist on this CPU
 const tchar* GetProcessorVendorId()
@@ -332,30 +408,68 @@ const tchar* GetProcessorVendorId()
 #if defined( _X360 ) || defined( _PS3 )
 	return "PPC";
 #else
-	uint32 unused, VendorIDRegisters[3];
-
-	static tchar VendorID[13];
-	
-	memset( VendorID, 0, sizeof(VendorID) );
-	if ( !cpuid(0,unused, VendorIDRegisters[0], VendorIDRegisters[2], VendorIDRegisters[1] ) )
+	if ( s_bCpuVendorIdInitialized )
 	{
+		return s_CpuVendorID;
+	}
+
+	s_bCpuVendorIdInitialized = true;
+
+	CpuIdResult_t cpuid0 = cpuid( 0 );
+	
+	memset( s_CpuVendorID, 0, sizeof(s_CpuVendorID) );
+
+	if ( !cpuid0.eax )
+	{
+		// weird...
 		if ( IsPC() )
 		{
-			_tcscpy( VendorID, _T( "Generic_x86" ) ); 
+			_tcscpy( s_CpuVendorID, _T( "Generic_x86" ) ); 
 		}
 		else if ( IsX360() )
 		{
-			_tcscpy( VendorID, _T( "PowerPC" ) ); 
+			_tcscpy( s_CpuVendorID, _T( "PowerPC" ) ); 
 		}
 	}
 	else
 	{
-		memcpy( VendorID+0, &(VendorIDRegisters[0]), sizeof( VendorIDRegisters[0] ) );
-		memcpy( VendorID+4, &(VendorIDRegisters[1]), sizeof( VendorIDRegisters[1] ) );
-		memcpy( VendorID+8, &(VendorIDRegisters[2]), sizeof( VendorIDRegisters[2] ) );
+		memcpy( s_CpuVendorID + 0, &( cpuid0.ebx ), sizeof( cpuid0.ebx ) );
+		memcpy( s_CpuVendorID + 4, &( cpuid0.edx ), sizeof( cpuid0.edx ) );
+		memcpy( s_CpuVendorID + 8, &( cpuid0.ecx ), sizeof( cpuid0.ecx ) );
 	}
 
-	return VendorID;
+	return s_CpuVendorID;
+#endif
+}
+
+const tchar* GetProcessorBrand()
+{
+#if defined( _X360 )
+	return "Xenon";
+#elif defined( _PS3 )
+	return "Cell Broadband Engine";
+#else
+	if ( s_bCpuBrandInitialized )
+	{
+		return s_CpuBrand.name;
+	}
+	s_bCpuBrandInitialized = true;
+
+	memset( &s_CpuBrand, 0, sizeof( s_CpuBrand ) );
+
+	const char *pchVendor = GetProcessorVendorId();
+	if ( 0 == V_tier0_stricmp( pchVendor, "GenuineIntel" ) )
+	{
+		// Intel brand string
+		if ( cpuid( 0x80000000 ).eax >= 0x80000004 )
+		{
+			s_CpuBrand.cpuid[ 0 ] = cpuid( 0x80000002 );
+			s_CpuBrand.cpuid[ 1 ] = cpuid( 0x80000003 );
+			s_CpuBrand.cpuid[ 2 ] = cpuid( 0x80000004 );
+		}
+	}
+	return s_CpuBrand.name;
+
 #endif
 }
 
@@ -383,134 +497,34 @@ static bool HTSupported(void)
 		FAMILY_ID_EXTENDED = 0x0F00 //               P IV, Xeon, Celeron D, P D, 
 	};
 
-	uint32 unused,
-				  reg_eax = 0, 
-				  reg_ebx = 0,
-				  reg_edx = 0,
-				  vendor_id[3] = {0, 0, 0};
-
-	// verify cpuid instruction is supported
-	if( !cpuid(0,unused, vendor_id[0],vendor_id[2],vendor_id[1]) 
-	 || !cpuid(1,reg_eax,reg_ebx,unused,reg_edx) )
-	 return false;
+	// this works on both newer AMD and Intel CPUs
+	CpuIdResult_t cpuid1 = cpuid( 1 );
 
 	// <Sergiy> Previously, we detected P4 specifically; now, we detect GenuineIntel with HT enabled in general
-	// if (((reg_eax & FAMILY_ID) ==  FAMILY_ID_EXTENDED) || (reg_eax & EXT_FAMILY_ID))
+	// if (((cpuid1.eax & FAMILY_ID) ==  FAMILY_ID_EXTENDED) || (cpuid1.eax & EXT_FAMILY_ID))
 	
 	//  Check to see if this is an Intel Processor with HT or CMT capability , and if HT/CMT is enabled
-	if (vendor_id[0] == 'uneG' && vendor_id[1] == 'Ieni' && vendor_id[2] == 'letn')
-		return (reg_edx & HT_BIT) != 0 && // Genuine Intel Processor with Hyper-Threading Technology implemented
-			   ((reg_ebx >> 16) & 0xFF) > 1 ; // Hyper-Threading OR Core Multi-Processing has been enabled
-
-	return false;  // This is not a genuine Intel processor.
+	// ddk: This codef is actually correct: see example code at software.intel.com/en-us/articles/multi-core-detect/
+	return ( cpuid1.edx & HT_BIT ) != 0 && // Genuine Intel Processor with Hyper-Threading Technology implemented
+		( ( cpuid1.ebx >> 16 ) & 0xFF ) > 1; // Hyper-Threading OR Core Multi-Processing has been enabled
 #endif
 }
 
-// See Intel Processor Identification and the CPUID instruction Application Note 485
-// http://www.intel.com/Assets/PDF/appnote/241618.pdf
-int LogicalProcessorsPerCore()
+// Returns the number of logical processors per physical processors.
+static uint8 LogicalProcessorsPerPackage(void)
 {
-#if defined( _X360 ) || defined( _PS3 ) || defined( LINUX )
-	return 2; // 
-#elif defined(_WIN32) 
-	uint32 nMaxStandardFnSupported, nVendorId[3];
-	if( !cpuid( 0, nMaxStandardFnSupported,nVendorId[0],nVendorId[2],nVendorId[1] ) )
-	{
-		return 1;
-	}
-	
-	uint32 nFn1_Eax, nFn1_Ebx, nFn1_Ecx, nFn1_Edx;
-	if( !cpuid( 1, nFn1_Eax, nFn1_Ebx, nFn1_Ecx, nFn1_Edx) )
-	{
-		return 1;
-	}
-	
-	enum CpuidFnMasks
-	{
-		HTT                     = 0x10000000,   // Fn0000_0001  EDX[28]
-		LogicalProcessorCount   = 0x00FF0000,   // Fn0000_0001  EBX[23:16]
-		ApicId                  = 0xFF000000,   // Fn0000_0001  EBX[31:24]
-		NC_Intel                = 0xFC000000,   // Fn0000_0004  EAX[31:26]
-		NC_Amd                  = 0x000000FF,   // Fn8000_0008  ECX[7:0]
-		CmpLegacy_Amd           = 0x00000002,   // Fn8000_0001  ECX[1]
-		ApicIdCoreIdSize_Amd    = 0x0000F000    // Fn8000_0008  ECX[15:12]
-	};
+#if defined( _X360 )
+	return 2;
+#else
+	// EBX[23:16] indicate number of logical processors per package
+	const unsigned NUM_LOGICAL_BITS = 0x00FF0000;
 
-	// Determine if hardware threading is enabled.
-	if( nFn1_Edx & HTT )
-	{
-		// Determine the total number of logical processors per package.
-		int nLogProcsPerPkg = ( nFn1_Ebx & LogicalProcessorCount ) >> 16;
-		int nCoresPerPkg = 1;
-		
-		if( ( ( nFn1_Ebx >> 16 ) & 0xFF ) <= 1 ) // Has Hyper-Threading OR Core Multi-Processing not been enabled ?
-		{
-			 // NOTE:  This is only tested on Intel CPUs; I don't know if it's true on AMD, as I have no HT AMD to test on
-			return 1; // HT was turned off, for all intents and purposes in our engine it means one logical CPU per core
-		}
+	if ( !HTSupported() ) 
+		return 1; 
 
-		// Determine the total number of cores per package.  This info
-		// is extracted differently dependending on the cpu vendor.
-		if( nVendorId[0] == 'uneG' && nVendorId[1] == 'Ieni' && nVendorId[2] == 'letn' ) // GenuineIntel 
-		{
-			if( nMaxStandardFnSupported >= 4 )
-			{
-				uint32 nFn4_Eax, nFn4_Ebx, nFn4_Ecx, nFn4_Edx ;
-				if( cpuid( 4, nFn4_Eax, nFn4_Ebx, nFn4_Ecx, nFn4_Edx ) )
-				{
-					nCoresPerPkg = ( ( nFn4_Eax & NC_Intel ) >> 26 ) + 1;
-					
-				}
-			}
-			// <Sergiy> as the DirectX CoreDetection sample goes, the logic is that on old processors where
-			// the functions aren't supported, we assume one core per package, multiple logical processors per package
-			// I suspect this may be wrong, especially for AMD processors. 
-			return nLogProcsPerPkg / nCoresPerPkg; 
-		}
-#if 0	 // <Sergiy> To make as concervative change as possible now, I'll skip AMD hyperthread detection	
-		else
-		{
-			if( nVendorId[0] == 'htuA' && nVendorId[1] == 'itne' && nVendorId[2] == 'DMAc' ) // AuthenticAMD
-			{
-				uint32 nFnx8_Eax, nFnx8_Ebx, nFnx8_Ecx, nFnx8_Edx ;
-				if( cpuid( 0x80000008, nFnx8_Eax, nFnx8_Ebx, nFnx8_Ecx, nFnx8_Edx ) )
-				{
-					// AMD reports the msb width of the CORE_ID bit field of the APIC ID
-					// in ApicIdCoreIdSize_Amd.  The maximum value represented by the msb
-					// width is the theoretical number of cores the processor can support
-					// and not the actual number of current cores, which is how the msb width
-					// of the CORE_ID bit field has been traditionally determined.  If the
-					// ApicIdCoreIdSize_Amd value is zero, then you use the traditional method
-					// to determine the CORE_ID msb width.
-					DWORD msbWidth = nFnx8_Ecx & ApicIdCoreIdSize_Amd;
-					if( msbWidth )
-					{
-						// Set nCoresPerPkg to the maximum theortical number of cores
-						// the processor package can support (2 ^ width) so the APIC
-						// extractor object can be configured to extract the proper
-						// values from an APIC.
-						nCoresPerPkg = 1 << ( msbWidth >> 12 );
-					}
-					else
-					{
-						// Set nCoresPerPkg to the actual number of cores being reported
-						// by the CPUID instruction.
-						nCoresPerPkg = ( nFnx8_Ecx & NC_Amd ) + 1;
-					}
-				}
-			}
-			// <Sergiy> as the DirectX CoreDetection sample goes, the logic is that on old processors where
-			// the functions aren't supported, we assume one core per package, multiple logical processors per package
-			// I suspect this may be wrong, especially for AMD processors. 
-			return nLogProcsPerPkg / nCoresPerPkg; 
-		}
-#endif
-	}
-	return 1;
+	return ( uint8 )( ( cpuid( 1 ).ebx & NUM_LOGICAL_BITS ) >> 16 );
 #endif
 }
-
-
 
 #if defined(POSIX)
 // Move this declaration out of the CalculateClockSpeed() function because
@@ -561,6 +575,116 @@ static int64 CalculateClockSpeed()
 
 static CPUInformation s_cpuInformation;
 
+struct IntelCacheDesc_t
+{
+	uint8 nDesc;
+	uint16 nCacheSize;
+};
+
+static IntelCacheDesc_t s_IntelL1DataCacheDesc[] = {
+	{ 0xA, 8 },
+	{ 0xC, 16 },
+	{ 0xD, 16 },
+	{ 0x2C, 32 },
+	{ 0x30, 32 },
+	{ 0x60, 16 },
+	{ 0x66, 8 },
+	{ 0x67, 16 },
+	{ 0x68, 32 }
+};
+
+
+static IntelCacheDesc_t s_IntelL2DataCacheDesc[] =
+{
+	{ 0x21, 256 },
+	{ 0x39, 128 },
+	{ 0x3a, 192 },
+	{ 0x3b, 128 },
+	{ 0x3c, 256 },
+	{ 0x3D, 384 },
+	{ 0x3E, 512 },
+	{ 0x41, 128 },
+	{ 0x42, 256 },
+	{ 0x43, 512 },
+	{ 0x44, 1024 },
+	{ 0x45, 2048 },
+	{ 0x48, 3 * 1024 },
+	{ 0x4e, 6 * 1024 },
+	{ 0x78, 1024 },
+	{ 0x79, 128 },
+	{ 0x7a, 256 },
+	{ 0x7b, 512 },
+	{ 0x7c, 1024 },
+	{ 0x7d, 2048 },
+	{ 0x7f, 512 },
+	{ 0x82, 256 },
+	{ 0x83, 512 },
+	{ 0x84, 1024 },
+	{ 0x85, 2048 },
+	{ 0x86, 512 },
+	{ 0x87, 1024 }
+};
+
+
+static IntelCacheDesc_t s_IntelL3DataCacheDesc[] = {
+	{ 0x22, 512 },
+	{ 0x23, 1024 },
+	{ 0x25, 2 * 1024 },
+	{ 0x29, 4 * 1024 },
+	{ 0x46, 4 * 1024 },
+	{ 0x47, 8 * 1024 },
+	// { 49, 
+	{ 0x4a, 6 * 1024 },
+	{ 0x4b, 8 * 1024 },
+	{ 0x4c, 12 * 1024 },
+	{ 0x4d, 16 * 1014 },
+	{ 0xD0, 512 },
+	{ 0xD1, 1024 },
+	{ 0xD2, 2048 },
+	{ 0xD6, 1024 },
+	{ 0xD7, 2048 },
+	{ 0xD8, 4096 },
+	{ 0xDC, 1536 },
+	{ 0xDD, 3 * 1024 },
+	{ 0xDE, 6 * 1024 },
+	{ 0xE2, 2048 },
+	{ 0xE3, 4096 },
+	{ 0xE4, 8 * 1024 },
+	{ 0xEA, 12 * 1024 },
+	{ 0xEB, 18 * 1024 },
+	{ 0xEC, 24 * 1024 }
+};
+
+static void FindIntelCacheDesc( uint8 nDesc, const IntelCacheDesc_t *pDesc, int nDescCount, uint32 &nCache, uint32 &nCacheDesc )
+{
+	for ( int i = 0; i < nDescCount; ++i )
+	{
+		if ( pDesc->nDesc == nDesc )
+		{
+			nCache = pDesc->nCacheSize;
+			nCacheDesc = nDesc;
+			break;
+		}
+	}
+}
+
+// see "Output of the CPUID instruction" from Intel, page 26
+static void InterpretIntelCacheDescriptors( uint32 nPackedDesc )
+{
+	if ( nPackedDesc & 0x80000000 )
+	{
+		return; // this is a wrong descriptor
+	}
+	for ( int i = 0; i < 4; ++i )
+	{
+		FindIntelCacheDesc( nPackedDesc & 0xFF, s_IntelL1DataCacheDesc, ARRAYSIZE( s_IntelL1DataCacheDesc ), s_cpuInformation.m_nL1CacheSizeKb, s_cpuInformation.m_nL1CacheDesc );
+		FindIntelCacheDesc( nPackedDesc & 0xFF, s_IntelL2DataCacheDesc, ARRAYSIZE( s_IntelL2DataCacheDesc ), s_cpuInformation.m_nL2CacheSizeKb, s_cpuInformation.m_nL2CacheDesc );
+		FindIntelCacheDesc( nPackedDesc & 0xFF, s_IntelL3DataCacheDesc, ARRAYSIZE( s_IntelL3DataCacheDesc ), s_cpuInformation.m_nL3CacheSizeKb, s_cpuInformation.m_nL3CacheDesc );
+		nPackedDesc >>= 8;
+	}
+}
+
+
 const CPUInformation& GetCPUInformation()
 {
 	CPUInformation &pi = s_cpuInformation;
@@ -578,6 +702,10 @@ const CPUInformation& GetCPUInformation()
 	pi.m_Speed = CalculateClockSpeed();
 	
 	// Get the logical and physical processor counts:
+	pi.m_nLogicalProcessors = LogicalProcessorsPerPackage();
+
+	bool bAuthenticAMD = ( 0 == V_tier0_stricmp( GetProcessorVendorId(), "AuthenticAMD" ) );
+	bool bGenuineIntel = !bAuthenticAMD && ( 0 == V_tier0_stricmp( GetProcessorVendorId(), "GenuineIntel" ) );
 
 #if defined( _X360 )
 	pi.m_nPhysicalProcessors = 3;
@@ -595,7 +723,8 @@ const CPUInformation& GetCPUInformation()
 	//         this is contrary to MSDN documentation on GetSystemInfo()
 	// 
 	pi.m_nLogicalProcessors = si.dwNumberOfProcessors;
-	if ( 0 == V_tier0_stricmp( GetProcessorVendorId(), "AuthenticAMD" ) )
+
+	if ( bAuthenticAMD )
 	{
 		// quick fix for AMD Phenom: it reports 3 logical cores and 4 physical cores;
 		// no AMD CPUs by the end of 2009 have HT, so we'll override HT detection here
@@ -671,33 +800,129 @@ const CPUInformation& GetCPUInformation()
 	}
 
 #elif defined(OSX)
-	int mib[2], num_cpu = 1;
-	size_t len;
-	mib[0] = CTL_HW;
-	mib[1] = HW_NCPU;
-	len = sizeof(num_cpu);
-	sysctl(mib, 2, &num_cpu, &len, NULL, 0);
-	pi.m_nPhysicalProcessors = num_cpu;
-	pi.m_nLogicalProcessors  = num_cpu;
+
+	int num_phys_cpu = 1, num_log_cpu = 1;
+	size_t len = sizeof(num_phys_cpu);
+	sysctlbyname( "hw.physicalcpu", &num_phys_cpu, &len, NULL, 0 );
+	sysctlbyname( "hw.logicalcpu", &num_log_cpu, &len, NULL, 0 );
+	pi.m_nPhysicalProcessors = num_phys_cpu;
+	pi.m_nLogicalProcessors  = num_log_cpu;
 
 #endif
 
-	// Determine Processor Features:
-	pi.m_bRDTSC        = CheckRDTSCTechnology();
-	pi.m_bCMOV         = CheckCMOVTechnology();
-	pi.m_bFCMOV        = CheckFCMOVTechnology();
-	pi.m_bMMX          = CheckMMXTechnology();
-	pi.m_bSSE          = CheckSSETechnology();
-	pi.m_bSSE2         = CheckSSE2Technology();
-	pi.m_bSSE3         = CheckSSE3Technology();
-	pi.m_bSSSE3		   = CheckSSSE3Technology();
-	pi.m_bSSE4a        = CheckSSE4aTechnology();
-	pi.m_bSSE41        = CheckSSE41Technology();
-	pi.m_bSSE42        = CheckSSE42Technology();
-	pi.m_b3DNow        = Check3DNowTechnology();
-	pi.m_szProcessorID = (tchar*)GetProcessorVendorId();
-	pi.m_bHT		   = pi.m_nPhysicalProcessors < pi.m_nLogicalProcessors; //HTSupported();
+	CpuIdResult_t cpuid0 = cpuid( 0 );
+	if ( cpuid0.eax >= 1 )
+	{
+		CpuIdResult_t cpuid1 = cpuid( 1 );
+		uint bFPU = cpuid1.edx & 1; // this should always be on on anything we support
+		// Determine Processor Features:
+		pi.m_bRDTSC = ( cpuid1.edx >> 4 ) & 1;
+		pi.m_bCMOV = ( cpuid1.edx >> 15 ) & 1;
+		pi.m_bFCMOV = ( pi.m_bCMOV && bFPU ) ? 1 : 0;
+		pi.m_bMMX = ( cpuid1.edx >> 23 ) & 1;
+		pi.m_bSSE = ( cpuid1.edx >> 25 ) & 1;
+		pi.m_bSSE2 = ( cpuid1.edx >> 26 ) & 1;
+		pi.m_bSSE3 = cpuid1.ecx & 1;
+		pi.m_bSSSE3 = ( cpuid1.ecx >> 9 ) & 1;;
+		pi.m_bSSE4a = CheckSSE4aTechnology();
+		if ( bGenuineIntel ) // only Intel CPUs (with cpuid[0] function >= 1) with bits 19, 20 of cpuid[1] function set have SSE4.1, SSE4.2
+		{
+			pi.m_bSSE41 = ( cpuid1.ecx >> 19 ) & 1;
+			pi.m_bSSE42 = ( cpuid1.ecx >> 20 ) & 1;
+			pi.m_bAVX = ( cpuid1.ecx >> 28 ) & 1;
+		}
+		pi.m_b3DNow = Check3DNowTechnology();
+		pi.m_szProcessorID = ( tchar* )GetProcessorVendorId();
+		pi.m_szProcessorBrand = ( tchar* )GetProcessorBrand();
+		pi.m_bHT = ( pi.m_nPhysicalProcessors < pi.m_nLogicalProcessors ); //HTSupported();
 
+		pi.m_nModel			= cpuid1.eax; // full CPU model info
+		pi.m_nFeatures[ 0 ] = cpuid1.edx; // x87+ features
+		pi.m_nFeatures[ 1 ] = cpuid1.ecx; // sse3+ features
+		pi.m_nFeatures[ 2 ] = cpuid1.ebx; // some additional features
+
+		if ( bGenuineIntel )
+		{
+			if ( cpuid0.eax >= 4 )
+			{
+				// we have CPUID.4, use it to find all the cache parameters
+				const uint nCachesToQuery = 4; // leve 0 is not used
+				uint nCacheSizeKiB[ nCachesToQuery ];
+				for ( uint i = 0; i < nCachesToQuery; ++i )
+				{
+					nCacheSizeKiB[ i ] = 0;
+				}
+				for ( unsigned long nSub = 0; nSub < 1024 ; ++nSub )
+				{
+					CpuIdResult_t cpuid4 = cpuidex( 4, nSub );
+					uint nCacheType = cpuid4.eax & 0x1F;
+					if ( nCacheType == 0 )
+					{
+						// no more caches
+						break; 
+					}
+					if ( nCacheType & 1 )
+					{
+						// this cache includes data cache: it's either data or unified. Instuction cache type is 2
+						uint nCacheLevel = ( cpuid4.eax >> 5 ) & 7;
+						if ( nCacheLevel < nCachesToQuery )
+						{
+							uint nCacheWays = 1 + ( ( cpuid4.ebx >> 22 ) & 0x3F );
+							uint nCachePartitions = 1 + ( ( cpuid4.ebx >> 12 ) & 0x3F );
+							uint nCacheLineSize = 1 + ( cpuid4.ebx & 0xFF );
+							uint nCacheSets = 1 + cpuid4.ecx;
+							uint nCacheSizeBytes = nCacheWays * nCachePartitions * nCacheLineSize * nCacheSets;
+							nCacheSizeKiB[ nCacheLevel ] = nCacheSizeBytes >> 10;
+						}
+					}
+				}
+
+				pi.m_nL1CacheSizeKb = nCacheSizeKiB[ 1 ];
+				pi.m_nL2CacheSizeKb = nCacheSizeKiB[ 2 ];
+				pi.m_nL3CacheSizeKb = nCacheSizeKiB[ 3 ];
+			}
+			else if ( cpuid0.eax >= 2 )
+			{
+				// get the cache
+				CpuIdResult_t cpuid2 = cpuid( 2 );
+				for ( int i = ( cpuid2.eax & 0xFF ); i-- > 0; )
+				{
+					InterpretIntelCacheDescriptors( cpuid2.eax & ~0xFF );
+					InterpretIntelCacheDescriptors( cpuid2.ebx );
+					InterpretIntelCacheDescriptors( cpuid2.ecx );
+					InterpretIntelCacheDescriptors( cpuid2.edx );
+					cpuid2 = cpuid( 2 ); // read the next
+				}
+			}
+		}
+	}
+
+	CpuIdResult_t cpuid0ex = cpuid( 0x80000000 );
+	if ( bAuthenticAMD )
+	{
+		if ( cpuid0ex.eax >= 0x80000005 )
+		{
+			CpuIdResult_t cpuid5ex = cpuid( 0x80000005 );
+			pi.m_nL1CacheSizeKb = cpuid5ex.ecx >> 24;
+			pi.m_nL1CacheDesc = cpuid5ex.ecx & 0xFFFFFF;
+		}
+		if ( cpuid0ex.eax >= 0x80000006 )
+		{
+			CpuIdResult_t cpuid6ex = cpuid( 0x80000006 );
+			pi.m_nL2CacheSizeKb = cpuid6ex.ecx >> 16;
+			pi.m_nL2CacheDesc = cpuid6ex.ecx & 0xFFFF;
+			pi.m_nL3CacheSizeKb = ( cpuid6ex.edx >> 18 ) * 512;
+			pi.m_nL3CacheDesc = cpuid6ex.edx & 0xFFFF;
+		}
+	}
+	else if ( bGenuineIntel )
+	{
+		if ( cpuid0ex.eax >= 0x80000006 )
+		{
+			// make sure we got the L2 cache info right
+			pi.m_nL2CacheSizeKb = ( cpuid( 0x80000006 ).ecx >> 16 );
+		}
+	}
 	return pi;
 }
 

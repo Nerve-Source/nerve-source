@@ -9,6 +9,10 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
+#if defined(__x86_64__) || defined(_WIN64)
+#define PLATFORM_64BITS 1
+#endif
+
 #if defined( LINUX ) && ((__GNUC__ * 100) + __GNUC_MINOR__) >= 406
 // based on some Jonathan Wakely macros on the net...
 #define GCC_DIAG_STR(s) #s
@@ -28,8 +32,20 @@
 #pragma GCC diagnostic ignored "-Wpointer-arith"	// NULL used in arithmetic. Ie, vpanel == NULL where VPANEL is uint.
 #endif
 
+#ifdef _DEBUG
+#if !defined( PLAT_COMPILE_TIME_ASSERT )
+#define PLAT_COMPILE_TIME_ASSERT( pred )	switch(0){case 0:case pred:;}
+#endif
+#else
+#if !defined( PLAT_COMPILE_TIME_ASSERT )
+#define PLAT_COMPILE_TIME_ASSERT( pred )
+#endif
+#endif
 
 #ifdef SN_TARGET_PS3
+
+//#define NO_STEAM
+#define NO_STEAM_PS3_OVERLAY
 
 #define _PS3 1
 #define COMPILER_PS3 1
@@ -47,7 +63,7 @@
 
 #endif // SN_TARGET_PS3 
 
-#if defined (__GCC__) || defined (__clang__)
+#ifdef __GCC__
 #define COMPILER_GCC 1
 #endif
 
@@ -55,15 +71,18 @@
 #define PLATFORM_PPC 1
 #endif
 
-#if defined( __arm64__ ) || defined( __aarch64__ )
-#define PLATFORM_ARM64	1
-#endif
 
 #ifdef COMPILER_MSVC
 #pragma once
 #endif
 
 #if defined (_PS3)
+
+#if defined( __SPU__ )
+	#include <spu_intrinsics.h>
+	#include <vmx2spu.h>
+	#include <vec_types.h>
+#else
 	#include <ppu_intrinsics.h>
 
 	// We want to force the assert to be redefined, because the STD assert might have been 
@@ -75,6 +94,7 @@
 	#if !defined( COMPILER_SNC ) && !defined( COMPILER_GCC )
 	#error "for PS3, VPC must define COMPILER_SNC or COMPILER_GCC macro, depending on the target compiler, just like it does for COMPILER_MSVCX360 macro"
 	#endif
+#endif
 
 #elif defined( _X360 )
 	#define NO_STEAM
@@ -100,19 +120,28 @@
 
 	#include "ps3/ps3_platform.h"
 
+	// symbol redefinition was the source of many PS3 compile warnings
+#if !defined( NO_STEAM_GAMECOORDINATOR )
 	#define NO_STEAM_GAMECOORDINATOR
+#endif
 
 #else
+
+// Partner depot defaults to no GC — but offline stub needs server-side SOCache
+// so unusual knives get the correct model via InventoryUpdated / GiveNamedItem.
+#if !defined( NO_STEAM_GAMECOORDINATOR ) && !defined( CSGO_OFFLINE_GC_INVENTORY )
+	#define NO_STEAM_GAMECOORDINATOR
+#endif
 
 	#include <malloc.h>
 	#include <memory.h>
 	#include <limits.h>
 	#include <float.h>
-	#include <stdint.h>
 	#include <stdlib.h>
 	#include <string.h>
-#ifdef OSX
+#if defined( OSX ) || defined ( _LINUX )
 	#include <signal.h>
+	#include <stdarg.h>
 #endif
 
 #endif
@@ -182,9 +211,25 @@
 #define BINK_ENABLED_FOR_CONSOLE
 #endif
 
-#if !defined( PORTAL2 )
-//#define PORTAL2
+#if defined( _MSC_VER )
+#define OVERRIDE override
+// warning C4481: nonstandard extension used: override specifier 'override'
+#pragma warning(disable : 4481)
+#elif defined( __clang__ )
+#define OVERRIDE override
+// warning: 'override' keyword is a C++11 extension [-Wc++11-extensions]
+// Disabling this warning is less intrusive than enabling C++11 extensions
+#pragma GCC diagnostic ignored "-Wc++11-extensions"
+#else
+#define OVERRIDE
 #endif
+
+#if _MSC_VER >= 1800
+#define	VECTORCALL __vectorcall 
+#else 
+#define	VECTORCALL 
+#endif
+
 
 // C functions for external declarations that call the appropriate C++ methods
 #ifndef EXPORT
@@ -333,6 +378,20 @@
 #endif
 
 
+
+#ifndef _PS3
+//#include <malloc.h>
+//#include <new.h>
+#else
+#include <stdlib.h>     // For malloc()
+#include <alloca.h>     // for alloca()
+#define _alloca alloca
+	#ifdef __cplusplus
+		#include <new>
+	#endif
+#endif
+
+
 //-----------------------------------------------------------------------------
 // Old-school defines we're going to support since much code uses them
 //-----------------------------------------------------------------------------
@@ -438,6 +497,13 @@ typedef signed char					int8;
 		#define __m128				__vector4
 	#endif
 
+	// Use this to specify that a function is an override of a virtual function.
+	// This lets the compiler catch cases where you meant to override a virtual
+	// function but you accidentally changed the function signature and created
+	// an overloaded function. Usage in function declarations is like this:
+	// int GetData() const OVERRIDE;
+	#define OVERRIDE override
+
 #else // !COMPILER_MSVC
 
 	typedef short					int16;
@@ -454,6 +520,22 @@ typedef signed char					int8;
 		typedef unsigned int		uintp;
 	#endif
 	typedef void *HWND;
+
+    // [u]int64 are actually defined as 'long long' and gcc 64-bit
+    // doesn't automatically consider them the same as 'long int'.
+    // Changing the types for [u]int64 is complicated by
+    // there being many definitions, so we just
+    // define a 'long int' here and use it in places that would
+    // otherwise confuse the compiler.
+    typedef long int lint64;
+    typedef unsigned long int ulint64;
+
+	// include nullptr_t in global namespace
+	typedef decltype( nullptr ) nullptr_t;
+
+	#ifndef OVERRIDE // suppress redifinition warning (because we don't have CROSS_PLATFORM_VERSION defined)
+		#define OVERRIDE
+	#endif
 #endif // else COMPILER_MSVC
 
 #if defined(_PS3) && !defined(NO_SIMD)
@@ -516,7 +598,11 @@ inline __attribute__ ((always_inline)) __m128 __vec_div(const __m128 a, const __
 }
 
 // load an unaligned array of float in a vector of floats
+#if defined( __SPU__ )
+inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned(float* in) 
+#else
 inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned(const float* in) 
+#endif
 {
 	return vec_perm(vec_ld(0,in), 
 					vec_ld(sizeof(__m128),in),
@@ -524,7 +610,11 @@ inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned(const float* in
 }
 
 // load an unaligned array of 3 floats in a vector of floats, last member being 0.
+#if defined( __SPU__ )
+inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned3(float* in) 
+#else
 inline __attribute__ ((always_inline)) __m128 __vec_ld_unaligned3(const float* in) 
+#endif
 {
 	return vec_and(__vec_ld_unaligned(in),(__m128)(vector unsigned int)(0xFFFFFFFF, 0xFFFFFFFF, 0xFFFFFFFF ,0));
 }
@@ -538,8 +628,13 @@ inline __attribute__ ((always_inline)) void __vec_st_unaligned(__m128 in, float*
 	vector unsigned char mask  = vec_perm ((vector unsigned char)(0), (vector unsigned char)(0xFF), align);
 
 	in  = vec_perm ( in, in, align); 
+#if defined(__SPU__)
+	temp0 = vec_sel  ( temp0,  in, (vec_bint4)mask);
+	temp1 = vec_sel  (  in, temp1, (vec_bint4)mask);
+#else
 	temp0 = vec_sel  ( temp0,  in, (vector bool)mask);
 	temp1 = vec_sel  (  in, temp1, (vector bool)mask);
+#endif
 	vec_st ( temp0,  0, out);
 	vec_st ( temp1, 16, out);
 }
@@ -555,8 +650,13 @@ inline __attribute__ ((always_inline)) void __vec_st_unaligned3(__m128 in, float
 										   align);
 
 	in  = vec_perm ( in, in, align); 
+#if defined(__SPU__)
+	temp0 = vec_sel  ( temp0,  in, (vec_bint4)mask);
+	temp1 = vec_sel  (  in, temp1, (vec_bint4)mask);
+#else
 	temp0 = vec_sel  ( temp0,  in, (vector bool)mask);
 	temp1 = vec_sel  (  in, temp1, (vector bool)mask);
+#endif
 	vec_st ( temp0,  0, out);
 	vec_st ( temp1, 16, out);
 }
@@ -571,7 +671,7 @@ typedef double				float64;
 typedef unsigned int		uint;
 
 #ifdef PLATFORM_POSIX
-#if !defined( _PS3 )
+#ifndef _PS3
 typedef unsigned int DWORD;
 typedef unsigned int *LPDWORD;
 #endif
@@ -584,55 +684,39 @@ typedef void * HINSTANCE;
 // As a result, we pick the least common denominator here.  This should be used anywhere
 // you might typically want to use RAND_MAX
 #define VALVE_RAND_MAX 0x7fff
+
 // Maximum and minimum representable values
 #ifndef PLATFORM_OSX
 
-#ifndef INT8_MAX
-#define  INT8_MAX			SCHAR_MAX
-#endif
+#if _MSC_VER >= 1800 // VS 2013 or higher
+	// Copied from stdint.h
+	#define INT8_MIN         (-127i8 - 1)
+	#define INT16_MIN        (-32767i16 - 1)
+	#define INT32_MIN        (-2147483647i32 - 1)
+	#define INT64_MIN        (-9223372036854775807i64 - 1)
+	#define INT8_MAX         127i8
+	#define INT16_MAX        32767i16
+	#define INT32_MAX        2147483647i32
+	#define INT64_MAX        9223372036854775807i64
+	#define UINT8_MAX        0xffui8
+	#define UINT16_MAX       0xffffui16
+	#define UINT32_MAX       0xffffffffui32
+	#define UINT64_MAX       0xffffffffffffffffui64
+#else // _MSC_VER
+	#define  INT8_MAX			SCHAR_MAX
+	#define  INT16_MAX			SHRT_MAX
+	#define  INT32_MAX			LONG_MAX
+	#define  INT64_MAX			((int64)0x7fffffffffffffffll)
 
-#ifndef INT16_MAX
-#define  INT16_MAX			SHRT_MAX
-#endif
+	#define  INT8_MIN			SCHAR_MIN
+	#define  INT16_MIN			SHRT_MIN
+	#define  INT32_MIN			LONG_MIN
+	#define  INT64_MIN			(((int64)1) << 63)
 
-#ifndef INT32_MAX
-#define  INT32_MAX			LONG_MAX
-#endif
-
-#ifndef INT64_MAX
-#define  INT64_MAX			(((int64)~0) >> 1)
-#endif
-
-#ifndef INT8_MIN
-#define  INT8_MIN			SCHAR_MIN
-#endif
-
-#ifndef INT16_MIN
-#define  INT16_MIN			SHRT_MIN
-#endif
-
-#ifndef INT32_MIN
-#define  INT32_MIN			LONG_MIN
-#endif
-
-#ifndef INT64_MIN
-#define  INT64_MIN			(((int64)1) << 63)
-#endif
-
-#ifndef UINT8_MAX
-#define  UINT8_MAX			((uint8)~0)
-#endif
-
-#ifndef UINT16_MAX
-#define  UINT16_MAX			((uint16)~0)
-#endif
-
-#ifndef UINT32_MAX
-#define  UINT32_MAX			((uint32)~0)
-#endif
-
-#ifndef UINT64_MAX
-#define  UINT64_MAX			((uint64)~0)
+	#define  UINT8_MAX			((uint8)~0)
+	#define  UINT16_MAX			((uint16)~0)
+	#define  UINT32_MAX			((uint32)~0)
+	#define  UINT64_MAX			((uint64)~0)
 #endif
 
 #define  UINT8_MIN			0
@@ -699,8 +783,18 @@ typedef void * HINSTANCE;
 	#define EXPLICIT				explicit
 	#define NO_VTABLE				__declspec( novtable )
 
-	// gcc doesn't allow storage specifiers on explicit template instatiation, but visual studio needs them to avoid link errors.
+	// gcc doesn't allow storage specifiers on explicit template instatiation, but
+	// visual studio needs them to avoid link errors.
 	#define TEMPLATE_STATIC			static
+
+	// Template specializations automatically inherit the storage specifier of their
+	// parent in modern VS
+	#if defined(_MSC_VER) && _MSC_VER >= 1900
+		#define TEMPLATE_SPEC_STATIC	/*nothing*/
+	#else
+		#define TEMPLATE_SPEC_STATIC	static
+	#endif
+
 
 	// Used for dll exporting and importing
 	#define DLL_EXPORT				extern "C" __declspec( dllexport )
@@ -749,7 +843,7 @@ typedef void * HINSTANCE;
 
 #elif defined ( COMPILER_GCC ) || defined( COMPILER_SNC )
 
-	#if defined( COMPILER_SNC )
+	#if defined( COMPILER_SNC ) || defined( PLATFORM_64BITS )
 		#define  STDCALL
 		#define  __stdcall
 	#elif (CROSS_PLATFORM_VERSION >= 1) && !defined( PLATFORM_64BITS ) && !defined( COMPILER_PS3 )
@@ -787,6 +881,8 @@ typedef void * HINSTANCE;
 #else
 	#define TEMPLATE_STATIC
 #endif
+	#define TEMPLATE_SPEC_STATIC	TEMPLATE_STATIC
+
 
 	// Used for dll exporting and importing
 	#ifdef COMPILER_SNC
@@ -798,7 +894,7 @@ typedef void * HINSTANCE;
 	#define DLL_IMPORT				extern "C" 
 
 	// Can't use extern "C" when DLL exporting a class
-#ifndef _PS3
+#if !defined( _PS3 ) && !defined( LINUX ) && !defined( PLATFORM_64BITS )
 	#define  __stdcall			__attribute__ ((__stdcall__))
 #endif
 	#define DLL_CLASS_EXPORT		DLL_DECLARATION_DEFAULT_VISIBILITY 
@@ -812,8 +908,10 @@ typedef void * HINSTANCE;
 	#define DECL_ALIGN(x)			__attribute__( ( aligned( x ) ) )
 	#define CONSTRUCT_EARLY			__attribute__((init_priority(101)))
 	#define SELECTANY				__attribute__((weak))
-#ifdef __llvm__
-    #define RESTRICT
+#if defined(__clang__)
+	// [will] - clang is very strict about restrict, and we have a bunch of core functions that use the keyword which have issues with it.
+	// This seemed to be a cleaner solution for now so we don't have to fill core code with tons of #ifdefs.
+	#define RESTRICT
 #else
 	#define RESTRICT				__restrict__
 #endif
@@ -864,6 +962,57 @@ typedef void * HINSTANCE;
 #define ALIGN32_POST
 #define ALIGN128_POST
 #endif
+
+
+//-----------------------------------------------------------------------------
+// Macro to assist in asserting constant invariants during compilation
+
+// This implementation of compile time assert has zero cost (so it can safely be
+// included in release builds) and can be used at file scope or function scope.
+#ifdef __GNUC__
+       #define COMPILE_TIME_ASSERT( pred ) typedef int UNIQUE_ID[ (pred) ? 1 : -1 ]
+#else
+       #if _MSC_VER >= 1600
+       // If available use static_assert instead of weird language tricks. This
+       // leads to much more readable messages when compile time assert constraints
+       // are violated.
+       #define COMPILE_TIME_ASSERT( pred ) static_assert( pred, "Compile time assert constraint is not true: " #pred )
+       #else
+       // Due to gcc bugs this can in rare cases (some template functions) cause redeclaration
+       // errors when used multiple times in one scope. Fix by adding extra scoping.
+       #define COMPILE_TIME_ASSERT( pred ) typedef char compile_time_assert_type[(pred) ? 1 : -1];
+       #endif
+#endif
+// ASSERT_INVARIANT used to be needed in order to allow COMPILE_TIME_ASSERTs at global
+// scope. However the new COMPILE_TIME_ASSERT macro supports that by default.
+#define ASSERT_INVARIANT( pred )	COMPILE_TIME_ASSERT( pred )
+
+
+//-----------------------------------------------------------------------------
+// If you want to make sure that a template specialization is never used
+// you can't just throw a COMPILE_TIME_ASSERT( false ) in there because
+// gcc always partially evaluates templates and will error regardless of
+// whether the specialization is actually used or not.  Instead you
+// have to assert based on something which requires template types to
+// be resolved and this defers the compile-time assert to the appropriate
+// template expansion step.
+template< typename... >
+class TemplateAlwaysFalse
+{
+public:
+	enum { Value = 0 };
+};
+
+// This is identical to TemplateAlwaysFalse but with a more
+// meaningful name for the compile-time assert.
+template< typename... >
+class TemplateUsageInvalid
+{
+public:
+	enum { Value = 0 };
+};
+#define TEMPLATE_USAGE_INVALID(T) COMPILE_TIME_ASSERT( TemplateUsageInvalid< T >::Value );
+
 
 // This can be used to declare an abstract (interface only) class.
 // Classes marked abstract should not be instantiated.  If they are, and access violation will occur.
@@ -925,6 +1074,7 @@ typedef void * HINSTANCE;
 #pragma warning(disable : 4786)	// Disable warnings about long symbol names
 #pragma warning(disable : 4250) // 'X' : inherits 'Y::Z' via dominance
 #pragma warning(disable : 4201) // nonstandard extension used : nameless struct/union
+#pragma warning(disable : 4481) // warning C4481: nonstandard extension used: override specifier 'override'
 
 #if _MSC_VER >= 1300
 #pragma warning(disable : 4511)	// Disable warnings about private copy constructors
@@ -949,17 +1099,25 @@ typedef void * HINSTANCE;
 // Uncomment the following line if you want to investigate a specific compiler remark without all the noise:
 // #pragma diag_suppress=1700, 83, 162, 182, 192, 194, 229, 238, 262, 341, 382, 401, 402, 403, 481, 817, 828, 833, 1363, 1771, 1774, 1779, 1780, 1783, 1785, 1786, 1788
 #endif
+// Pull in the /analyze code annotations.
+#include "annotations.h"
 
-#ifdef _MSC_VER
-	// Use this to specify that a function is an override of a virtual function.
-	// This lets the compiler catch cases where you meant to override a virtual
-	// function but you accidentally changed the function signature and created
-	// an overloaded function. Usage in function declarations is like this:
-	// int GetData() const OVERRIDE;
-	#define OVERRIDE override
-	#pragma warning(disable : 4481) // warning C4481: nonstandard extension used: override specifier 'override'
-#else
-	#define OVERRIDE
+#ifdef POSIX
+#pragma GCC diagnostic ignored "-Wswitch-enum"				// enumeration values not handled in switch
+#pragma GCC diagnostic ignored "-Wparentheses"				// using the result of an assignment as a condition without parentheses
+#endif
+
+#ifdef OSX
+#pragma GCC diagnostic ignored "-Wconversion-null"			// passing NULL to non-pointer argument 1
+#pragma GCC diagnostic ignored "-Wnull-arithmetic"			// NULL used in arithmetic. Ie, vpanel == NULL where VPANEL is uint.
+#pragma GCC diagnostic ignored "-Wlogical-op-parentheses"	// '&&' within '||' (wants parenthesis)
+#pragma GCC diagnostic ignored "-Wconstant-conversion"		// implicit truncation from x to y (where y is smaller size than x) changes value
+#pragma GCC diagnostic ignored "-Wformat-security"			// format string is not a string literal (potentially insecure)
+#pragma GCC diagnostic ignored "-Wreturn-type-c-linkage"	// C-linkage specified, but returns user-defined type
+#pragma GCC diagnostic ignored "-Wswitch"					// enumeration values not handled in switch
+#pragma GCC diagnostic ignored "-Wdelete-non-virtual-dtor"	// virtual functions but non-virtual destructor
+#pragma GCC diagnostic ignored "-Wformat"					// type conversion, format/argument conflict
+#pragma GCC diagnostic ignored "-Wbool-conversions"			// type conversion
 #endif
 
 //-----------------------------------------------------------------------------
@@ -989,7 +1147,14 @@ typedef void * HINSTANCE;
 
 #endif
 
+#define stackalloc_aligned( _size, _align )		(void*)( ( ((uintp)alloca( ALIGN_VALUE( ( _size ) + (_align ),  ( _align ) ) )) + ( _align ) ) & ~_align )
+
+// We should probably always just align to 16 bytes, stackalloc just causes too many problems without this behavior. Source2 does it already.
+// #define stackalloc( _size )							stackalloc_aligned( _size, 16 )
+
 #define  stackfree( _p )			0
+// two-argument ( type, #elements) stackalloc
+#define StackAlloc( typ, nelements ) ( ( typ * )	stackalloc_aligned( ( nelements ) * sizeof(typ), 16 ) )
 
 //-----------------------------------------------------------------------------
 // Used to break into the debugger
@@ -1002,20 +1167,17 @@ typedef void * HINSTANCE;
 	#define DebuggerBreak()		DebugBreak()
 #elif COMPILER_GCC
 	#if defined( _PS3 )
+		#if defined( __SPU__ )
+			#define DebuggerBreak() __asm volatile ("stopd $0,$0,$0")
+		#else
 		#define DebuggerBreak() {  __asm volatile ("tw 31,1,1"); } 
+		#endif
 	#elif defined( OSX )
-		#define DebuggerBreak()  					\
-			do { 									\
-				if ( Plat_IsInDebugSession() ) { 	\
-					__asm ( "int $3" ); 			\
-				} else { 							\
-					raise(SIGTRAP); 				\
-				} 									\
-			} while(0)
+		#define DebuggerBreak()  if ( Plat_IsInDebugSession() ) asm( "int3" ); else { raise(SIGTRAP); }
 	#elif defined( PLATFORM_CYGWIN ) || defined( PLATFORM_POSIX )
 		#define DebuggerBreak()		__asm__( "int $0x3;")
 	#else
-		#define DebuggerBreak()		asm( "int3" )
+		#define DebuggerBreak()	raise(SIGTRAP)
 	#endif
 #elif defined( COMPILER_SNC ) && defined( COMPILER_PS3 )
 static bool sPS3_SuppressAssertsInThisFile = false; // you can throw this in the debugger to temporarily disable asserts inside any particular .cpp module. 
@@ -1064,7 +1226,6 @@ FORCEINLINE double fsel(double fComparand, double fValGE, double fLT)
 
 #endif	// BUILD_AS_DLL
 
-
 //-----------------------------------------------------------------------------
 // Returns true if debugger attached, false otherwise
 //-----------------------------------------------------------------------------
@@ -1077,7 +1238,6 @@ PLATFORM_INTERFACE void Plat_DebugString( const tchar * );
 PLATFORM_INTERFACE bool Plat_IsInDebugSession();
 
 #define	DebuggerBreakIfDebugging() if ( !Plat_IsInDebugSession() ) ; else DebuggerBreak()
-
 
 //-----------------------------------------------------------------------------
 // Message Box
@@ -1140,9 +1300,12 @@ typedef void *HANDLE;
 #define _snprintf snprintf
 #endif
 
+#if !defined( __SPU__ )
 #include <alloca.h>
 #include <unistd.h>											// get unlink
 #include <errno.h>
+#endif
+
 
 #endif // PLATFORM_POSIX
 
@@ -1171,11 +1334,20 @@ typedef int socklen_t;
 // as little code as possible, and throw an assertion in debug.
 #define NO_DEFAULT default: UNREACHABLE();
 
+#define MAX_FILEPATH 512 
+
 // Defines MAX_PATH
 #ifndef MAX_PATH
 	#define MAX_PATH  260
 #endif
 
+#ifdef _WIN32
+#define MAX_UNICODE_PATH 32767
+#else
+#define MAX_UNICODE_PATH MAX_PATH
+#endif
+
+#define MAX_UNICODE_PATH_IN_UTF8 MAX_UNICODE_PATH*4
 
 //-----------------------------------------------------------------------------
 // FP exception handling
@@ -1303,8 +1475,30 @@ typedef int socklen_t;
 
 #endif // COMPILER_MSVCX360
 
+//-----------------------------------------------------------------------------
+// Portability casting
+//-----------------------------------------------------------------------------
+template < typename Tdst, typename Tsrc > FORCEINLINE Tdst size_cast( Tsrc val )
+{
+	static_assert( sizeof( Tdst ) <= sizeof( uint64 ) && sizeof( Tsrc ) <= sizeof( uint64 ), "Okay in my defense there weren't any types larger than 64-bits when this code was written." );
 
+#ifdef DEBUG
+	if ( sizeof ( Tdst ) < sizeof ( Tsrc ) )
+	{
+		Tdst cmpValDst = ( Tdst )val;
 
+		// If this fails, the source value didn't actually fit in the destination value--you'll need to 
+		// change the return type's size to match the source type in the calling code. 
+		if ( val != ( Tsrc )cmpValDst )
+		{
+			// Can't use assert here, and if this happens when running on a machine internally we should crash 
+			// in preference to missing the problem ( so not DebuggerBreakIfDebugging() ).
+			DebuggerBreak();
+		}
+	}
+#endif
+	return ( Tdst )val;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Standard functions for handling endian-ness
@@ -1319,6 +1513,8 @@ inline T WordSwapC( T w )
 {
    uint16 temp;
 
+   PLAT_COMPILE_TIME_ASSERT( sizeof( T ) == sizeof(uint16) );
+
    temp  = ((*((uint16 *)&w) & 0xff00) >> 8);
    temp |= ((*((uint16 *)&w) & 0x00ff) << 8);
 
@@ -1330,12 +1526,36 @@ inline T DWordSwapC( T dw )
 {
    uint32 temp;
 
+   PLAT_COMPILE_TIME_ASSERT( sizeof( T ) == sizeof(uint32) );
+
    temp  =   *((uint32 *)&dw) 				>> 24;
    temp |= ((*((uint32 *)&dw) & 0x00FF0000) >> 8);
    temp |= ((*((uint32 *)&dw) & 0x0000FF00) << 8);
    temp |= ((*((uint32 *)&dw) & 0x000000FF) << 24);
 
    return *((T*)&temp);
+}
+
+template <typename T>
+inline T QWordSwapC( T dw )
+{
+	// Assert sizes passed to this are already correct, otherwise
+	// the cast to uint64 * below is unsafe and may have wrong results 
+	// or even crash.
+	PLAT_COMPILE_TIME_ASSERT( sizeof( dw ) == sizeof(uint64) );
+
+	uint64 temp;
+
+	temp  =   *((uint64 *)&dw) 				         >> 56;
+	temp |= ((*((uint64 *)&dw) & 0x00FF000000000000ull) >> 40);
+	temp |= ((*((uint64 *)&dw) & 0x0000FF0000000000ull) >> 24);
+	temp |= ((*((uint64 *)&dw) & 0x000000FF00000000ull) >> 8);
+	temp |= ((*((uint64 *)&dw) & 0x00000000FF000000ull) << 8);
+	temp |= ((*((uint64 *)&dw) & 0x0000000000FF0000ull) << 24);
+	temp |= ((*((uint64 *)&dw) & 0x000000000000FF00ull) << 40);
+	temp |= ((*((uint64 *)&dw) & 0x00000000000000FFull) << 56);
+
+	return *((T*)&temp);
 }
 
 //-------------------------------------
@@ -1400,6 +1620,9 @@ inline T DWordSwapC( T dw )
 
 #endif
 
+// No ASM implementation for this yet
+#define QWordSwap QWordSwapC
+
 //-------------------------------------
 // The typically used methods.
 //-------------------------------------
@@ -1420,10 +1643,13 @@ inline T DWordSwapC( T dw )
 #define BigWord( val )				WordSwap( val )
 #define BigLong( val )				DWordSwap( val )
 #define BigDWord( val )				DWordSwap( val )
+#define BigQWord( val )				QWordSwap( val ) 
 #define LittleShort( val )			( val )
 #define LittleWord( val )			( val )
 #define LittleLong( val )			( val )
 #define LittleDWord( val )			( val )
+#define LittleQWord( val )			( val )
+
 #define SwapShort( val )			BigShort( val )
 #define SwapWord( val )				BigWord( val )
 #define SwapLong( val )				BigLong( val )
@@ -1440,10 +1666,12 @@ inline T DWordSwapC( T dw )
 #define BigWord( val )				( val )
 #define BigLong( val )				( val )
 #define BigDWord( val )				( val )
+#define BigQWord( val )				( val )
 #define LittleShort( val )			WordSwap( val )
 #define LittleWord( val )			WordSwap( val )
 #define LittleLong( val )			DWordSwap( val )
 #define LittleDWord( val )			DWordSwap( val )
+#define LittleQWord( val )			QWordSwap( val )
 #define SwapShort( val )			LittleShort( val )
 #define SwapWord( val )				LittleWord( val )
 #define SwapLong( val )				LittleLong( val )
@@ -1463,10 +1691,12 @@ inline short BigShort( short val )		{ int test = 1; return ( *(char *)&test == 1
 inline uint16 BigWord( uint16 val )		{ int test = 1; return ( *(char *)&test == 1 ) ? WordSwap( val )  : val; }
 inline long BigLong( long val )			{ int test = 1; return ( *(char *)&test == 1 ) ? DWordSwap( val ) : val; }
 inline uint32 BigDWord( uint32 val )	{ int test = 1; return ( *(char *)&test == 1 ) ? DWordSwap( val ) : val; }
+inline uint64 BigQWord( uint64 val )	{ int test = 1; return ( *(char *)&test == 1 ) ? QWordSwap( val ) : val; }
 inline short LittleShort( short val )	{ int test = 1; return ( *(char *)&test == 1 ) ? val : WordSwap( val ); }
 inline uint16 LittleWord( uint16 val )	{ int test = 1; return ( *(char *)&test == 1 ) ? val : WordSwap( val ); }
 inline long LittleLong( long val )		{ int test = 1; return ( *(char *)&test == 1 ) ? val : DWordSwap( val ); }
 inline uint32 LittleDWord( uint32 val )	{ int test = 1; return ( *(char *)&test == 1 ) ? val : DWordSwap( val ); }
+inline uint64 LittleQWord( uint64 val )	{ int test = 1; return ( *(char *)&test == 1 ) ? val : QWordSwap( val ); }
 inline short SwapShort( short val )					{ return WordSwap( val ); }
 inline uint16 SwapWord( uint16 val )				{ return WordSwap( val ); }
 inline long SwapLong( long val )					{ return DWordSwap( val ); }
@@ -1478,6 +1708,8 @@ inline void LittleFloat( float *pOut, const float *pIn )	{ int test = 1; ( *(cha
 inline void SwapFloat( float *pOut, const float *pIn )		{ SafeSwapFloat( pOut, pIn ); }
 
 #endif
+
+#if !defined( __SPU__ )
 
 #if PLAT_BIG_ENDIAN
 	#if defined( _PS3 )
@@ -1531,6 +1763,17 @@ inline void SwapFloat( float *pOut, const float *pIn )		{ SafeSwapFloat( pOut, p
 	}
 #endif
 
+// Silences a number of warnings on 360 compiles.
+inline uint64 CastPtrToUint64( const void *p )
+{
+	return (uint64)( (uintp)p );
+}
+
+inline int64 CastPtrToInt64( const void *p )
+{
+	return (int64)( (uintp)p );
+}
+
 
 // When in benchmark mode, the timer returns a simple incremented value each time you call it.
 //
@@ -1539,11 +1782,15 @@ inline void SwapFloat( float *pOut, const float *pIn )		{ SafeSwapFloat( pOut, p
 PLATFORM_INTERFACE void				Plat_SetBenchmarkMode( bool bBenchmarkMode );	
 PLATFORM_INTERFACE bool				Plat_IsInBenchmarkMode();
 
+// Same as time()
+PLATFORM_INTERFACE uint64		    Plat_GetTime();
 
 PLATFORM_INTERFACE double			Plat_FloatTime();		// Returns time in seconds since the module was loaded.
 PLATFORM_INTERFACE uint32			Plat_MSTime();			// Time in milliseconds.
+PLATFORM_INTERFACE uint64			Plat_USTime();			// Time in microseconds.
 PLATFORM_INTERFACE uint64			Plat_GetClockStart();	// Snapshot of the clock when app started.
-PLATFORM_INTERFACE uint64			Timer_GetTimeUS();
+PLATFORM_INTERFACE int32			Plat_timezone( void );
+PLATFORM_INTERFACE int32			Plat_daylight( void );
 
 // Get the local calendar time.
 // Same as time() followed by localtime(), but non-crash-prone and threadsafe.
@@ -1551,18 +1798,51 @@ PLATFORM_INTERFACE void				Plat_GetLocalTime( struct tm *pNow );
 
 // Convert a time_t (specified in nTime - seconds since Jan 1, 1970 UTC) to a local calendar time in a threadsafe and non-crash-prone way.
 PLATFORM_INTERFACE void				Plat_ConvertToLocalTime( uint64 nTime, struct tm *pNow );
+PLATFORM_INTERFACE struct tm *		Plat_localtime( const time_t *timep, struct tm *result );
 
 // Get a time string (same as ascstring, but threadsafe).
 PLATFORM_INTERFACE void				Plat_GetTimeString( struct tm *pTime, char *pOut, int nMaxBytes );
 
 // converts a time_t to a struct tm without the local time conversion of ConvertToLocalTime
-PLATFORM_INTERFACE void				Plat_gmtime( uint64 nTime, struct tm *pTime );
+PLATFORM_INTERFACE void				Platform_gmtime( uint64 nTime, struct tm *pTime );
 PLATFORM_INTERFACE time_t			Plat_timegm( struct tm *timeptr );
+// Compatibility definition:
+inline struct tm *	Plat_gmtime( const time_t *timep, struct tm *result ) { Platform_gmtime( *timep, result ); return result; }
+
+// Other time functions
+PLATFORM_INTERFACE char *Plat_ctime( const time_t *timep, char *buf, size_t bufsize );
+
+typedef class CSysModule* PlatModule_t;
+#define PLAT_MODULE_INVALID ((PlatModule_t)0)
 
 // Get the process' executable filename.
 PLATFORM_INTERFACE void				Plat_GetModuleFilename( char *pOut, int nMaxBytes );
 
 PLATFORM_INTERFACE void				Plat_ExitProcess( int nCode );
+
+//called to exit the process due to a fatal error. This allows for the application to handle providing a hook as well which can be called
+//before exiting
+PLATFORM_INTERFACE void				Plat_ExitProcessWithError( int nCode, bool bGenerateMinidump = false );
+
+//sets the callback that will be triggered by Plat_ExitProcessWithError. NULL is valid. The return value true indicates that
+//the exit has been handled and no further processing should be performed. False will cause a minidump to be generated, and the process
+//to be terminated
+typedef bool (*ExitProcessWithErrorCBFn)( int nCode );
+PLATFORM_INTERFACE void				Plat_SetExitProcessWithErrorCB( ExitProcessWithErrorCBFn pfnCB );
+
+// If OSX or Linux have 2GB of address space for 32-bit apps, then return true here when that case is detected
+#if defined( OSX )
+// make memory tradeoffs for low-fragmentation (compact memory, use different patterns, etc)
+inline bool			Plat_NeedsLowFragmentation() { return true; }
+#else
+inline bool			Plat_NeedsLowFragmentation() { return false; }
+#endif
+
+PLATFORM_INTERFACE int Plat_chmod(const char *filename, int pmode);
+PLATFORM_INTERFACE bool Plat_FileExists(const char *pFileName);
+PLATFORM_INTERFACE size_t Plat_FileSize(const char *pFileName);
+PLATFORM_INTERFACE bool Plat_IsDirectory(const char *pFilepath);
+PLATFORM_INTERFACE bool Plat_FileIsReadOnly(const char *pFileName);
 
 #if defined( _WIN32 ) && defined( _MSC_VER ) && ( _MSC_VER >= 1400 )
 extern "C" unsigned __int64 __rdtsc();
@@ -1590,9 +1870,6 @@ inline uint64 Plat_Rdtsc()
 	uint32 lo, hi;
 	__asm__ __volatile__ ( "rdtsc" : "=a" (lo), "=d" (hi));
 	return ( ( ( uint64 )hi ) << 32 ) | lo;
-#elif defined (__arm64__)
-	uint64 val;
-	__asm__	 __volatile__ ( "mrs %0, CNTVCT_EL0" : "=r"(val) :: "memory" );
 #else
 #error
 #endif
@@ -1609,18 +1886,21 @@ inline uint64 Plat_Rdtsc()
 	public:
 
 // Define a reasonable operator=
-#define IMPLEMENT_OPERATOR_EQUAL( _classname )					\
-	public:														\
-		_classname &operator=( const _classname &src )			\
-		{														\
-			memcpy( (void*)this, &src, sizeof(_classname) );	\
-			return *this;										\
+#define IMPLEMENT_OPERATOR_EQUAL( _classname )			\
+	public:												\
+		_classname &operator=( const _classname &src )	\
+		{												\
+			memcpy( this, &src, sizeof(_classname) );	\
+			return *this;								\
 		}
 	
 // Processor Information:
 struct CPUInformation
 {
 	int	 m_Size;		// Size of this structure, for forward compatability.
+
+	uint8 m_nLogicalProcessors;		// Number op logical processors.
+	uint8 m_nPhysicalProcessors;	// Number of physical processors
 
 	bool m_bRDTSC : 1,	// Is RDTSC supported?
 		 m_bCMOV  : 1,  // Is CMOV supported?
@@ -1631,18 +1911,27 @@ struct CPUInformation
 		 m_bMMX   : 1,	// Is MMX supported?
 		 m_bHT	  : 1;	// Is HyperThreading supported?
 
-	uint8 m_nLogicalProcessors;		// Number op logical processors.
-	uint8 m_nPhysicalProcessors;	// Number of physical processors
-	
+
 	bool m_bSSE3 : 1,
 		 m_bSSSE3 : 1,
 		 m_bSSE4a : 1,
 		 m_bSSE41 : 1,
-		 m_bSSE42 : 1;	
+		 m_bSSE42 : 1,
+		 m_bAVX   : 1;  // Is AVX supported?
 
 	int64 m_Speed;						// In cycles per second.
 
 	tchar* m_szProcessorID;				// Processor vendor Identification.
+	tchar* m_szProcessorBrand;			// Processor brand string, if available
+
+	uint32 m_nModel;
+	uint32 m_nFeatures[ 3 ];
+	uint32 m_nL1CacheSizeKb;
+	uint32 m_nL1CacheDesc;
+	uint32 m_nL2CacheSizeKb;
+	uint32 m_nL2CacheDesc;
+	uint32 m_nL3CacheSizeKb;
+	uint32 m_nL3CacheDesc;
 
 	CPUInformation(): m_Size(0){}
 };
@@ -1682,9 +1971,17 @@ PLATFORM_INTERFACE bool Plat_VerifyHardwareKeyPrompt();
 PLATFORM_INTERFACE bool Plat_FastVerifyHardwareKey();
 
 //-----------------------------------------------------------------------------
+// The following are low-level OS-independent wrappers around actual OS file calls.
+//-----------------------------------------------------------------------------
+PLATFORM_INTERFACE void Plat_getwd( char *pWorkingDirectory, size_t nBufLen );
+
+//-----------------------------------------------------------------------------
 // Just logs file and line to simple.log
 //-----------------------------------------------------------------------------
 PLATFORM_INTERFACE void* Plat_SimpleLog( const tchar* file, int line );
+
+
+#endif // #if !defined( __SPU__ )
 
 
 #if defined( _X360 )
@@ -1694,6 +1991,126 @@ PLATFORM_INTERFACE void* Plat_SimpleLog( const tchar* file, int line );
 #define Plat_FastMemset memset
 #define Plat_FastMemcpy memcpy
 #endif
+
+//-----------------------------------------------------------------------------
+// UUIDs
+// Note: in accordance with broader convention, use V_uuid_t, not GUID or UUID
+//
+//		 Generates Version 4 UUIDs
+//-----------------------------------------------------------------------------
+#undef V_uuid_t
+
+struct _GUID;
+typedef _GUID GUID;
+
+struct V_uuid_t
+{
+	uint32 Data1;
+	uint16 Data2;
+	uint16 Data3;
+	uint8  Data4[8];
+
+	operator GUID &( ) { return *( ( GUID * )this ); }
+	operator const GUID &( ) const { return *( ( GUID * )this ); }
+};
+
+#define DEFINE_UUID(name, l, w1, w2, b1, b2, b3, b4, b5, b6, b7, b8) extern const V_uuid_t SELECTANY name = { l, w1, w2, { b1, b2,  b3,  b4,  b5,  b6,  b7,  b8 } }
+#define DEFINE_UUID_LOCAL(name, l, w1, w2, b1, b2, b3, b4, b5, b6, b7, b8) static const V_uuid_t name = { l, w1, w2, { b1, b2,  b3,  b4,  b5,  b6,  b7,  b8 } }
+
+DEFINE_UUID( NULL_UUID, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 );
+
+// Somewhat funky workaround to avoid circular dependency between tier0 and vstdlib
+#define Plat_CreateUUID( uuid ) Plat_CreateUUIDImpl(uuid, &RandomInt )
+PLATFORM_INTERFACE void Plat_CreateUUIDImpl( V_uuid_t *uuid, int( *pfnRand )( int, int ) );
+
+const int UUID_STRING_SIZE = 36 + 1; // See RFC 4122
+PLATFORM_INTERFACE void Plat_UUIDToString( const V_uuid_t *, char *pBuf, size_t nBufSize );
+PLATFORM_INTERFACE bool Plat_UUIDFromString( V_uuid_t *, const char *pBuf );
+
+// Compare for containers/sort (<0,0,>0)
+inline int Plat_CompareUUIDs( const V_uuid_t *pLhs, const V_uuid_t *pRhs )
+{
+	return memcmp( pLhs, pRhs, sizeof( V_uuid_t ) );
+}
+
+inline bool Plat_UUIDLessThan( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) < 0 );
+}
+
+inline int Plat_UUIDsEqual( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) == 0 );
+}
+
+inline bool operator<( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) < 0 );
+}
+
+inline bool operator>( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) > 0 );
+}
+
+inline bool operator==( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) == 0 );
+}
+
+inline bool operator!=( const V_uuid_t &lhs, const V_uuid_t &rhs )
+{
+	return ( Plat_CompareUUIDs( &lhs, &rhs ) != 0 );
+}
+
+// Helpers
+class CUUIDString
+{
+public:
+	CUUIDString() { szString[0] = 0; }
+	CUUIDString( const V_uuid_t &id ) { Plat_UUIDToString( &id, szString, sizeof( szString ) ); }
+	CUUIDString( const V_uuid_t *id ) { Plat_UUIDToString( id, szString, sizeof( szString ) ); }
+	CUUIDString( const CUUIDString &from ) { memcpy( this, &from, sizeof( *this ) ); }
+
+	CUUIDString( const char *pszFrom, bool bValidate = true ) { FromString( pszFrom, bValidate ); }
+
+	CUUIDString &operator=( const CUUIDString &from ) { memcpy( this, &from, sizeof( *this ) ); return *this; }
+	CUUIDString &operator=( const V_uuid_t &id ) { Plat_UUIDToString( &id, szString, sizeof( szString ) ); return *this; }
+
+	const char *Get() const { return ( *szString ) ? szString : "00000000-0000-0000-0000-000000000000"; }
+	operator const char *( ) const { return Get(); }
+
+	void FromUuid( const V_uuid_t &id ) { Plat_UUIDToString( &id, szString, sizeof( szString ) ); }
+	bool ToUuid( V_uuid_t *id ) const { return Plat_UUIDFromString( id, operator const char *( ) ); }
+
+	bool FromString( const char *pszFrom, bool bValidate = true )
+	{
+		if ( bValidate )
+		{
+			V_uuid_t temp;
+			if ( Plat_UUIDFromString( &temp, pszFrom ) )
+			{
+				Plat_UUIDToString( &temp, szString, sizeof( szString ) );
+				return true;
+			}
+			return false;
+		}
+		else
+		{
+			// Copy manually to avoid problems with protected_things.h and tier position
+			char *p = szString, *pLimit = szString + sizeof( szString );
+			while ( p < pLimit  && *pszFrom )
+			{
+				*p++ = *pszFrom++;
+			}
+			szString[sizeof( szString ) - 1] = 0;
+			return ( p == pLimit );
+		}
+	}
+
+private:
+	char szString[UUID_STRING_SIZE];
+};
 
 //-----------------------------------------------------------------------------
 // XBOX Components valid in PC compilation space
@@ -1768,50 +2185,87 @@ inline const char *GetPlatformExt( void )
 #include "ps3/ps3_core.h"
 #endif
 
+
+//-----------------------------------------------------------------------------
+// There is no requirement that a va_list be usable in multiple calls,
+// but the Steam code does this.  Linux64 does not support reuse, whereas
+// Windows does, so Linux64 breaks on code that was written and working
+// on Windows.  Fortunately Linux has va_copy, which provides a simple
+// way to let a va_list be used multiple times.  Unfortunately Windows
+// does not have va_copy, so here we provide things to hide the difference.
+//-----------------------------------------------------------------------------
+
+class CReuseVaList
+{
+public:
+	CReuseVaList( va_list List )
+	{
+#if defined(LINUX) || defined(OSX)
+		va_copy( m_ReuseList, List );
+#else
+		m_ReuseList = List;
+#endif
+	}
+	~CReuseVaList()
+	{
+#if defined(LINUX) || defined(OSX)
+		va_end( m_ReuseList );
+#endif
+	}
+
+	va_list m_ReuseList;
+};
+
+//-----------------------------------------------------------------------------
+// C++11 helpers
+//-----------------------------------------------------------------------------
+#define VALVE_CPP11 1
+
+#if VALVE_CPP11
+template <class T> struct C11RemoveReference { typedef T Type; };
+template <class T> struct C11RemoveReference<T&> { typedef T Type;  };
+template <class T> struct C11RemoveReference<T&&> { typedef T Type;  };
+
+template <class T>
+FORCEINLINE typename C11RemoveReference<T>::Type&& Move( T&& obj )
+{
+	return static_cast< typename C11RemoveReference<T>::Type&& >( obj );
+}
+
+template <class T>
+FORCEINLINE T&& Forward( typename C11RemoveReference<T>::Type& obj )
+{
+	return static_cast< T&& >( obj );
+}
+
+template <class T>
+FORCEINLINE T&& Forward( typename C11RemoveReference<T>::Type&& obj )
+{
+	return static_cast< T&& >( obj );
+}
+
+// no implementation, useful inside of decltype()
+template <class T> T&& DeclValue();
+
+
+// If you want to derive a class and declare all constructors forwarding args then you can use
+// this neat macro.
+// e.g.:
+// class ABaseClass { public: ABaseClass( int x, float y ) { ... } };
+// class DerivedClass : public ABaseClass { DECLARE_FORWARD_CONSTRUCTOR( DerivedClass, ABaseClass ) {} };
+#define DECLARE_FORWARD_CONSTRUCTOR( typenamederived, typenamebase ) \
+	template< typename... Args > typenamederived( Args&&... args ) : typenamebase( Forward< Args >( args )... )
+
+#endif
+
 //-----------------------------------------------------------------------------
 // Methods to invoke the constructor, copy constructor, and destructor
 //-----------------------------------------------------------------------------
 
-template <class T>
-inline T* Construct( T* pMemory )
+template <class T, typename... Args>
+inline T* Construct( T* pMemory, Args&&... args )
 {
-	return ::new( pMemory ) T;
-}
-
-template <class T, typename ARG1>
-inline T* Construct( T* pMemory, ARG1 a1 )
-{
-	return ::new( pMemory ) T( a1 );
-}
-
-template <class T, typename ARG1, typename ARG2>
-inline T* Construct( T* pMemory, ARG1 a1, ARG2 a2 )
-{
-	return ::new( pMemory ) T( a1, a2 );
-}
-
-template <class T, typename ARG1, typename ARG2, typename ARG3>
-inline T* Construct( T* pMemory, ARG1 a1, ARG2 a2, ARG3 a3 )
-{
-	return ::new( pMemory ) T( a1, a2, a3 );
-}
-
-template <class T, typename ARG1, typename ARG2, typename ARG3, typename ARG4>
-inline T* Construct( T* pMemory, ARG1 a1, ARG2 a2, ARG3 a3, ARG4 a4 )
-{
-	return ::new( pMemory ) T( a1, a2, a3, a4 );
-}
-
-template <class T, typename ARG1, typename ARG2, typename ARG3, typename ARG4, typename ARG5>
-inline T* Construct( T* pMemory, ARG1 a1, ARG2 a2, ARG3 a3, ARG4 a4, ARG5 a5 )
-{
-	return ::new( pMemory ) T( a1, a2, a3, a4, a5 );
-}
-
-template <class T, class P>
-inline void ConstructOneArg( T* pMemory, P const& arg)
-{
-	::new( pMemory ) T(arg);
+	return ::new( pMemory ) T( Forward<Args>(args)... );
 }
 
 template <class T>
@@ -1819,6 +2273,24 @@ inline T* CopyConstruct( T* pMemory, T const& src )
 {
 	return ::new( pMemory ) T(src);
 }
+
+template <class T>
+inline T* MoveConstruct( T* pMemory, T&& src )
+{
+	return ::new( pMemory ) T( Move(src) );
+}
+
+// [will] - Fixing a clang compile: unable to create a pseudo-destructor (aka a destructor that does nothing) for float __attribute__((__vector_size__(16)))
+// Fixed by specializing the Destroy function to not call destructor for that type.
+#if defined( __clang__ ) || defined (LINUX)
+
+template <class T>
+inline void Destruct( T* pMemory );
+
+template <>
+inline void Destruct( float __attribute__((__vector_size__(16)))* pMemory );
+
+#endif // __clang__
 
 template <class T>
 inline void Destruct( T* pMemory )
@@ -1830,6 +2302,19 @@ inline void Destruct( T* pMemory )
 #endif
 }
 
+// [will] - Fixing a clang compile: unable to create a pseudo-destructor (aka a destructor that does nothing) for float __attribute__((__vector_size__(16)))
+// Fixed by specializing the Destroy function to not call destructor for that type.
+#if defined( __clang__ ) || defined (LINUX)
+
+template <>
+inline void Destruct( float __attribute__((__vector_size__(16)))* pMemory )
+{
+#ifdef _DEBUG
+	memset( pMemory, 0xDD, sizeof( float __attribute__((__vector_size__(16))) ) );
+#endif
+}
+
+#endif // __clang__
 
 //
 // GET_OUTER()
@@ -1966,37 +2451,6 @@ RETURN_TYPE FASTCALL __Function_##NAME<nArgument>::Run ARGS
 
 
 //-----------------------------------------------------------------------------
-// Dynamic libs support
-//-----------------------------------------------------------------------------
-#if 0 // LINUXTODO : Bring this back for windows ?
-
-PLATFORM_INTERFACE void *Plat_GetProcAddress( const char *pszModule, const char *pszName );
-
-template <typename FUNCPTR_TYPE>
-class CDynamicFunction
-{
-public:
-	CDynamicFunction( const char *pszModule, const char *pszName, FUNCPTR_TYPE pfnFallback = NULL )
-	{
-		m_pfn = pfnFallback;
-		void *pAddr = Plat_GetProcAddress( pszModule, pszName );
-		if ( pAddr )
-		{
-			m_pfn = (FUNCPTR_TYPE)pAddr;
-		}
-	}
-
-	operator bool()			{ return m_pfn != NULL;	}
-	bool operator !()		{ return !m_pfn;	}
-	operator FUNCPTR_TYPE()	{ return m_pfn; }
-
-private:
-	FUNCPTR_TYPE m_pfn;
-};
-#endif
-
-
-//-----------------------------------------------------------------------------
 // What OS version are we?
 //-----------------------------------------------------------------------------
 enum PlatOSVersion_t
@@ -2006,9 +2460,15 @@ enum PlatOSVersion_t
 	// X360-specific versions
 	PLAT_OS_VERSION_XBOX360 = 0,
 
-	// PC-specific OS versions
-	PLAT_OS_VERSION_XP = 5,
-	PLAT_OS_VERSION_VISTA = 6,
+	// PC-specific OS versions (single byte)
+	PLAT_OS_VERSION_WIN2K = 50,
+	PLAT_OS_VERSION_XP = 51,
+	PLAT_OS_VERSION_WIN2003 = 52,
+	PLAT_OS_VERSION_VISTA = 60,
+	PLAT_OS_VERSION_WIN7 = 61,
+	PLAT_OS_VERSION_WIN8 = 62,
+	PLAT_OS_VERSION_WIN81 = 63,
+	PLAT_OS_VERSION_WIN10 = 100,
 };
 
 PLATFORM_INTERFACE PlatOSVersion_t Plat_GetOSVersion();
@@ -2118,7 +2578,6 @@ PLATFORM_INTERFACE const char * GetPlatformSpecificFileName(const char * FileNam
 #include "tier0/valve_on.h"
 
 #if defined(TIER0_DLL_EXPORT)
-extern "C" int V_tier0_stricmp(const char *s1, const char *s2 );
 #undef stricmp
 #undef strcmpi
 #define stricmp(s1,s2) V_tier0_stricmp( s1, s2 )
@@ -2143,20 +2602,115 @@ int	_V_stricmp_NegativeForUnequal	  ( const char *s1, const char *s2 );
 #define strnicmp V_strncasecmp 
 #endif
 
-// ----------------------------------------------------------------------------
-// Stubbed out defines to let things build without Analyze
-// ----------------------------------------------------------------------------
-#ifndef ANALYZE_SUPPRESS
-	#define ANALYZE_SUPPRESS(wnum)
-	#define ANALYZE_SUPPRESS2(wnum1, wnum2)
-	#define ANALYZE_SUPPRESS3(wnum1, wnum2, wnum3)
-	#define ANALYZE_SUPPRESS4(wnum1, wnum2, wnum3, wnum4)
-	#define ANALYZE_UNSUPPRESS()
-	#define PRINTF_FORMAT_STRING
-	#define SCANF_FORMAT_STRING
-	#define INOUT_Z_CAP(x)
-	#define OUT_Z_CAP(x)
-	#define OUT_Z_BYTECAP(x)
+// Use AlignedByteArray_t if you need an appropriately aligned array of T with no constructor (e.g CUtlMemoryFixed):
+//  - usage:		AlignedByteArray_t< NUM, T >
+//  - same as:		byte[ NUM*sizeof(T) ]
+//  - BUT:			avoids calling T's constructor
+//  - AND:			has same alignment as T
+// [ Thanks to CygnusX1: http://stackoverflow.com/questions/5134217/aligning-data-on-the-stack-c ]
+
+#if defined( GNUC )
+// gnuc has the align decoration at the end
+#define ALIGN4
+#define ALIGN8 
+#define ALIGN16
+#define ALIGN32
+#define ALIGN128
+#define ALIGN_N( _align_ )
+
+#undef ALIGN16_POST
+#define ALIGN4_POST DECL_ALIGN(4)
+#define ALIGN8_POST DECL_ALIGN(8)
+#define ALIGN16_POST DECL_ALIGN(16)
+#define ALIGN32_POST DECL_ALIGN(32)
+#define ALIGN128_POST DECL_ALIGN(128)
+#define ALIGN_N_POST( _align_ ) DECL_ALIGN( _align_ )
+#else
+// MSVC has the align at the start of the struct
+// PS3 SNC supports both
+#define ALIGN4 DECL_ALIGN(4)
+#define ALIGN8 DECL_ALIGN(8)
+#define ALIGN16 DECL_ALIGN(16)
+#define ALIGN32 DECL_ALIGN(32)
+#define ALIGN128 DECL_ALIGN(128)
+#define ALIGN_N( _align_ ) DECL_ALIGN( _align_ )
+
+#define ALIGN4_POST
+#define ALIGN8_POST
+#define ALIGN16_POST
+#define ALIGN32_POST
+#define ALIGN128_POST
+#define ALIGN_N_POST( _align_ )
 #endif
+
+// !!! NOTE: if you get a compile error here, you are using VALIGNOF on an abstract type :NOTE !!!
+#define VALIGNOF_PORTABLE( type ) ( sizeof( AlignOf_t<type> ) - sizeof( type ) )
+
+#if defined( COMPILER_GCC ) || defined( COMPILER_MSVC )
+#define VALIGNOF( type ) __alignof( type )
+#define VALIGNOF_TEMPLATE_SAFE( type ) VALIGNOF_PORTABLE( type )
+#else
+#error "PORT: Code only tested with MSVC! Must validate with new compiler, and use built-in keyword if available."
+#endif
+
+// Use ValidateAlignment to sanity-check alignment usage when allocating arrays of an aligned type
+#define ALIGN_ASSERT( pred ) { COMPILE_TIME_ASSERT( pred ); }
+template< class T, int ALIGN >
+inline void ValidateAlignmentExplicit(void)
+{
+	// Alignment must be a power of two
+	ALIGN_ASSERT((ALIGN & (ALIGN - 1)) == 0);
+	// Alignment must not imply gaps in the array (which the CUtlMemory pattern does not allow for)
+	ALIGN_ASSERT(ALIGN <= sizeof(T));
+	// Alignment must be a multiple of the size of the object type, or elements will *NOT* be aligned!
+	ALIGN_ASSERT((sizeof(T) % ALIGN) == 0);
+	// Alignment should be a multiple of the base alignment of T
+//	ALIGN_ASSERT((ALIGN % VALIGNOF(T)) == 0);
+	// Alignment must not be bigger than the maximum declared alignment used by DECLARE_ALIGNED_BYTE_ARRAY
+	// (if you hit this, just add more powers of 2 below and increase this limit)
+	ALIGN_ASSERT( ALIGN <= 128 );
+}
+template< class T > inline void ValidateAlignment(void) { ValidateAlignmentExplicit<T, VALIGNOF(T)>(); }
+
+// Portable alternative to __alignof
+template<class T> struct AlignOf_t { AlignOf_t(){} AlignOf_t & operator=(const AlignOf_t &) { return *this; } byte b; T t; };
+
+template < size_t NUM, class T, int ALIGN > struct AlignedByteArrayExplicit_t{};
+template < size_t NUM, class T > struct AlignedByteArray_t : public AlignedByteArrayExplicit_t< NUM, T, VALIGNOF_TEMPLATE_SAFE(T) > {};
+
+#define DECLARE_ALIGNED_BYTE_ARRAY( ALIGN ) \
+	template < size_t NUM, class T > \
+	struct ALIGN_N( ALIGN ) AlignedByteArrayExplicit_t< NUM, T, ALIGN > \
+	{ \
+		/* NOTE: verify alignment in the constructor (which may be wrong if this is heap-allocated, for ALIGN > MEMALLOC_MAX_AUTO_ALIGN) */ \
+		AlignedByteArrayExplicit_t()	{ if ( (ALIGN-1) & (size_t)this ) DebuggerBreakIfDebugging(); } \
+		T *			Base( void )		{ ValidateAlignmentExplicit<T,ALIGN>(); return (T *)&m_Data; } \
+		const T *	Base( void ) const	{ ValidateAlignmentExplicit<T,ALIGN>(); return (const T *)&m_Data; } \
+	private: \
+		byte m_Data[ NUM*sizeof( T ) ]; \
+	} ALIGN_N_POST( ALIGN );
+
+DECLARE_ALIGNED_BYTE_ARRAY(1);
+DECLARE_ALIGNED_BYTE_ARRAY(2);
+DECLARE_ALIGNED_BYTE_ARRAY(4);
+DECLARE_ALIGNED_BYTE_ARRAY(8);
+DECLARE_ALIGNED_BYTE_ARRAY(16);
+DECLARE_ALIGNED_BYTE_ARRAY(32);
+DECLARE_ALIGNED_BYTE_ARRAY(64);
+DECLARE_ALIGNED_BYTE_ARRAY(128);
+
+// Tier0 uses this for faster stricmp.
+PLATFORM_INTERFACE int V_tier0_stricmp( const char *a, const char *b );
+
+PLATFORM_INTERFACE void V_tier0_strncpy( char *a, const char *b, int n );
+PLATFORM_INTERFACE char *V_tier0_strncat( char *a, const char *b, int n, int m = -1 );
+PLATFORM_INTERFACE int V_tier0_vsnprintf( char *a, int n, PRINTF_FORMAT_STRING const char *f, va_list l ) FMTFUNCTION( 3, 0 );
+PLATFORM_INTERFACE int V_tier0_snprintf( char *a, int n, PRINTF_FORMAT_STRING const char *f, ... ) FMTFUNCTION( 3, 4 );
+
+//-----------------------------------------------------------------------------
+
+PLATFORM_INTERFACE char const * Plat_GetEnv(char const *pEnvVarName);
+
+PLATFORM_INTERFACE bool Plat_GetExecutablePath(char* pBuff, size_t nBuff);
 
 #endif /* PLATFORM_H */

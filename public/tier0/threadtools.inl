@@ -75,11 +75,7 @@ INLINE_ON_PS3 const char *CThread::GetName()
 #elif defined( _PS3 )
 		snprintf( m_szName, sizeof(m_szName) - 1, "Thread(%p)", this );
 #elif defined( POSIX )
-#if PLATFORM_64BITS
-		_snprintf( m_szName, sizeof(m_szName) - 1, "Thread(%p/0x%x)", this, (uint64)m_threadId );
-#else
-		_snprintf( m_szName, sizeof(m_szName) - 1, "Thread(%p/0x%x)", this, (uint)m_threadId );
-#endif
+		_snprintf( m_szName, sizeof(m_szName) - 1, "Thread(%p/0x%p)", this, m_threadId );
 #endif
 		m_szName[sizeof(m_szName) - 1] = 0;
 	}
@@ -129,10 +125,10 @@ INLINE_ON_PS3 bool CThread::Start( unsigned nBytesStack, ThreadPriorityEnum_t nP
 		nBytesStack,
 		(LPTHREAD_START_ROUTINE)GetThreadProc(),
 		new ThreadInit_t(init),
-		0,
+		nBytesStack ? STACK_SIZE_PARAM_IS_A_RESERVATION : 0,
 		(LPDWORD)&m_threadId );
 
-	if( nPriority != PRIORITY_DEFAULT )
+	if( nPriority != TP_PRIORITY_DEFAULT )
 	{
 		SetThreadPriority( m_hThread, nPriority );
 	}
@@ -504,10 +500,26 @@ INLINE_ON_PS3 bool CThread::WaitForCreateComplete( CThreadEvent *pEvent )
 	return true;
 }
 
+INLINE_ON_PS3 bool CThread::IsThreadRunning()
+{
+#ifdef _PS3
+	// ThreadIsThreadIdRunning() doesn't work on PS3 if the thread is in a zombie state
+	return m_eventTheadExit.Check();
+#else
+	return ThreadIsThreadIdRunning( (ThreadId_t)m_threadId );
+#endif
+}
+
 //---------------------------------------------------------
 INLINE_ON_PS3 CThread::ThreadProc_t CThread::GetThreadProc()
 {
 	return ThreadProc;
+}
+
+INLINE_ON_PS3 void CThread::ThreadProcRunWithMinidumpHandler( void *pv )
+{
+	ThreadInit_t *pInit = reinterpret_cast<ThreadInit_t*>(pv);
+	pInit->pThread->m_result = pInit->pThread->Run();
 }
 
 #ifdef PLATFORM_WINDOWS
@@ -585,7 +597,11 @@ INLINE_ON_PS3 void* CThread::ThreadProc(LPVOID pv)
 	}
 	else
 	{
+#if defined( _WIN32 )
+		CatchAndWriteMiniDumpForVoidPtrFn( ThreadProcRunWithMinidumpHandler, pv, false );
+#else
 		pInit->pThread->m_result = pInit->pThread->Run();
+#endif
 	}
 
 	pInit->pThread->OnExit();
@@ -624,7 +640,7 @@ INLINE_ON_PS3 void* CThread::ThreadProc(LPVOID pv)
 #endif
 
 #if defined( POSIX )|| defined( _PS3 )
-	return (void*)pInit->pThread->m_result;
+	return (void*)(uintp)pInit->pThread->m_result;
 #else
 	return pInit->pThread->m_result;
 #endif

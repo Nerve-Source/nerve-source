@@ -31,6 +31,8 @@ add_library(localize SHARED
 
 nerve_target_defaults(localize)
 
+target_link_libraries(localize PRIVATE tier2)
+
 if (NOT NERVE_NO_STEAM)
     nerve_link_steamworks(localize)
 endif()

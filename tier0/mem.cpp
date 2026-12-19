@@ -12,6 +12,7 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+#include "tier0/minidump.h"
 
 #ifndef STEAM
 #define PvRealloc realloc
@@ -77,3 +78,16 @@ void ZeroMemory( void *mem, size_t length )
 	memset( mem, 0x0, length );
 }
 #endif
+
+void MemOutOfMemory( size_t nBytesAttempted )
+{
+	if ( Plat_IsInDebugSession() )
+	{
+		DebuggerBreak();
+	}
+	else
+	{
+		WriteMiniDump();
+		Plat_ExitProcess( EXIT_FAILURE );
+	}
+}

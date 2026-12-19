@@ -37,17 +37,107 @@
 #ifdef USE_LIGHT_MEM_DEBUG
 #undef USE_MEM_DEBUG
 #pragma message("*** USE_LIGHT_MEM_DEBUG is ON ***")
-#pragma optimize( "", off )
 #endif
 
 #define DEF_REGION 0
 
 #if defined( _WIN32 ) || defined( _PS3 )
 #define USE_DLMALLOC
+#ifdef PLATFORM_WINDOWS_PC64
+#define MEMALLOC_REGIONS
+#else
 #define MEMALLOC_SEGMENT_MIXED
-#define MBH_SIZE_MB ( 45 + MBYTES_STEAM_MBH_USAGE )
+#define MBH_SIZE_MB ( 32 + MBYTES_STEAM_MBH_USAGE )
 //#define MEMALLOC_REGIONS
+#endif
 #endif // _WIN32 || _PS3
+
+// Record a list of memory callbacks for printing information
+// about non-heap memory.
+// Allow a fixed maximum number of memory callbacks. We can't use
+// CUtlVector or other classes so a fixed maximum is necessary.
+IMemoryInfo* s_MemoryInfoCallbacks[100];
+static size_t s_nMemoryInfoCallbacks;
+// Don't modify the MemoryInfoCallbacks without acquiring this mutex
+static CThreadMutex s_callbackMutex;
+
+void AddMemoryInfoCallback( IMemoryInfo* pMemoryInfo )
+{
+	CAutoLock locker( s_callbackMutex );
+	// This is O(n^2) but that's okay because n is just 10-20
+	for ( size_t i = 0; i < s_nMemoryInfoCallbacks; ++i )
+	{
+		if ( s_MemoryInfoCallbacks[ i ] == pMemoryInfo )
+		{
+			Assert( !"This pointer has already been added!" );
+		}
+	}
+
+	if ( s_nMemoryInfoCallbacks < ARRAYSIZE( s_MemoryInfoCallbacks ) )
+	{
+		s_MemoryInfoCallbacks[ s_nMemoryInfoCallbacks ] = pMemoryInfo;
+		++s_nMemoryInfoCallbacks;
+	}
+}
+
+void RemoveMemoryInfoCallback( IMemoryInfo* pMemoryInfo )
+{
+	CAutoLock locker( s_callbackMutex );
+	for ( size_t i = 0; i < s_nMemoryInfoCallbacks; ++i )
+	{
+		if ( s_MemoryInfoCallbacks[ i ] == pMemoryInfo )
+		{
+			// Copy the last pointer into this slot and then decrement
+			// the count of how many callbacks we have.
+			s_MemoryInfoCallbacks[ i ] = s_MemoryInfoCallbacks[ s_nMemoryInfoCallbacks - 1 ];
+			--s_nMemoryInfoCallbacks;
+			return;
+		}
+	}
+	Assert( !"Tried removing a callback that wasn't there!" );
+}
+
+// Dump a summary of all of the non-heap memory blocks that have been
+// registered with AddMemoryInfoCallback.
+void DumpMemoryInfoStats()
+{
+	CAutoLock locker( s_callbackMutex );
+	size_t nTotalAllocatedBytes = 0;
+	size_t nTotalPeakBytes = 0;
+	size_t nTotalCommittedBytes = 0;
+	size_t nTotalReservedBytes = 0;
+
+	const double MB = 1024.0 * 1024.0;
+
+	for ( size_t i = 0; i < s_nMemoryInfoCallbacks; ++i )
+	{
+		IMemoryInfo* pMemoryInfo = s_MemoryInfoCallbacks[ i ];
+		nTotalAllocatedBytes += pMemoryInfo->GetAllocatedBytes();
+		nTotalPeakBytes += pMemoryInfo->GetHighestBytes();
+		nTotalCommittedBytes += pMemoryInfo->GetCommittedBytes();
+		nTotalReservedBytes += pMemoryInfo->GetReservedBytes();
+
+		const char* name = pMemoryInfo->GetMemoryName();
+		if ( !name )
+		{
+			name = "Unknown memory";
+		}
+		if ( pMemoryInfo->GetReservedBytes() != 0 )
+		{
+			Msg( "%-40s: %4.1f MB allocated (%4.1f MB peak), %4.1f MB committed, %4.1f MB reserved\n",
+						name,
+						pMemoryInfo->GetAllocatedBytes() / MB,
+						pMemoryInfo->GetHighestBytes() / MB,
+						pMemoryInfo->GetCommittedBytes() / MB,
+						pMemoryInfo->GetReservedBytes() / MB );
+		}
+	}
+
+	Msg( "%-40s: %4.1f MB allocated (%4.1f MB peak), %4.1f MB committed, %4.1f MB reserved\n",
+				"Extra memory totals",
+				nTotalAllocatedBytes / MB, nTotalPeakBytes / MB,
+				nTotalCommittedBytes / MB, nTotalReservedBytes / MB );
+}
 
 #ifndef USE_DLMALLOC
 #ifdef _PS3
@@ -77,18 +167,26 @@
 #define MSPACES 1
 #include "dlmalloc/malloc-2.8.3.h"
 
+// Track whether we are using the process heap (-processheap) so that we don't
+// unnecessarily reserve tons of memory for the standard heap.
+static bool s_bUsingProcessHeap = false;
+
+#ifdef MEMALLOC_REGIONS
+static size_t s_nMemSpaceSize = 2ULL * 1024 * 1024 * 1024ULL;
+#endif
+
 void *g_AllocRegions[] = 
 {
 #ifndef MEMALLOC_REGIONS
 #ifdef MEMALLOC_SEGMENT_MIXED
-	create_mspace( 0, 1 ), // unified
-	create_mspace( MBH_SIZE_MB*1024*1024, 1 ),
+	s_bUsingProcessHeap ? NULL : create_mspace( 0, 1 ), // unified
+	s_bUsingProcessHeap ? NULL : create_mspace( MBH_SIZE_MB * 1024 * 1024, 1 ), 
 #else
-	create_mspace( 100*1024*1024, 1 ),
+	s_bUsingProcessHeap ? NULL : create_mspace( 100*1024*1024, 1 ),
 #endif
 #else  // MEMALLOC_REGIONS
 	// @TODO: per DLL regions didn't work out very well. flux of usage left too much overhead. need to try lifetime-based management [6/9/2009 tom]
-	create_mspace( 82*1024*1024, 1 ), // unified
+	s_bUsingProcessHeap ? NULL : create_mspace( s_nMemSpaceSize, 1 ), // unified
 #endif // MEMALLOC_REGIONS
 };
 
@@ -137,7 +235,7 @@ inline size_t compact_internal()
 	return ( start - end );
 }
 
-inline void heapstats_internal( FILE *pFile )
+inline void heapstats_internal( FILE *pFile, IMemAlloc::DumpStatsFormat_t nFormat )
 {
 	// @TODO: improve this presentation, as a table [6/1/2009 tom]
 	char buf[1024];
@@ -146,18 +244,57 @@ inline void heapstats_internal( FILE *pFile )
 		struct mallinfo info = mspace_mallinfo(      g_AllocRegions[ i ] );
 		size_t footPrint     = mspace_footprint(     g_AllocRegions[ i ] );
 		size_t maxFootPrint  = mspace_max_footprint( g_AllocRegions[ i ] );
-		_snprintf( buf, sizeof(buf),
-			"\ndlmalloc mspace %d (%s)\n"
-				"     %d:footprint     -%10d (total space used by the mspace)\n"
-				"     %d:footprint_max -%10d (maximum total space used by the mspace)\n"
-				"     %d:arena         -%10d (non-mmapped space allocated from system)\n"
-				"     %d:ordblks       -%10d (number of free chunks)\n"
-				"     %d:hblkhd        -%10d (space in mmapped regions)\n"
-				"     %d:usmblks       -%10d (maximum total allocated space)\n"
-				"     %d:uordblks      -%10d (total allocated space)\n"
-				"     %d:fordblks      -%10d (total free space)\n"
-				"     %d:keepcost      -%10d (releasable (via malloc_trim) space)\n",
-				i, i?"medium-block":"large-block", i,footPrint, i,maxFootPrint, i,info.arena, i,info.ordblks, i,info.hblkhd, i,info.usmblks, i,info.uordblks, i,info.fordblks, i,info.keepcost );
+
+		if ( nFormat == IMemAlloc::FORMAT_HTML )
+		{
+			_snprintf( buf, sizeof(buf),
+				"\n<div class=\"sbhTable\"><legend>dlmalloc mspace #%d: %u MiB allocated of %u MiB footprint</legend><pre>\n"
+				"     %d:footprint     ~ %5u MiB (total space used by the mspace)\n"
+				"     %d:footprint_max ~ %5u MiB (maximum total space used by the mspace)\n"
+				"     %d:arena         ~ %5u MiB (non-mmapped space allocated from system)\n"
+				"     %d:ordblks       ~ %5u MiB (number of free chunks)\n"
+				"     %d:hblkhd        ~ %5u MiB (space in mmapped regions)\n"
+				"     %d:usmblks       ~ %5u MiB (maximum total allocated space)\n"
+				"     %d:uordblks      ~ %5u MiB (total allocated space)\n"
+				"     %d:fordblks      ~ %5u MiB (total free space)\n"
+				"     %d:keepcost      ~ %5u MiB (releasable (via malloc_trim) space)\n</pre></div>",
+					i, uint( info.uordblks >> 20 ), uint( footPrint >> 20 ),
+					i,uint( footPrint      >> 20 ),
+					i,uint( maxFootPrint   >> 20 ),
+					i,uint( info.arena     >> 20 ),
+					i,uint( info.ordblks   >> 20 ),
+					i,uint( info.hblkhd    >> 20 ),
+					i,uint( info.usmblks   >> 20 ),
+					i,uint( info.uordblks  >> 20 ),
+					i,uint( info.fordblks  >> 20 ),
+					i,uint( info.keepcost  >> 20 )
+				);
+		}
+		else
+		{
+			_snprintf( buf, sizeof(buf),
+				"\ndlmalloc mspace #%d. 1 MiB=2^20 bytes\n"
+				"     %d:footprint     ~ %5u MiB (total space used by the mspace)\n"
+				"     %d:footprint_max ~ %5u MiB (maximum total space used by the mspace)\n"
+				"     %d:arena         ~ %5u MiB (non-mmapped space allocated from system)\n"
+				"     %d:ordblks       ~ %5u MiB (number of free chunks)\n"
+				"     %d:hblkhd        ~ %5u MiB (space in mmapped regions)\n"
+				"     %d:usmblks       ~ %5u MiB (maximum total allocated space)\n"
+				"     %d:uordblks      ~ %5u MiB (total allocated space)\n"
+				"     %d:fordblks      ~ %5u MiB (total free space)\n"
+				"     %d:keepcost      ~ %5u MiB (releasable (via malloc_trim) space)\n",
+					i,
+					i,uint( footPrint      >> 20 ),
+					i,uint( maxFootPrint   >> 20 ),
+					i,uint( info.arena     >> 20 ),
+					i,uint( info.ordblks   >> 20 ),
+					i,uint( info.hblkhd    >> 20 ),
+					i,uint( info.usmblks   >> 20 ),
+					i,uint( info.uordblks  >> 20 ),
+					i,uint( info.fordblks  >> 20 ),
+					i,uint( info.keepcost  >> 20 )
+				);
+		}
 		if ( pFile )
 			fprintf( pFile, "%s", buf );
 		else
@@ -270,7 +407,25 @@ CStdMemAlloc::CStdMemAlloc()
 	int iResult = malloc_stats( &mms );
 	g_pMemOverrideRawCrtFns = reinterpret_cast< MemOverrideRawCrtFunctions_t * >( iResult );
 #elif IsPlatformWindowsPC()
-	CheckForProcessHeap();
+	char *pStr = (char*)Plat_GetCommandLineA();
+	if ( pStr )
+	{
+		char tempStr[512];
+		strncpy( tempStr, pStr, sizeof( tempStr ) - 1 );
+		tempStr[ sizeof( tempStr ) - 1 ] = 0;
+		_strupr( tempStr );
+		s_bUsingProcessHeap = CheckWindowsAllocSettings( tempStr );
+
+#ifdef MEMALLOC_REGIONS
+		const char *pMemSpaceParam = "-memspacemb ";
+		if ( const char *pMemSpace = strstr( pStr, pMemSpaceParam ) )
+		{
+			const char *pMemSpaceMb = pMemSpace + strlen( pMemSpaceParam );
+			int nMb = atoi( pMemSpaceMb );
+			s_nMemSpaceSize = size_t( nMb ) * ( 1024 * 1024ull );
+		}
+#endif
+	}
 #endif
 }
 
@@ -288,9 +443,43 @@ inline T MemAlign( T val, unsigned alignment )
 	return (T)( ( (unsigned)val + alignment - 1 ) & ~( alignment - 1 ) );
 }
 
+
+
+template <typename CAllocator>
+void CSmallBlockHeap<CAllocator>::InitPools( const uint *pSizes )
+{
+	if ( pSizes[ NUM_POOLS - 1 ] != MAX_SBH_BLOCK )
+	{
+		Error( "SBH Configuration failure: size[%d]=%u, expected %d", NUM_POOLS - 1, pSizes[ NUM_POOLS - 1 ], MAX_SBH_BLOCK );
+	}
+	for ( int iPool = 0; iPool < NUM_POOLS; ++iPool )
+	{
+		m_Pools[ iPool ].Init( pSizes[ iPool ] );
+	}
+	int iCurPool = 0;
+	const int MAX_TABLE = MAX_SBH_BLOCK >> SBH_BLOCK_LOOKUP_GRANULARITY;
+	for ( int i = 0; i < MAX_TABLE; i++ )
+	{
+		int nByteSize = ( i + 1 ) << SBH_BLOCK_LOOKUP_GRANULARITY;
+		Assert( ( ( nByteSize - 1 ) >> SBH_BLOCK_LOOKUP_GRANULARITY ) == i ); //Like putting Assert( FindPool( nByteSize ) == m_PoolLookup[ i ] ) in the end of the loop body;
+		if ( m_Pools[ iCurPool ].GetBlockSize() < nByteSize )
+		{
+			++iCurPool;// move on to the next pool
+			Assert( iCurPool );
+		}
+		Assert( nByteSize <= m_Pools[ iCurPool ].GetBlockSize() );
+		m_PoolLookup[ i ] = &m_Pools[ iCurPool ];
+	}
+}
+
+
+
 //-----------------------------------------------------------------------------
 // 
 //-----------------------------------------------------------------------------
+
+size_t g_nSBHOverride = 0;
+bool g_bSBHCompactDisabled = false;
 
 template <typename CAllocator>
 void CSmallBlockPool<CAllocator>::Init( unsigned nBlockSize )
@@ -298,8 +487,45 @@ void CSmallBlockPool<CAllocator>::Init( unsigned nBlockSize )
 	SharedData_t *pSharedData = GetSharedData();
 	if ( !pSharedData->m_pBase )
 	{
+		if ( !g_nSBHOverride )
+		{
+			//
+			// Check command-line for settings and overrides
+			//
+			const char *pszPlatCommandLine = Plat_GetCommandLineA();
+
+			//
+			// SBH size in megabytes
+			//
+			char const *szSBH = pszPlatCommandLine ? strstr( pszPlatCommandLine, "-forcesbhsizemb " ) : NULL;
+			if ( szSBH )
+			{
+				g_nSBHOverride = size_t( atoi( szSBH + strlen( "-forcesbhsizemb " ) ) ) * size_t( 1024 * 1024 );
+				COMPILE_TIME_ASSERT( !( ( CAllocator::BYTES_PAGE - 1 ) & CAllocator::BYTES_PAGE ) ); // allocator page size must be power of 2
+				g_nSBHOverride = ( g_nSBHOverride + CAllocator::BYTES_PAGE - 1 ) & ~( CAllocator::BYTES_PAGE - 1 ); // the size of arena must be integer number of pages. Otherwise, a) we waste space; b) some SBH code assumptions seem to be broken
+				Msg( "SBH size forced override -forcesbhsizemb: %llu bytes (%u MB)\n", g_nSBHOverride, uint( g_nSBHOverride / (1024*1024) ) );
+			}
+			else
+			{
+				g_nSBHOverride = MBYTES_PRIMARY_SBH * 1024 * 1024;
+			}
+
+			//
+			// SBH compact control
+			//
+			char const *szSBHcompact = pszPlatCommandLine ? strstr( pszPlatCommandLine, "-sbhcompactdisabled " ) : NULL;
+			if ( szSBHcompact )
+			{
+				g_bSBHCompactDisabled = true;
+				Msg( "SBH compact disabled\n" );
+			}
+		}
+
 		pSharedData->m_pBase = pSharedData->m_Allocator.AllocatePoolMemory();
-		pSharedData->m_pLimit = pSharedData->m_pBase + CAllocator::TOTAL_BYTES;
+		pSharedData->m_numPages = pSharedData->m_Allocator.GetNumPages();
+		if ( Q_ARRAYSIZE( pSharedData->m_PageStatus ) < pSharedData->m_numPages )
+			Error( "SBH Configuration Error! (%u < %u)", Q_ARRAYSIZE( pSharedData->m_PageStatus ), pSharedData->m_numPages );
+		pSharedData->m_pLimit = pSharedData->m_pBase + pSharedData->m_Allocator.GetTotalBytes();
 		pSharedData->m_pNextBlock = pSharedData->m_pBase;
 	}
 
@@ -309,6 +535,7 @@ void CSmallBlockPool<CAllocator>::Init( unsigned nBlockSize )
 	m_nBlockSize = nBlockSize;
 	m_pNextAlloc = NULL;
 	m_nCommittedPages = 0;
+	m_nIsCompact = 1;
 }
 
 template <typename CAllocator>
@@ -340,6 +567,9 @@ void CSmallBlockPool<CAllocator>::ValidateFreelist( SharedData_t *pSharedData )
 #endif // VALIDATE_SBH_FREE_LIST
 }
 
+
+//CThreadFastMutex g_SergiyTest;
+
 template <typename CAllocator>
 void *CSmallBlockPool<CAllocator>::Alloc()
 {
@@ -352,6 +582,7 @@ void *CSmallBlockPool<CAllocator>::Alloc()
 	{
 		sharedLock.LockForRead();
 	}
+
 	byte *pResult;
 	intp iPage = -1;
 	int iThreadPriority = INT_MAX;
@@ -369,9 +600,9 @@ void *CSmallBlockPool<CAllocator>::Alloc()
 				if ( pResult )
 				{
 					pNextAlloc = pResult + nBlockSize;
-					if ( ( ( (uintp)(pNextAlloc) - 1 ) % BYTES_PAGE ) + nBlockSize > BYTES_PAGE  )
+					if ( ( ( uintp( pNextAlloc - pSharedData->m_pBase ) - 1 ) % BYTES_PAGE ) + nBlockSize > BYTES_PAGE )
 					{
-						// Crossed a page boundary
+						// Crossed a logical page boundary; note that logical pages may be larger than physical pages, and VirtualAlloc may return memory that is not aligned to a logical page boundary
 						pNextAlloc = 0;
 					}
 					if ( m_pNextAlloc.AssignIf( pResult, pNextAlloc ) )
@@ -465,6 +696,7 @@ void *CSmallBlockPool<CAllocator>::Alloc()
 	--m_nFreeBlocks;
 #endif
 	++pSharedData->m_PageStatus[iPage].m_nAllocated;
+
 	sharedLock.UnlockRead();
 
 	return pResult;
@@ -482,6 +714,17 @@ void CSmallBlockPool<CAllocator>::Free( void *p )
 		sharedLock.LockForRead();
 	}
 	--pSharedData->m_PageStatus[iPage].m_nAllocated;
+
+	// Once the last allocation is removed from any page in a pool, the pool will no longer be considered compact
+	// and if the compact process is run on the heap all of the pages of this pool will have to be examined to 
+	// determine if they can be returned to the free page list. Note, it is possible that a pool will be marked 
+	// as not compact when all allocations are removed from a page, but then a new allocation may be put in the 
+	// same page, meaning the pool will not actually have any empty pages but will still be flagged as not compact.
+	if ( pSharedData->m_PageStatus[iPage].m_nAllocated == 0 )
+	{	
+		m_nIsCompact = 0;
+	}
+
 #ifdef TRACK_SBH_COUNTS
 	++m_nFreeBlocks;
 #endif
@@ -504,9 +747,9 @@ int CSmallBlockPool<CAllocator>::CountFreeBlocks()
 
 // Size of committed memory managed by this heap:
 template <typename CAllocator>
-int CSmallBlockPool<CAllocator>::GetCommittedSize()
+size_t CSmallBlockPool<CAllocator>::GetCommittedSize()
 {
-	return m_nCommittedPages * BYTES_PAGE;
+	return size_t( m_nCommittedPages ) * size_t( BYTES_PAGE );
 }
 
 // Return the total blocks memory is committed for in the heap
@@ -652,6 +895,11 @@ bool CSmallBlockPool<CAllocator>::RemovePagesFromFreeList( byte **pPages, int nP
 template <typename CAllocator>
 size_t CSmallBlockPool<CAllocator>::Compact( bool bIncremental )
 {
+	// If the pool is flagged as being compact there have been no free operations which resulted
+	// in a page in the pool becoming empty, as a result there is no need to try to compact this pool.
+	if ( m_nIsCompact || g_bSBHCompactDisabled )
+		return 0;
+
 	static bool bWarnedCorruption;
 	bool bIsCorrupt = false;
 	int i;
@@ -731,8 +979,8 @@ size_t CSmallBlockPool<CAllocator>::Compact( bool bIncremental )
 			}
 			else
 			{
-				int nMinReserve = ( bIncremental ) ? CAllocator::MIN_RESERVE_PAGES * 8 : CAllocator::MIN_RESERVE_PAGES;
-				int nReserveNeeded = nMinReserve - pSharedData->m_FreePages.Count();
+				size_t nMinReserve = ( bIncremental ) ? pSharedData->m_Allocator.GetMinReservePages() * 8 : pSharedData->m_Allocator.GetMinReservePages();
+				ptrdiff_t nReserveNeeded = nMinReserve - pSharedData->m_FreePages.Count();
 				if ( nReserveNeeded > 0 )
 				{
 					int nToKeepCommitted = MIN( nReserveNeeded, nPages );
@@ -792,6 +1040,12 @@ size_t CSmallBlockPool<CAllocator>::Compact( bool bIncremental )
 			}
 		}
 	}
+
+	if ( !bIncremental )
+	{
+		m_nIsCompact = 1;	
+	}
+
 	pSharedData->m_Lock.UnlockWrite();
 	if ( bIsCorrupt )
 	{
@@ -815,6 +1069,7 @@ bool CSmallBlockPool<CAllocator>::Validate()
 	unsigned *pageCounts = (unsigned *)stackalloc( m_nCommittedPages * sizeof(unsigned) );
 	memset( pageCounts, 0, m_nCommittedPages * sizeof(int) );
 	unsigned nPages = 0;
+	unsigned nEmptyPages = 0;
 	unsigned sumAllocated = 0;
 	unsigned freeNotInFreeList = 0;
 
@@ -849,11 +1104,24 @@ bool CSmallBlockPool<CAllocator>::Validate()
 				freeNotInFreeList = pageCounts[nPages] = ( ( pPageBases[nPages] + BYTES_PAGE ) - m_pNextAlloc ) / m_nBlockSize;
 			}
 
+			if ( pPage->m_nAllocated == 0 )
+			{
+				nEmptyPages++;
+			}
+
 			nPages++;
 			pPage = pPage->m_pNextPageInPool;
 		};
 
 		if ( nPages != m_nCommittedPages )
+		{
+			invalid = __LINE__;
+			goto notValid;
+		}
+
+		// If there are empty pages then the pool should always be marked as not compact, however
+		// its fine for the pool to be marked as not compact even if there are no empty pages.
+		if ( ( nEmptyPages > 0 ) && m_nIsCompact )
 		{
 			invalid = __LINE__;
 			goto notValid;
@@ -916,6 +1184,8 @@ notValid:
 }
 
 
+static const uint s_nPoolSizesServer64[] = { 16, 32, 48, 64, 80, 96, 112, 128, 144, 160, 176, 192, 208, 224, 240, 256, 288, 320, 352, 384, 416, 448, 480, 512, 576, 640, 704, 768, 896, 1024, 1280, 1536, 1792, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576, 2 * 1048576, 4 * 1048576, 8 * 1048576, 16 * 1048576 };
+
 //-----------------------------------------------------------------------------
 //
 //-----------------------------------------------------------------------------
@@ -925,7 +1195,12 @@ CSmallBlockHeap<CAllocator>::CSmallBlockHeap()
 	m_pSharedData = CPool::GetSharedData();
 
 	// Build a lookup table used to find the correct pool based on size
-	const int MAX_TABLE = MAX_SBH_BLOCK >> 2;
+
+#ifdef _M_X64
+	COMPILE_TIME_ASSERT( sizeof( s_nPoolSizesServer64 ) / sizeof( s_nPoolSizesServer64[ 0 ] ) == NUM_POOLS );
+	InitPools( s_nPoolSizesServer64 );
+#else
+	const int MAX_TABLE = MAX_SBH_BLOCK >> SBH_BLOCK_LOOKUP_GRANULARITY;
 	int i = 0;
 	int nBytesElement = 0;
 	CPool *pCurPool = NULL;
@@ -964,7 +1239,6 @@ CSmallBlockHeap<CAllocator>::CSmallBlockHeap()
 			m_PoolLookup[i] = pCurPool;
 		}
 	}
-
 
 	// Blocks sized 257 - 512 are in pools in increments of 32
 	for ( ; i < 128; i++ )
@@ -1033,8 +1307,12 @@ CSmallBlockHeap<CAllocator>::CSmallBlockHeap()
 			m_PoolLookup[i] = pCurPool;
 		}
 	}
-
-	Assert( iCurPool == NUM_POOLS );
+	
+	if ( iCurPool != NUM_POOLS )
+	{
+		Error( "SBH configuration error: %d/%d pools initialized\n", iCurPool, NUM_POOLS );
+	}
+#endif
 }
 
 template <typename CAllocator>
@@ -1048,8 +1326,8 @@ bool CSmallBlockHeap<CAllocator>::IsOwner( void * p )
 {
 	if ( uintp(p) >= uintp(m_pSharedData->m_pBase) )
 	{
-		intp index = (intp)((byte *)p - m_pSharedData->m_pBase) / BYTES_PAGE;
-		return ( index < ARRAYSIZE(m_pSharedData->m_PageStatus) );
+		size_t index = (size_t)((byte *)p - m_pSharedData->m_pBase) / BYTES_PAGE;
+		return ( index < m_pSharedData->m_numPages );
 	}
 	return false;
 }
@@ -1140,47 +1418,168 @@ void CSmallBlockHeap<CAllocator>::Usage( size_t &bytesCommitted, size_t &bytesAl
 	for ( int i = 0; i < NUM_POOLS; i++ )
 	{
 		bytesCommitted += m_Pools[i].GetCommittedSize();
-		bytesAllocated += ( m_Pools[i].CountAllocatedBlocks() * m_Pools[i].GetBlockSize() );
+		bytesAllocated += ( size_t( m_Pools[i].CountAllocatedBlocks() ) * size_t( m_Pools[i].GetBlockSize() ) );
 	}
 }
 
+
+
+const char *Tier0_Prettynum( int64 num )
+{
+	static char s_Buffer[ 16 * 64 ], *s_pNext = s_Buffer;
+	int nDigits = 1, nSymbols = num < 0 ? 1 : 0; // how many digits there are so far in the string; at least one digit is always there
+	for ( int64 remaining = num / 10; remaining; remaining /= 10 )
+	{
+		if ( ( nDigits % 3 ) == 0 ) // we already have 3n digits in the string, and we're about to put 3n+1st digit. Add comma there
+			nSymbols++; // comma
+		nDigits++;
+	}
+
+	if ( s_pNext + nDigits + nSymbols + 1 >= s_Buffer + sizeof( s_Buffer ) )
+	{
+		s_pNext = s_Buffer ;
+	}
+	char *pEndOfString = s_pNext + nDigits + nSymbols, *pRunning = pEndOfString;
+	*pRunning = '\0';
+	int nDigitsWritten = 1;
+	*--pRunning = ( num % 10 ) + '0';
+	for ( int64 remaining = num / 10; remaining; remaining /= 10 )
+	{
+		if ( ( nDigitsWritten % 3 ) == 0 ) // we already have 3n digits in the string, and we're about to put 3n+1st digit. Add comma there
+			*--pRunning = ',';
+		*--pRunning = ( remaining % 10 ) + '0';
+		++nDigitsWritten;
+	}
+	if ( num < 0 )
+		*--pRunning = '-';
+	if ( pRunning != s_pNext )
+		DebuggerBreakIfDebugging();
+	s_pNext = pEndOfString+1;
+	return pRunning;
+}
+
+
 template <typename CAllocator>
-void CSmallBlockHeap<CAllocator>::DumpStats( const char *pszTag, FILE *pFile )
+void CSmallBlockHeap<CAllocator>::DumpStats( const char *pszTag, FILE *pFile, IMemAlloc::DumpStatsFormat_t nFormat )
 {
 	size_t bytesCommitted, bytesAllocated;
 	Usage( bytesCommitted, bytesAllocated );
 
 	if ( pFile )
 	{
-
-		for ( int i = 0; i < NUM_POOLS; i++ )
+		if ( bytesCommitted || bytesAllocated )
 		{
-			// output for vxconsole parsing
-			fprintf( pFile, "Pool %2i: (size: %4u) blocks: allocated:%5i free:%5i committed:%5i (committed size:%4u kb)\n", 
-				i, 
-				m_Pools[i].GetBlockSize(), 
-				m_Pools[i].CountAllocatedBlocks(), 
-				m_Pools[i].CountFreeBlocks(),
-				m_Pools[i].CountCommittedBlocks(), 
-				m_Pools[i].GetCommittedSize() );
+			if ( nFormat == IMemAlloc::FORMAT_HTML )
+			{
+				fprintf( pFile, "<div class=\"sbhTable\" data-role=\"collapsible\">" );
+				const char *pExtraAttrib = CAllocator::IsVirtual() ? " style=\"color:red\"" : ""; // we shouldn't be having any bytes committed on a virtual allocator..
+				fprintf( pFile, "<legend%s>Committed:<b>%16s</b> Allocated:<b>%16s</b></legend>\n", pExtraAttrib, Tier0_Prettynum( bytesCommitted ), Tier0_Prettynum( bytesAllocated ) );
+				fprintf( pFile, "<table class=\"dataTable\" style=\"border:1px solid grey;text-align:right;margin:1px;width:auto;\">"
+					"<tbody><tr style=\"color:white;border:1px solid grey;margin:2px\"><th>Pool&nbsp;</th><th>Size&nbsp;</th><th>Used#&nbsp;</th><th>(%%)&nbsp;</th><th>Free#&nbsp;</th><th>(%%)&nbsp;</th><th>Commit#&nbsp;</th><th>Commit mem&nbsp;</th></tr>"
+					);
+				for ( int i = 0; i < NUM_POOLS; i++ )
+				{
+					uint nBlockSize = uint( m_Pools[ i ].GetBlockSize() );
+					uint nAllocatedBlocks = m_Pools[ i ].CountAllocatedBlocks();
+					uint nFreeBlocks = m_Pools[ i ].CountFreeBlocks();
+					uint nCommittedBlocks = m_Pools[ i ].CountCommittedBlocks();
+					uint64 nCommittedSize = m_Pools[ i ].GetCommittedSize();
+					if ( nCommittedBlocks )
+					{
+						// output for vxconsole parsing
+						fprintf( pFile, "<tr><td>%d</td><td>%d</td><td>%s</td><td><i>%d%%</i></td><td>%s</td><td><i>%d%%</i></td><td>%s</td><td>%s</td></tr>\n",
+							i,
+							nBlockSize,
+							Tier0_Prettynum( nAllocatedBlocks ),
+							nCommittedBlocks ? int( nAllocatedBlocks * 100.0 / nCommittedBlocks ) : 0,
+							Tier0_Prettynum( nFreeBlocks ),
+							nCommittedBlocks ? int( nFreeBlocks * 100.0 / nCommittedBlocks ) : 0,
+							Tier0_Prettynum( nCommittedBlocks ),
+							Tier0_Prettynum( nCommittedSize )
+						);
+					}
+					else
+					{
+						fprintf( pFile, "<tr style=\"color:#444444\"><td>%d</td><td>%d</td><td colspan=6>Not Used</td></tr>\n", i, nBlockSize );
+					}
+				}
+				fprintf( pFile, "</tbody></table></div><script>$(document).ready(function(){"
+					"$(\".sbhTable\").accordion( { collapsible:true, active:false } );"
+					"});</script>" );
+			}
+			else
+			{
+				for ( int i = 0; i < NUM_POOLS; i++ )
+				{
+					uint nBlockSize = uint( m_Pools[ i ].GetBlockSize() );
+					uint nAllocatedBlocks = m_Pools[ i ].CountAllocatedBlocks();
+					uint nFreeBlocks = m_Pools[ i ].CountFreeBlocks();
+					uint nCommittedBlocks = m_Pools[ i ].CountCommittedBlocks();
+					uint64 nCommittedSize = m_Pools[ i ].GetCommittedSize();
+					if ( nCommittedBlocks )
+					{
+						// output for vxconsole parsing
+						fprintf( pFile, "Pool %3i: (%5u-byte) blocks used:%16s (%2d%%) free:%16s (%2d%%) commit:%16s (bytes:%16s)\n",
+							i,
+							nBlockSize,
+							Tier0_Prettynum( nAllocatedBlocks ),
+							nCommittedBlocks ? int( nAllocatedBlocks * 100.0 / nCommittedBlocks ) : 0,
+							Tier0_Prettynum( nFreeBlocks ),
+							nCommittedBlocks ? int( nFreeBlocks * 100.0 / nCommittedBlocks ) : 0,
+							Tier0_Prettynum( nCommittedBlocks ),
+							Tier0_Prettynum( nCommittedSize )
+							);
+					}
+					else
+					{
+						fprintf( pFile, "Pool %3i: (%5u-byte) not used\n", i, nBlockSize );
+					}
+				}
+				fprintf( pFile, "Totals (%s): Committed:%16s Allocated:%16s\n", pszTag, Tier0_Prettynum( bytesCommitted ), Tier0_Prettynum( bytesAllocated ) );
+			}
 		}
-		fprintf( pFile, "Totals (%s): Committed:%5u kb Allocated:%5u kb\n", pszTag, bytesCommitted / 1024, bytesAllocated / 1024 );
+		else
+		{
+			fprintf( pFile, "%s is Empty\n", pszTag );
+		}
 	}
 	else
 	{
+		if ( bytesCommitted || bytesAllocated )
 		for ( int i = 0; i < NUM_POOLS; i++ )
 		{
-			Msg( "Pool %2i: (size: %4u) blocks: allocated:%5i free:%5i committed:%5i (committed size:%4u kb)\n",i, m_Pools[i].GetBlockSize(),m_Pools[i].CountAllocatedBlocks(), m_Pools[i].CountFreeBlocks(),m_Pools[i].CountCommittedBlocks(), m_Pools[i].GetCommittedSize() / 1024);
+			uint nBlockSize = uint( m_Pools[ i ].GetBlockSize() );
+			uint nAllocatedBlocks = m_Pools[ i ].CountAllocatedBlocks();
+			uint nFreeBlocks = m_Pools[ i ].CountFreeBlocks();
+			uint nCommittedBlocks = m_Pools[ i ].CountCommittedBlocks();
+			if ( nCommittedBlocks )
+			{
+				uint64 nCommittedSize = m_Pools[ i ].GetCommittedSize();
+				Msg( "Pool %3i: (size: %5u) blocks: allocated:%16s (%2d%%) free:%16s (%2d%%) committed:%16s (committed size:%16s)\n",
+					i,
+					nBlockSize,
+					Tier0_Prettynum( nAllocatedBlocks ),
+					nCommittedBlocks ? int( nAllocatedBlocks * 100.0 / nCommittedBlocks ) : 0,
+					Tier0_Prettynum( nFreeBlocks ),
+					nCommittedBlocks ? int( nFreeBlocks * 100.0 / nCommittedBlocks ) : 0,
+					Tier0_Prettynum( nCommittedBlocks ),
+					Tier0_Prettynum( nCommittedSize )
+				);
+			}
+			else
+			{
+				Msg( "Pool %3i: (%5u-byte) not used\n", i, nBlockSize );
+			}
 		}
 
-		Msg( "Totals (%s): Committed:%5u kb Allocated:%5u kb\n", pszTag, bytesCommitted / 1024, bytesAllocated / 1024 );
+		Msg( "Totals (%s): Committed:%16s Allocated:%16s\n", pszTag, Tier0_Prettynum( bytesCommitted ), Tier0_Prettynum( bytesAllocated ) );
 	}
 }
 
 template <typename CAllocator>
 CSmallBlockPool<CAllocator> *CSmallBlockHeap<CAllocator>::FindPool( size_t nBytes )
 {
-	return m_PoolLookup[(nBytes - 1) >> 2];
+	return m_PoolLookup[ ( nBytes - 1 ) >> SBH_BLOCK_LOOKUP_GRANULARITY ];
 }
 
 template <typename CAllocator>
@@ -1188,7 +1587,7 @@ CSmallBlockPool<CAllocator> *CSmallBlockHeap<CAllocator>::FindPool( void *p )
 {
 	// NOTE: If p < m_pBase, cast to unsigned size_t will cause it to be large
 	size_t index = (size_t)((byte *)p - m_pSharedData->m_pBase) / BYTES_PAGE;
-	if ( index < ARRAYSIZE(m_pSharedData->m_PageStatus) )
+	if ( index < m_pSharedData->m_numPages )
 		return m_pSharedData->m_PageStatus[index].m_pPool;
 	return NULL;
 }
@@ -1196,6 +1595,9 @@ CSmallBlockPool<CAllocator> *CSmallBlockHeap<CAllocator>::FindPool( void *p )
 template <typename CAllocator>
 size_t CSmallBlockHeap<CAllocator>::Compact( bool bIncremental )
 {
+	if ( g_bSBHCompactDisabled )
+		return 0;
+
 	size_t nRecovered = 0;
 	if ( bIncremental )
 	{
@@ -1379,13 +1781,16 @@ void LMDValidateBlock( AllocHeader_t *pHeader, bool bFreeList )
 	}
 	if ( bFreeList )
 	{
-		byte *pCur = (byte *)pHeader + sizeof(AllocHeader_t);
+		byte *pStart = (byte *)pHeader + sizeof(AllocHeader_t);
+		byte *pCur = pStart;
 		byte *pLimit = pCur + pHeader->nBytes;
 		while ( pCur != pLimit )
 		{
 			if ( *pCur++ != g_FreeFill )
 			{
-				LMDReportInvalidBlock( pHeader, "Write after free" );
+				char szMsg[128];
+				sprintf( szMsg, "Write after free, %d bytes after start of allocation", ( (pCur-1) - pStart ) );
+				LMDReportInvalidBlock( pHeader, szMsg );
 			}
 		}
 	}
@@ -1591,7 +1996,7 @@ INTERNAL_INLINE void *CStdMemAlloc::InternalAllocFromPools( size_t nSize )
 	if ( pMem )
 	{
 		return pMem;
-	}
+	}														 
 #endif // MEMALLOC_NO_FALLBACK
 
 	CallAllocFailHandler( nSize );
@@ -1611,8 +2016,12 @@ INTERNAL_INLINE void *CStdMemAlloc::InternalAlloc( int region, size_t nSize )
 		pMem = InternalAllocFromPools( nSize );
 		if ( !pMem )
 		{
-			CompactOnFail();
-			pMem = InternalAllocFromPools( nSize );
+			// Only compact the small block heaps and only try 
+			// the allocation again if memory is recovered.
+			if ( InternalCompact( true ) )
+			{
+				pMem = InternalAllocFromPools( nSize );
+			}
 		}
 		if ( pMem )
 		{
@@ -2073,13 +2482,13 @@ void CStdMemAlloc::DumpStats()
 	DumpStatsFileBase( "memstats" );
 }
 
-void CStdMemAlloc::DumpStatsFileBase( char const *pchFileBase )
+void CStdMemAlloc::DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat )
 {
 #if defined( _WIN32 ) || defined( _GAMECONSOLE )
 	char filename[ 512 ];
 	_snprintf( filename, sizeof( filename ) - 1,
 #ifdef _X360
-		"D:\\%s.txt",
+		"game:\\%s.txt",
 #elif defined( _PS3 )
 		"/app_home/%s.txt",
 #else
@@ -2094,7 +2503,7 @@ void CStdMemAlloc::DumpStatsFileBase( char const *pchFileBase )
 		fprintf( pFile, "Fixed Page SBH:\n" );
 	else
 		Msg( "Fixed Page SBH:\n" );
-	m_PrimarySBH.DumpStats("Fixed Page SBH", pFile);
+	m_PrimarySBH.DumpStats("Fixed Page SBH", pFile, nFormat);
 #ifdef MEMALLOC_USE_SECONDARY_SBH
 	if ( pFile )
 		fprintf( pFile, "Secondary Fixed Page SBH:\n" );
@@ -2107,7 +2516,7 @@ void CStdMemAlloc::DumpStatsFileBase( char const *pchFileBase )
 		fprintf( pFile, "\nFallback SBH:\n" );
 	else
 		Msg( "\nFallback SBH:\n" );
-	m_FallbackSBH.DumpStats("Fallback SBH", pFile);	// Dump statistics to small block heap
+	m_FallbackSBH.DumpStats("Fallback SBH", pFile, nFormat);	// Dump statistics to small block heap
 #endif // MEMALLOC_NO_FALLBACK
 #endif // MEM_SBH_ENABLED
 
@@ -2117,12 +2526,12 @@ void CStdMemAlloc::DumpStatsFileBase( char const *pchFileBase )
 	Msg( "PS3 malloc_stats: %u / %u / %u \n", mms.current_inuse_size, mms.current_system_size, mms.max_system_size );
 #endif // _PS3
 
-	heapstats_internal( pFile );
+	heapstats_internal( pFile, nFormat );
 #if defined( _X360 )
 	XBX_rMemDump( filename );
 #endif
 
-	if ( pFile )
+	if ( pFile )									  
 		fclose( pFile );
 #endif // _WIN32 || _GAMECONSOLE
 }
@@ -2351,44 +2760,57 @@ int CStdMemAlloc::GetGenericMemoryStats( GenericMemoryStat_t **ppMemoryStats )
 
 void CStdMemAlloc::CompactHeap()
 {
+	InternalCompact( false );
+}
+
+size_t CStdMemAlloc::InternalCompact( bool bSmallBlockOnly )
+{
+	size_t nTotalBytesRecovered = 0;
+
 #if MEM_SBH_ENABLED
 	if ( !m_CompactMutex.TryLock() )
 	{
-		return;
+		return 0;
 	}
 	if ( m_bInCompact )
 	{
 		m_CompactMutex.Unlock();
-		return;
+		return 0;
 	}
 
 	m_bInCompact = true;
-	size_t nBytesRecovered;
+	size_t nBytesRecovered = 0;
 #ifndef MEMALLOC_NO_FALLBACK
 	nBytesRecovered = m_FallbackSBH.Compact( false );
+	nTotalBytesRecovered += nBytesRecovered;
 	if ( nBytesRecovered && IsGameConsole() )
 	{
 		Msg( "Compact freed %d bytes from virtual heap (up to 256k still committed)\n", nBytesRecovered );
 	}
 #endif // MEMALLOC_NO_FALLBACK
 	nBytesRecovered = m_PrimarySBH.Compact( false );
+	nTotalBytesRecovered += nBytesRecovered;
 #ifdef MEMALLOC_USE_SECONDARY_SBH
 	nBytesRecovered += m_SecondarySBH.Compact( false );
+	nTotalBytesRecovered += nBytesRecovered;
 #endif
-	if ( nBytesRecovered && IsGameConsole() )
+	// Skip compacting the main heap if the call requested 
+	//only the small block heaps to be compacted.
+	if ( !bSmallBlockOnly )
 	{
-		Msg( "Compact released %d bytes from the SBH\n", nBytesRecovered );
-	}
-
-	nBytesRecovered = compact_internal();
-	if ( nBytesRecovered && IsGameConsole() )
-	{
-		Msg( "Compact released %d bytes from the mixed block heap\n", nBytesRecovered );
+		nBytesRecovered = compact_internal();
+		nTotalBytesRecovered += nBytesRecovered;
+		if ( nBytesRecovered && IsGameConsole() )
+		{
+			Msg( "Compact released %d bytes from the mixed block heap\n", nBytesRecovered );
+		}
 	}
 
 	m_bInCompact = false;
 	m_CompactMutex.Unlock();
 #endif // MEM_SBH_ENABLED
+
+	return nTotalBytesRecovered;
 }
 
 void CStdMemAlloc::CompactIncremental()
@@ -2487,7 +2909,7 @@ void CStdMemAlloc::SetCRTAllocFailed( size_t nSize )
 #if defined( _PS3 )
 		DumpStats();
 #endif
-		Plat_ExitProcess( 0 );
+		Plat_ExitProcess( EXIT_FAILURE );
 	}
 #endif // _X360/_WIN32/other
 

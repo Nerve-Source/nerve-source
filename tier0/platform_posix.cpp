@@ -13,14 +13,14 @@
 
 #include <sys/time.h>
 #include <unistd.h>
+#include <signal.h>
 
 #ifdef OSX
+#include <mach-o/dyld.h>
 #include <sys/sysctl.h>
 #include <mach/mach.h>
 #include <mach/mach_time.h>
-#include <mach-o/dyld.h>
-#include <sys/sysctl.h>
-#include <CoreFoundation/CoreFoundation.h>
+#include <CoreServices/CoreServices.h>
 #endif
 
 
@@ -46,12 +46,16 @@ void Plat_SetBenchmarkMode( bool bBenchmark )
 static uint64 start_time = 0;
 static mach_timebase_info_data_t    sTimebaseInfo;
 static double conversion = 0.0;
+static double conversionMS = 0.0;
+static double conversionUS = 0.0;
 
 void InitTime()
 {
 	start_time = mach_absolute_time();
 	mach_timebase_info(&sTimebaseInfo);
-	conversion = 1e-9 * (double) sTimebaseInfo.numer / (double) sTimebaseInfo.denom;	
+	conversion = 1e-9 * (double) sTimebaseInfo.numer / (double) sTimebaseInfo.denom;
+	conversionMS = 1e-6 * (double) sTimebaseInfo.numer / (double) sTimebaseInfo.denom;
+	conversionUS = 1e-3 * (double) sTimebaseInfo.numer / (double) sTimebaseInfo.denom;
 }
 
 uint64 Plat_GetClockStart()
@@ -61,7 +65,7 @@ uint64 Plat_GetClockStart()
 		InitTime();
 	}
 	
-	return start_time * conversion;
+	return start_time;
 }
 
 double Plat_FloatTime()
@@ -81,6 +85,42 @@ double Plat_FloatTime()
 	
 	return ( now - start_time ) * conversion;
 }
+uint32 Plat_MSTime()
+{
+	if ( g_bBenchmarkMode )
+	{
+		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
+		return g_FakeBenchmarkTime;
+	}
+	
+	if ( !start_time )
+	{
+		InitTime();
+	}
+	
+	uint64 now = mach_absolute_time();
+	
+	return uint32( ( now - start_time ) * conversionMS );
+}
+
+uint64 Plat_USTime()
+{
+	if ( g_bBenchmarkMode )
+	{
+		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
+		return g_FakeBenchmarkTime;
+	}
+	
+	if ( !start_time )
+	{
+		InitTime();
+	}
+	
+	uint64 now = mach_absolute_time();
+	
+	return uint64( ( now - start_time ) * conversionUS );
+}
+
 #else
 
 static int      secbase = 0;
@@ -119,36 +159,53 @@ double Plat_FloatTime()
 	if ( !secbase )
 	{
 		InitTime( tp );
-		return ( tp.tv_usec / 1000000.0 );
 	}
 	
 	return (( tp.tv_sec - secbase ) + tp.tv_usec / 1000000.0 );
 }
-#endif
-
 
 uint32 Plat_MSTime()
 {
- 	if ( g_bBenchmarkMode )
+	if ( g_bBenchmarkMode )
 	{
 		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
-		return (unsigned long)(g_FakeBenchmarkTime * 1000.0);
+		return uint32( g_FakeBenchmarkTime * 1000.0 );
 	}
-
+	
 	struct timeval  tp;
-	static int      secbase = 0;
 	
 	gettimeofday( &tp, NULL );
 	
 	if ( !secbase )
 	{
-		secbase = tp.tv_sec;
-		return ( tp.tv_usec / 1000.0 );
+		InitTime( tp );
 	}
 	
-	return (unsigned long)(( tp.tv_sec - secbase )*1000.0 + tp.tv_usec / 1000.0 );
-
+	return (( tp.tv_sec - secbase )*1000 + tp.tv_usec / 1000 );
 }
+
+uint64 Plat_USTime()
+{
+	if ( g_bBenchmarkMode )
+	{
+		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
+		return uint32( g_FakeBenchmarkTime * 1e6 );
+	}
+	
+	struct timeval  tp;
+	
+	gettimeofday( &tp, NULL );
+	
+	if ( !secbase )
+	{
+		InitTime( tp );
+	}
+	
+	return ( uint64( tp.tv_sec - secbase )*1000000ull + tp.tv_usec );
+}
+
+#endif
+
 
 // Wraps the thread-safe versions of asctime. buf must be at least 26 bytes 
 char *Plat_asctime( const struct tm *tm, char *buf, size_t bufsize )
@@ -179,9 +236,17 @@ struct tm *Plat_localtime( const time_t *timep, struct tm *result )
 	return localtime_r( timep, result );
 }
 
+uint64 Plat_GetTime()
+{
+	// We just provide a wrapper on this function so we can protect access to time() everywhere.
+	time_t ltime;
+	time( &ltime );
+	return ltime;
+}
+
 bool vtune( bool resume )
 {
-	return false;
+	return 0;
 }
 
 
@@ -319,12 +384,26 @@ bool Plat_IsInDebugSession()
 
 void Plat_ExitProcess( int nCode )
 {
+	fflush( stdout );
+	if ( nCode != 0 )
+	{
+		// Right now we want a non-zero exit code to cause a hard crash so
+		// that we trigger minidump.
+		int* x = NULL;
+		*x = 1;
+	}
 	_exit( nCode );
 }
 
 static int s_nWatchDogTimerTimeScale = 0;
 static bool s_bInittedWD = false;
 
+static void WatchdogCoreDumpSigHandler( int nSignal )
+{
+	signal( SIGALRM, SIG_IGN );
+	printf( "**** WARNING: Watchdog timer exceeded, aborting!\n" );
+	abort();
+}
 
 static void InitWatchDogTimer( void )
 {
@@ -336,6 +415,10 @@ static void InitWatchDogTimer( void )
 		s_nWatchDogTimerTimeScale = 1;
 #endif
 		
+		if( !strstr( g_CmdLine, "-nonabortingwatchdog" ) )
+		{
+			signal( SIGALRM, WatchdogCoreDumpSigHandler );
+		}
 	}
 	
 }
@@ -397,8 +480,19 @@ void Plat_GetTimeString( struct tm *pTime, char *pOut, int nMaxBytes )
 	g_LocalTimeMutex.Unlock();
 }
 
+// timezone
+int32 Plat_timezone( void )
+{
+	return timezone;
+}
 
-void Plat_gmtime( uint64 nTime, struct tm *pTime )
+// daylight savings
+int32 Plat_daylight( void )
+{
+	return daylight;
+}
+
+void Platform_gmtime( uint64 nTime, struct tm *pTime )
 {
 	time_t tmtTime = nTime;
 	struct tm * tmp = gmtime( &tmtTime );
@@ -406,16 +500,34 @@ void Plat_gmtime( uint64 nTime, struct tm *pTime )
 }
 
 #ifdef LINUX
+/*
+From http://man7.org/linux/man-pages/man5/proc.5.html:
+       /proc/[pid]/statm
+              Provides information about memory usage, measured in pages.
+              The columns are:
+
+                  size       (1) total program size
+                             (same as VmSize in /proc/[pid]/status)
+                  resident   (2) resident set size
+                             (same as VmRSS in /proc/[pid]/status)
+                  share      (3) shared pages (i.e., backed by a file)
+                  text       (4) text (code)
+                  lib        (5) library (unused in Linux 2.6)
+                  data       (6) data + stack
+                  dt         (7) dirty pages (unused in Linux 2.6)
+*/
+
+// This returns the resident memory size (RES column in 'top') in bytes.
 size_t ApproximateProcessMemoryUsage( void )
 {
-	int nRet = 0;
+	size_t nRet = 0;
 	FILE *pFile = fopen( "/proc/self/statm", "r" );
 	if ( pFile )
 	{
-		int nSize, nTotalProgramSize, nResident, nResidentSetSize, nShare, nSharedPagesTotal, nDummy0;
-		if ( fscanf( pFile, "%d %d %d %d %d %d %d", &nSize, &nTotalProgramSize, &nResident, &nResidentSetSize, &nShare, &nSharedPagesTotal, &nDummy0 ) )
+		size_t nSize, nResident, nShare, nText, nLib_Unused, nDataPlusStack, nDt_Unused;
+		if ( fscanf( pFile, "%zu %zu %zu %zu %zu %zu %zu", &nSize, &nResident, &nShare, &nText, &nLib_Unused, &nDataPlusStack, &nDt_Unused ) >= 2 )
 		{
-			nRet = 4096 * nSize;
+			nRet = 4096 * nResident;
 		}
 		fclose( pFile );
 	}
@@ -429,6 +541,34 @@ size_t ApproximateProcessMemoryUsage( void )
 }
 
 #endif
+
+char const * Plat_GetEnv(char const *pEnvVarName)
+{
+	return getenv(pEnvVarName);
+}
+
+PLATFORM_INTERFACE bool Plat_GetExecutablePath( char *pBuff, size_t nBuff )
+{
+#if defined OSX
+	uint32_t _nBuff = nBuff; 
+	bool bSuccess = _NSGetExecutablePath(pBuff, &_nBuff) == 0;
+	pBuff[nBuff-1] = '\0';
+	return bSuccess;
+#elif defined LINUX
+	ssize_t nRead = readlink("/proc/self/exe", pBuff, nBuff-1 );
+	if ( nRead != -1 )
+	{
+		pBuff[ nRead ] = 0;
+		return true;
+	 }
+
+	pBuff[0] = 0;
+	return false;
+#else
+	AssertMsg( false, "Implement Plat_GetExecutablePath" );
+	return false;
+#endif
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Get executable path

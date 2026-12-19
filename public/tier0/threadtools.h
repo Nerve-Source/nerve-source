@@ -23,6 +23,11 @@
 #define THREAD_PRIORITY_HIGHEST 2
 #endif
 
+#if !defined( _X360 ) && !defined( _PS3 ) && defined(COMPILER_MSVC)
+// For _ReadWriteBarrier()
+#include <intrin.h>
+#endif
+
 #if defined( _PS3 )
 #include <sys/ppu_thread.h>
 #include <sys/synchronization.h>
@@ -56,7 +61,7 @@
 // #define THREAD_PROFILER 1
 
 #define THREAD_MUTEX_TRACING_SUPPORTED
-#if defined(_WIN32) && defined(_DEBUG)
+#if defined(_WIN32) && defined(_DEBUG) && !defined(THREAD_MUTEX_TRACING_ENABLED)
 #define THREAD_MUTEX_TRACING_ENABLED
 #endif
 
@@ -66,6 +71,43 @@ typedef void *HANDLE;
 
 // maximum number of threads that can wait on one object
 #define CTHREADEVENT_MAX_WAITING_THREADS	4
+
+// Start thread running  - error if already running
+enum ThreadPriorityEnum_t
+{
+#if defined( PLATFORM_PS3 )
+	TP_PRIORITY_NORMAL  = 1001,
+	TP_PRIORITY_HIGH = 100,
+	TP_PRIORITY_LOW = 2001,
+	TP_PRIORITY_DEFAULT = 1001
+#error "Need PRIORITY_LOWEST/HIGHEST"
+#elif defined( PLATFORM_LINUX )
+    // We can use nice on Linux threads to change scheduling.
+    // pthreads on Linux only allows priority setting on
+    // real-time threads.
+    // NOTE: Lower numbers are higher priority, thus the need
+    // for TP_IS_PRIORITY_HIGHER.
+	TP_PRIORITY_DEFAULT = 0,
+	TP_PRIORITY_NORMAL = 0,
+	TP_PRIORITY_HIGH = -10,
+	TP_PRIORITY_LOW = 10,
+	TP_PRIORITY_HIGHEST = -20,
+	TP_PRIORITY_LOWEST = 19,
+#else  // PLATFORM_PS3
+	TP_PRIORITY_DEFAULT = 0,	//	THREAD_PRIORITY_NORMAL
+	TP_PRIORITY_NORMAL = 0,	//	THREAD_PRIORITY_NORMAL
+	TP_PRIORITY_HIGH = 1,	//	THREAD_PRIORITY_ABOVE_NORMAL
+	TP_PRIORITY_LOW = -1,	//	THREAD_PRIORITY_BELOW_NORMAL
+	TP_PRIORITY_HIGHEST = 2,	//	THREAD_PRIORITY_HIGHEST
+	TP_PRIORITY_LOWEST = -2,	//	THREAD_PRIORITY_LOWEST 
+#endif // PLATFORM_PS3
+};
+
+#if defined( PLATFORM_LINUX )
+#define TP_IS_PRIORITY_HIGHER( a, b ) ( ( a ) < ( b ) )
+#else
+#define TP_IS_PRIORITY_HIGHER( a, b ) ( ( a ) > ( b ) )
+#endif
 
 #if (defined( PLATFORM_WINDOWS_PC ) || defined( PLATFORM_X360 )) && !defined( STEAM ) && !defined( _CERT )
 //Thread parent stack trace linkage requires ALL executing binaries to disable frame pointer omission to operate speedily/successfully. (/Oy-)  "vpc /nofpo"
@@ -108,9 +150,9 @@ extern bool gbCheckNotMultithreaded;
 	}																					\
 }
 
-#else
+#else // _PS3
 	#define CHECK_NOT_MULTITHREADED()
-#endif
+#endif // _PS3
 
 #if defined( _X360 ) || defined( _PS3 )
 #define MAX_THREADS_SUPPORTED 16
@@ -131,6 +173,35 @@ typedef uint64 ThreadId_t;
 #else
 typedef uint32 ThreadId_t;
 #endif
+
+//-----------------------------------------------------------------------------
+//
+// Static/global-data-compatible single-initialization functionality.
+// Makes it easy to protect a code block to only run once without
+// needing an explicit lock or anything other than a default-zero-init
+// static/global int32.
+//
+//-----------------------------------------------------------------------------
+
+// Need-init must be zero for convenient use with
+// static/global zero-initialization.
+#define THREAD_INIT_ONCE_NEED_INIT 0
+#define THREAD_INIT_ONCE_IN_INIT   1
+#define THREAD_INIT_ONCE_INIT_DONE 2
+
+typedef int32 ThreadInitOnce_t;
+
+// If ThreadInitOnce returns true then the caller must do the
+// initialization (and other callers will block waiting).
+// Once finished with initialization the initializing code should
+// call ThreadFinishInitOnce.
+// If ThreadInitOnce returns false the initialization is done
+// and the caller is free to proceed.
+PLATFORM_INTERFACE bool ThreadInitOnce( ThreadInitOnce_t *pMarker );
+PLATFORM_INTERFACE void ThreadFinishInitOnce( ThreadInitOnce_t *pMarker );
+// Variant which calls the given function pointer for initialization.
+// Fatal-errors if the initialization fails.
+PLATFORM_INTERFACE void ThreadInitOnceCall( ThreadInitOnce_t *pMarker, bool( *InitFunc )(ThreadInitOnce_t*) );
 
 //-----------------------------------------------------------------------------
 //
@@ -158,6 +229,7 @@ PLATFORM_INTERFACE bool ReleaseThreadHandle( ThreadHandle_t );
 //-----------------------------------------------------------------------------
 
 PLATFORM_INTERFACE void ThreadSleep(unsigned duration = 0);
+PLATFORM_INTERFACE void ThreadNanoSleep(unsigned ns);
 PLATFORM_INTERFACE ThreadId_t ThreadGetCurrentId();
 PLATFORM_INTERFACE ThreadHandle_t ThreadGetCurrentHandle();
 PLATFORM_INTERFACE int ThreadGetPriority( ThreadHandle_t hThread = NULL );
@@ -232,8 +304,17 @@ PLATFORM_INTERFACE void ThreadSetAffinity( ThreadHandle_t hThread, int nAffinity
 
 #if defined( _X360 ) || defined( _PS3 )
 #define ThreadMemoryBarrier() __lwsync()
+#elif defined(COMPILER_MSVC)
+// Prevent compiler reordering across this barrier. This is
+// sufficient for most purposes on x86/x64.
+#define ThreadMemoryBarrier() _ReadWriteBarrier()
+#elif defined(COMPILER_GCC)
+// Prevent compiler reordering across this barrier. This is
+// sufficient for most purposes on x86/x64.
+// http://preshing.com/20120625/memory-ordering-at-compile-time
+#define ThreadMemoryBarrier() asm volatile("" ::: "memory")
 #else
-#define ThreadMemoryBarrier() ((void)0)
+#error Every platform needs to define ThreadMemoryBarrier to at least prevent compiler reordering
 #endif
 
 #if defined( _LINUX ) || defined( _OSX )
@@ -268,6 +349,11 @@ inline int32 ThreadInterlockedExchange( int32 volatile *p, int32 value )
 inline int32 ThreadInterlockedExchangeAdd( int32 volatile *p, int32 value )
 {
 	Assert( (size_t)p % 4 == 0 ); 
+	return __sync_fetch_and_add( p, value );
+}
+inline int64 ThreadInterlockedExchangeAdd64( int64 volatile *p, int64 value )
+{
+	Assert( ( (size_t)p ) % 8 == 0 ); 
 	return __sync_fetch_and_add( p, value );
 }
 inline int32 ThreadInterlockedCompareExchange( int32 volatile *p, int32 value, int32 comperand )
@@ -364,9 +450,35 @@ PLATFORM_INTERFACE bool ThreadInterlockedAssignIf64( volatile int64 *pDest, int6
 #endif
 
 PLATFORM_INTERFACE int64 ThreadInterlockedExchange64( int64 volatile *, int64 value ) NOINLINE;
+
+#ifdef COMPILER_MSVC32
 PLATFORM_INTERFACE int64 ThreadInterlockedIncrement64( int64 volatile * ) NOINLINE;
 PLATFORM_INTERFACE int64 ThreadInterlockedDecrement64( int64 volatile * ) NOINLINE;
 PLATFORM_INTERFACE int64 ThreadInterlockedExchangeAdd64( int64 volatile *, int64 value ) NOINLINE;
+#elif defined(POSIX)
+
+inline int64 ThreadInterlockedIncrement64( int64 volatile *p )
+{
+	AssertDbg( (size_t)p % 8 == 0 );
+	return __sync_fetch_and_add( p, 1 ) + 1;
+}
+
+inline int64 ThreadInterlockedDecrement64( int64 volatile *p )
+{
+	AssertDbg( (size_t)p % 8 == 0 ); 
+	return __sync_fetch_and_add( p, -1 ) - 1;
+}
+
+#endif
+
+#ifdef COMPILER_MSVC64
+// 64 bit windows can use intrinsics for these, 32-bit can't
+#pragma intrinsic( _InterlockedCompareExchange64 )
+#pragma intrinsic( _InterlockedExchange64 )
+#pragma intrinsic( _InterlockedExchangeAdd64 ) 
+inline int64 ThreadInterlockedCompareExchange64( int64 volatile *p, int64 value, int64 comparand ) { AssertDbg( (size_t)p % 8 == 0 ); return _InterlockedCompareExchange64( (volatile int64*)p, value, comparand ); }
+inline int64 ThreadInterlockedExchangeAdd64( int64 volatile *p, int64 value )							{ AssertDbg( (size_t)p % 8 == 0 ); return _InterlockedExchangeAdd64( (volatile int64*)p, value ); }
+#endif
 
 inline unsigned ThreadInterlockedExchangeSubtract( uint32 volatile *p, uint32 value )					{ return ThreadInterlockedExchangeAdd( (int32 volatile *)p, value ); }
 
@@ -386,6 +498,12 @@ inline bool ThreadInterlockedAssignIf( uint32 volatile *p, uint32 value, uint32 
 //inline bool ThreadInterlockedAssignIf( int volatile *p, int value, int comperand )	{ return ThreadInterlockedAssignIf( (int32 volatile *)p, value, comperand ); }
 
 
+#if defined( _WIN64 )
+typedef __m128i int128;
+inline int128 int128_zero()	{ return _mm_setzero_si128(); }
+PLATFORM_INTERFACE bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, const int128 &comperand ) NOINLINE;
+#endif
+
 //-----------------------------------------------------------------------------
 // Access to VTune thread profiling
 //-----------------------------------------------------------------------------
@@ -402,40 +520,14 @@ PLATFORM_INTERFACE void ThreadNotifySyncReleasing(void *p);
 #endif
 
 //-----------------------------------------------------------------------------
-// [samuelfzormeister]: Platform defaults... by god...
-//-----------------------------------------------------------------------------
-#if PLATFORM_64BITS
-#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf64
-#define PlatformThreadInterlockedExchange ThreadInterlockedExchange64
-#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement64
-#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd64
-#else
-#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf
-#define PlatformThreadInterlockedExchange ThreadInterlockedExchange
-#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement
-#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd
-#endif
-
-//-----------------------------------------------------------------------------
 // Encapsulation of a thread local datum (needed because THREAD_LOCAL doesn't
 // work in a DLL loaded with LoadLibrary()
 //-----------------------------------------------------------------------------
 
 #ifndef NO_THREAD_LOCAL
 
-#if defined( _PS3 )
-// linux totally supports compiler thread locals, even across dll's.
-#define PLAT_COMPILER_SUPPORTED_THREADLOCALS 1
-#define CTHREADLOCALUSEERROR PS3_ELF_EXPORTED_THREADLOCAL PS3_ELF_EXPORTED_THREADLOCAL PS3_ELF_EXPORTED_THREADLOCAL
-#define CTHREADLOCALINTEGER( typ ) CTHREADLOCALUSEERROR int
-#define CTHREADLOCALINT CTHREADLOCALUSEERROR int
-#define CTHREADLOCALPTR( typ ) CTHREADLOCALUSEERROR typ *
-#define CTHREADLOCAL( typ ) CTHREADLOCALUSEERROR typ
-#define GETLOCAL( x ) ( x )
-#endif
 
-
-#if defined(_LINUX) && !defined(OSX)
+#if ( defined(_LINUX) && defined(DEDICATED) ) && !defined(OSX)
 // linux totally supports compiler thread locals, even across dll's.
 #define PLAT_COMPILER_SUPPORTED_THREADLOCALS 1
 #define CTHREADLOCALINTEGER( typ ) __thread int
@@ -448,18 +540,29 @@ DLL_IMPORT __thread int g_nThreadID;
 #endif
 #endif
 
-#if defined(WIN32) || defined(OSX)
+
+#if defined(WIN32) || defined(OSX) ||  defined( _PS3 ) || ( defined (_LINUX) && !defined(DEDICATED) )
 #ifndef __AFXTLS_H__ // not compatible with some Windows headers
 
+#if defined(_PS3)
+#define CTHREADLOCALINT CThreadLocalInt<int>
+#define CTHREADLOCALINTEGER( typ ) CThreadLocalInt<typ>
+#define CTHREADLOCALPTR( typ ) CThreadLocalPtr<typ>
+#define CTHREADLOCAL( typ ) CThreadLocal<typ>
+#define GETLOCAL( x ) ( x.Get() )
+#else
 #define CTHREADLOCALINT GenericThreadLocals::CThreadLocalInt<int>
 #define CTHREADLOCALINTEGER( typ ) GenericThreadLocals::CThreadLocalInt<typ>
 #define CTHREADLOCALPTR( typ ) GenericThreadLocals::CThreadLocalPtr<typ>
 #define CTHREADLOCAL( typ ) GenericThreadLocals::CThreadLocal<typ>
 #define GETLOCAL( x ) ( x.Get() )
 
+#endif
 
+#if !defined(_PS3)
 namespace GenericThreadLocals
 {
+#endif
 	// a (not so efficient) implementation of thread locals for compilers without full support (i.e. visual c).
 	// don't use this explicity - instead, use the CTHREADxxx macros above.
 
@@ -575,8 +678,6 @@ private:
 		bool        operator !() const							{ return (!Get()); }
 		bool        operator!=( int i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() != NULL); }
 		bool        operator==( int i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() == NULL); }
-		bool        operator!=( intp i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() != NULL); }
-		bool        operator==( intp i ) const					{ AssertMsg( i == 0, "Only NULL allowed on integer compare" ); return (Get() == NULL); }
 		bool		operator==( const void *p ) const			{ return (Get() == p); }
 		bool		operator!=( const void *p ) const			{ return (Get() != p); }
 		bool		operator==( const T *p ) const				{ return operator==((const void*)p); }
@@ -601,7 +702,9 @@ private:
 		bool operator==( const CThreadLocalPtr<T> &p ) const;
 		bool operator!=( const CThreadLocalPtr<T> &p ) const;
 	};
+#if !defined(_PS3)
 }
+#endif
 
 #ifdef _OSX
 PLATFORM_INTERFACE GenericThreadLocals::CThreadLocalInt<int> g_nThreadID;
@@ -609,7 +712,7 @@ PLATFORM_INTERFACE GenericThreadLocals::CThreadLocalInt<int> g_nThreadID;
 #ifndef TIER0_DLL_EXPORT
 
 #ifndef _PS3
-__declspec( dllimport ) GenericThreadLocals::CThreadLocalInt<int> g_nThreadID;
+DLL_GLOBAL_IMPORT CTHREADLOCALINT g_nThreadID;
 #endif // !_PS3
 
 #endif // TIER0_DLL_EXPORT
@@ -619,6 +722,15 @@ __declspec( dllimport ) GenericThreadLocals::CThreadLocalInt<int> g_nThreadID;
 #endif //__win32
 
 #endif // NO_THREAD_LOCAL
+
+#ifdef _WIN64
+// 64 bit windows can use intrinsics for these, 32-bit can't
+#pragma intrinsic( _InterlockedCompareExchange64 )
+#pragma intrinsic( _InterlockedExchange64 )
+#pragma intrinsic( _InterlockedExchangeAdd64 ) 
+inline int64 ThreadInterlockedIncrement64(int64 volatile *p)										{ AssertDbg((size_t)p % 8 == 0); return _InterlockedIncrement64((volatile int64*)p); }
+inline int64 ThreadInterlockedDecrement64(int64 volatile *p)										{ AssertDbg((size_t)p % 8 == 0); return _InterlockedDecrement64((volatile int64*)p); }
+#endif
 
 //-----------------------------------------------------------------------------
 //
@@ -633,7 +745,8 @@ template <typename T>
 class CInterlockedIntT
 {
 public:
-	CInterlockedIntT() : m_value( 0 ) 				{ COMPILE_TIME_ASSERT( sizeof(T) == sizeof(int32) ); }
+	CInterlockedIntT() : m_value( 0 ) 				{ COMPILE_TIME_ASSERT( ( sizeof(T) == sizeof(int32) ) || ( sizeof(T) == sizeof(int64) ) ); }
+
 	CInterlockedIntT( T value ) : m_value( value ) 	{}
 
 	T operator()( void ) const      { return m_value; }
@@ -643,20 +756,56 @@ public:
 	bool operator==( T rhs ) const	{ return ( m_value == rhs ); }
 	bool operator!=( T rhs ) const	{ return ( m_value != rhs ); }
 
-	T operator++()					{ return (T)ThreadInterlockedIncrement( (int32 *)&m_value ); }
+	T operator++()					{
+										if ( sizeof(T) == sizeof(int32) ) 
+											return (T)ThreadInterlockedIncrement( (int32 *)&m_value );
+										else
+											return (T)ThreadInterlockedIncrement64( (int64 *)&m_value );
+	}
 	T operator++(int)				{ return operator++() - 1; }
 
-	T operator--()					{ return (T)ThreadInterlockedDecrement( (int32 *)&m_value ); }
+	T operator--()					{	
+										if ( sizeof(T) == sizeof(int32) )
+											return (T)ThreadInterlockedDecrement( (int32 *)&m_value );
+										else
+											return (T)ThreadInterlockedDecrement64( (int64 *)&m_value );
+									}
+
 	T operator--(int)				{ return operator--() + 1; }
 
-	bool AssignIf( T conditionValue, T newValue )	{ return ThreadInterlockedAssignIf( (int32 *)&m_value, (int32)newValue, (int32)conditionValue ); }
+	bool AssignIf( T conditionValue, T newValue )	
+									{ 
+										if ( sizeof(T) == sizeof(int32) )
+											return ThreadInterlockedAssignIf( (int32 *)&m_value, (int32)newValue, (int32)conditionValue );
+										else
+											return ThreadInterlockedAssignIf64( (int64 *)&m_value, (int64)newValue, (int64)conditionValue );
+									}
 
-	T operator=( T newValue )		{ ThreadInterlockedExchange((int32 *)&m_value, newValue); return m_value; }
+
+	T operator=( T newValue )		{ 
+										if ( sizeof(T) == sizeof(int32) )
+											ThreadInterlockedExchange((int32 *)&m_value, newValue); 
+										else
+											ThreadInterlockedExchange64((int64 *)&m_value, newValue); 
+										return m_value; 
+									}
 
 	// Atomic add is like += except it returns the previous value as its return value
-	T AtomicAdd( T add )			{ return (T)ThreadInterlockedExchangeAdd( (int32 *)&m_value, (int32)add ); }
+	T AtomicAdd( T add )			{ 
+										if ( sizeof(T) == sizeof(int32) )
+											return (T)ThreadInterlockedExchangeAdd( (int32 *)&m_value, (int32)add );
+										else
+											return (T)ThreadInterlockedExchangeAdd64( (int64 *)&m_value, (int64)add );
+									}
 
-	void operator+=( T add )		{ ThreadInterlockedExchangeAdd( (int32 *)&m_value, (int32)add ); }
+
+	void operator+=( T add )		{ 
+										if ( sizeof(T) == sizeof(int32) )
+											ThreadInterlockedExchangeAdd( (int32 *)&m_value, (int32)add );
+										else
+											ThreadInterlockedExchangeAdd64( (int64 *)&m_value, (int64)add );
+									}
+
 	void operator-=( T subtract )	{ operator+=( -subtract ); }
 	void operator*=( T multiplier )	{ 
 		T original, result; 
@@ -666,6 +815,25 @@ public:
 			result = original * multiplier; 
 		} while ( !AssignIf( original, result ) );
 	}
+
+	void operator&=( T that ) {
+		T original, result;
+		do
+		{
+			original = m_value;
+			result = original & that;
+		} while ( !AssignIf( original, result ) );
+	}
+
+	void operator|=( T that ) {
+		T original, result;
+		do
+		{
+			original = m_value;
+			result = original | that;
+		} while ( !AssignIf( original, result ) );
+	}
+
 	void operator/=( T divisor )	{ 
 		T original, result; 
 		do 
@@ -678,6 +846,13 @@ public:
 	T operator+( T rhs ) const		{ return m_value + rhs; }
 	T operator-( T rhs ) const		{ return m_value - rhs; }
 
+	T InterlockedExchange(T newValue) {
+		if (sizeof(T) == sizeof(int32))
+			return (T)ThreadInterlockedExchange((int32*)&m_value, newValue);
+		else
+			return (T)ThreadInterlockedExchange64((int64*)&m_value, newValue);
+	}
+
 private:
 	volatile T m_value;
 };
@@ -686,12 +861,12 @@ typedef CInterlockedIntT<int> CInterlockedInt;
 typedef CInterlockedIntT<unsigned> CInterlockedUInt;
 
 //-----------------------------------------------------------------------------
-
+#ifdef _M_X64
 template <typename T>
 class CInterlockedPtr
 {
 public:
-	CInterlockedPtr() : m_value( 0 ) 				{ COMPILE_TIME_ASSERT( sizeof(T *) == sizeof(intp) ); /* Will need to rework operator+= for 64 bit */ }
+	CInterlockedPtr() : m_value( 0 ) 				{}
 	CInterlockedPtr( T *value ) : m_value( value ) 	{}
 
 	operator T *() const			{ return m_value; }
@@ -700,21 +875,21 @@ public:
 	bool operator==( T *rhs ) const	{ return ( m_value == rhs ); }
 	bool operator!=( T *rhs ) const	{ return ( m_value != rhs ); }
 
-	T *operator++()					{ return ((T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, sizeof(T) )) + 1; }
-	T *operator++(int)				{ return (T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, sizeof(T) ); }
+	T *operator++()					{ return ((T *)_InterlockedExchangeAdd64( (volatile __int64 *)&m_value, sizeof(T) )) + 1; }
+	T *operator++(int)				{ return (T *)_InterlockedExchangeAdd64( (volatile __int64 *)&m_value, sizeof(T) ); }
 
-	T *operator--()					{ return ((T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, -sizeof(T) )) - 1; }
-	T *operator--(int)				{ return (T *)PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, -sizeof(T) ); }
+	T *operator--()					{ return ((T *)_InterlockedExchangeAdd64( (volatile __int64 *)&m_value, -sizeof(T) )) - 1; }
+	T *operator--(int)				{ return (T *)_InterlockedExchangeAdd64( (volatile __int64 *)&m_value, -sizeof(T) ); }
 
-	bool AssignIf( T *conditionValue, T *newValue )	{ return ThreadInterlockedAssignPointerToConstIf( (void const **) &m_value, (void const *) newValue, (void const *) conditionValue ); }
+	bool AssignIf( T *conditionValue, T *newValue )	{ return _InterlockedCompareExchangePointer( (void * volatile *)&m_value, newValue, conditionValue ) == conditionValue; }
 
-	T *operator=( T *newValue )		{ ThreadInterlockedExchangePointerToConst( (void const **) &m_value, (void const *) newValue ); return newValue; }
+	T *operator=( T *newValue )		{ _InterlockedExchangePointer( (void * volatile *) &m_value, newValue ); return newValue; }
 
-	void operator+=( int add )		{ PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, add * sizeof(T) ); }
+	void operator+=( int add )		{ _InterlockedExchangeAdd64( (volatile __int64 *)&m_value, add * sizeof(T) ); }
 	void operator-=( int subtract )	{ operator+=( -subtract ); }
 
 	// Atomic add is like += except it returns the previous value as its return value
-	T *AtomicAdd( int add ) { return ( T * ) PlatformThreadInterlockedExchangeAdd( (intp *)&m_value, add * sizeof(T) ); }
+	T *AtomicAdd( int add ) { return ( T * )_InterlockedExchangeAdd64( (volatile __int64 *)&m_value, add * sizeof(T) ); }
 
 	T *operator+( int rhs ) const		{ return m_value + rhs; }
 	T *operator-( int rhs ) const		{ return m_value - rhs; }
@@ -726,7 +901,59 @@ public:
 private:
 	T * volatile m_value;
 };
+#else
+template <typename T>
+class CInterlockedPtr
+{
+public:
+	CInterlockedPtr() : m_value( 0 )
+	{
+#ifdef PLATFORM_64BITS 
+		COMPILE_TIME_ASSERT( sizeof(T *) == sizeof(int64) );
+#define THREADINTERLOCKEDEXCHANGEADD( _dest, _value ) 	ThreadInterlockedExchangeAdd64( (int64 *)(_dest), _value )
+#else  // PLATFORM_64BITS
+		COMPILE_TIME_ASSERT( sizeof(T *) == sizeof(int32) );
+#define THREADINTERLOCKEDEXCHANGEADD( _dest, _value )	ThreadInterlockedExchangeAdd( (int32 *)_dest, _value )
+#endif // PLATFORM_64BITS
+	}
 
+	CInterlockedPtr( T *value ) : m_value( value ) 	{}
+
+	operator T *() const			{ return m_value; }
+
+	bool operator!() const			{ return ( m_value == 0 ); }
+	bool operator==( T *rhs ) const	{ return ( m_value == rhs ); }
+	bool operator!=( T *rhs ) const	{ return ( m_value != rhs ); }
+
+	T *operator++()					{ return ((T *)THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, sizeof(T) )) + 1; }
+	T *operator++(int)				{ return (T *)THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, sizeof(T) ); }
+
+	T *operator--()					{ return ((T *)THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, -sizeof(T) )) - 1; }
+	T *operator--(int)				{ return (T *)THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, -sizeof(T) ); }
+
+	bool AssignIf( T *conditionValue, T *newValue )	{ return ThreadInterlockedAssignPointerToConstIf( (void const **) &m_value, (void const *) newValue, (void const *) conditionValue ); }
+
+	T *operator=( T *newValue )		{ ThreadInterlockedExchangePointerToConst( (void const **) &m_value, (void const *) newValue ); return newValue; }
+
+	void operator+=( int add )		{ THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, add * sizeof(T) ); }
+	void operator-=( int subtract )	{ operator+=( -subtract ); }
+
+	// Atomic add is like += except it returns the previous value as its return value
+	T *AtomicAdd( int add ) { return ( T * ) THREADINTERLOCKEDEXCHANGEADD( (int32 *)&m_value, add * sizeof(T) ); }
+
+	T *operator+( int rhs ) const		{ return m_value + rhs; }
+	T *operator-( int rhs ) const		{ return m_value - rhs; }
+	T *operator+( unsigned rhs ) const	{ return m_value + rhs; }
+	T *operator-( unsigned rhs ) const	{ return m_value - rhs; }
+	size_t operator-( T *p ) const		{ return m_value - p; }
+	size_t operator-( const CInterlockedPtr<T> &p ) const	{ return m_value - p.m_value; }
+
+private:
+	T * volatile m_value;
+
+#undef THREADINTERLOCKEDEXCHANGEADD
+};
+#endif
 
 
 //-----------------------------------------------------------------------------
@@ -760,6 +987,12 @@ public:
 	// when it is expected that the current thread owns the mutex
 	//------------------------------------------------------
 	bool AssertOwnedByCurrentThread();
+
+	//------------------------------------------------------
+	// On windows with THREAD_MUTEX_TRACING_ENABLED defined, this returns
+	// true if the mutex is owned by the current thread.
+	//------------------------------------------------------
+	bool IsOwnedByCurrentThread_DebugOnly();
 
 	//------------------------------------------------------
 	// Enable tracing to track deadlock problems
@@ -865,7 +1098,7 @@ public:
 			Lock( threadId, nSpinSleepTime );
 		}
 #ifdef _DEBUG
-		if ( m_ownerID != ThreadGetCurrentId() )
+		if ( m_ownerID != (int32)ThreadGetCurrentId() )
 			DebuggerBreak();
 
 		if ( m_depth == INT_MAX )
@@ -882,7 +1115,7 @@ public:
 	void Unlock() volatile
 	{
 #ifdef _DEBUG
-		if ( m_ownerID != ThreadGetCurrentId() )
+		if ( m_ownerID != (int32)ThreadGetCurrentId() )
 			DebuggerBreak();
 
 		if ( m_depth <= 0 )
@@ -1101,10 +1334,14 @@ template<typename T> T strip_cv_quals_for_mutex(volatile T&);
 template<typename T> T strip_cv_quals_for_mutex(const volatile T&);
 
 #define AUTO_LOCK( mutex ) \
-    AUTO_LOCK_( typeof(::strip_cv_quals_for_mutex(mutex)), mutex )
+	AUTO_LOCK_( decltype(::strip_cv_quals_for_mutex(mutex)), mutex )
+
+#elif defined( __clang__ )
+#define AUTO_LOCK( mutex ) \
+	AUTO_LOCK_( typename CAutoLockTypeDeducer<sizeof(mutex)>::Type_t, mutex )
 #else
 #define AUTO_LOCK( mutex ) \
-    AUTO_LOCK_( CAutoLockTypeDeducer<sizeof(mutex)>::Type_t, mutex )
+	AUTO_LOCK_( CAutoLockTypeDeducer<sizeof(mutex)>::Type_t, mutex )
 #endif
 
 
@@ -1218,7 +1455,9 @@ public:
 	// amount.  Wait() decreases the count by one on return.
 	//-----------------------------------------------------
 	bool Release(int32 releaseCount = 1, int32 * pPreviousCount = NULL );
+#if defined( _PS3 ) || defined( PLATFORM_POSIX )
 	bool Wait( uint32 dwTimeout = TT_INFINITE );
+#endif
 
 private:
 	CThreadSemaphore(const CThreadSemaphore &);
@@ -1528,7 +1767,7 @@ private:
 	};
 
 	LockInfo_t	m_lockInfo;
-	uint32		m_writerId;
+	ThreadId_t		m_writerId;
 #ifdef REENTRANT_THREAD_SPIN_RW_LOCK
 	int			m_iWriteDepth;
 	uint32		pad;
@@ -1615,21 +1854,7 @@ public:
 	//-----------------------------------------------------
 
 	// Start thread running  - error if already running
-	enum ThreadPriorityEnum_t
-	{
-#ifdef _PS3
-		PRIORITY_NORMAL  = 1001,
-		PRIORITY_HIGH    = 100,
-		PRIORITY_LOW     = 2001,
-		PRIORITY_DEFAULT = 1001
-#else
-		PRIORITY_DEFAULT = 0,//THREAD_PRIORITY_NORMAL,
-		PRIORITY_NORMAL  = 0,//THREAD_PRIORITY_NORMAL,
-		PRIORITY_HIGH    = 1,//THREAD_PRIORITY_ABOVE_NORMAL,
-		PRIORITY_LOW     = -1//THREAD_PRIORITY_BELOW_NORMAL
-#endif
-	};
-	virtual bool Start( unsigned nBytesStack = 0, ThreadPriorityEnum_t nPriority = PRIORITY_DEFAULT );
+	virtual bool Start( unsigned nBytesStack = 0, ThreadPriorityEnum_t nPriority = TP_PRIORITY_DEFAULT );
 
 	// Returns true if thread has been created and hasn't yet exited
 	bool IsAlive();
@@ -1720,8 +1945,11 @@ protected:
 	static void* ThreadProc( void * pv );
 	typedef void* (*ThreadProc_t)( void * pv );
 #endif
+	static void ThreadProcRunWithMinidumpHandler( void *pv );
 
 	virtual ThreadProc_t GetThreadProc();
+	virtual bool IsThreadRunning();
+
 	CThreadMutex m_Lock;
 	CThreadEvent m_ExitEvent;	// Set right before the thread's function exits.
 
@@ -1761,7 +1989,7 @@ private:
 	//EAPS3 Event to indicate that a thread has terminated. This helps with the replacing of WaitForMultipleObjects
 	//      on the PS3, since it waits for a thread to finish.
 	CThreadEvent		m_threadEnd;
-#elif defined(_POSIX)
+#elif defined(POSIX)
 	pthread_t m_threadId;
 	volatile pthread_t	m_threadZombieId;
 #endif
@@ -1777,6 +2005,31 @@ private:
 #ifdef _PS3
 #include "threadtools.inl"
 #endif
+
+//-----------------------------------------------------------------------------
+//
+// A helper class to let you sleep a thread for memory validation, you need to handle
+//	 m_bSleepForValidate in your ::Run() call and set m_bSleepingForValidate when sleeping
+//
+//-----------------------------------------------------------------------------
+class PLATFORM_CLASS CValidatableThread : public CThread
+{
+public:
+	CValidatableThread()
+	{
+		m_bSleepForValidate = false;
+		m_bSleepingForValidate = false;
+	}
+
+#ifdef DBGFLAG_VALIDATE
+	virtual void SleepForValidate() { m_bSleepForValidate = true; }
+	bool BSleepingForValidate() { return m_bSleepingForValidate; }
+	virtual void WakeFromValidate() { m_bSleepForValidate = false; }
+#endif
+protected:
+	bool m_bSleepForValidate;
+	bool m_bSleepingForValidate;
+};
 
 //-----------------------------------------------------------------------------
 // Simple thread class encompasses the notion of a worker thread, handing
@@ -1962,7 +2215,7 @@ inline void CThreadMutex::Lock()
 	#if defined( THREAD_MUTEX_TRACING_ENABLED )
 		uint thisThreadID = ThreadGetCurrentId();
 		if ( m_bTrace && m_currentOwnerID && ( m_currentOwnerID != thisThreadID ) )
-			Msg( _T( "Thread %u about to wait for lock %x owned by %u\n" ), ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
+			Msg( _T( "Thread %u about to wait for lock %p owned by %u\n" ), ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
 	#endif
 
 		LockSilent();
@@ -1973,7 +2226,7 @@ inline void CThreadMutex::Lock()
 			// we now own it for the first time.  Set owner information
 			m_currentOwnerID = thisThreadID;
 			if ( m_bTrace )
-				Msg( _T( "Thread %u now owns lock 0x%x\n" ), m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
+				Msg( _T( "Thread %u now owns lock 0x%p\n" ), m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
 		}
 		m_lockCount++;
 	#endif
@@ -1997,7 +2250,7 @@ inline void CThreadMutex::Unlock()
 		if (m_lockCount == 0)
 		{
 			if ( m_bTrace )
-				Msg( _T( "Thread %u releasing lock 0x%x\n" ), m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
+				Msg( _T( "Thread %u releasing lock 0x%p\n" ), m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
 			m_currentOwnerID = 0;
 		}
 	#endif
@@ -2035,11 +2288,20 @@ inline bool CThreadMutex::AssertOwnedByCurrentThread()
 #ifdef _WIN32
 	if (ThreadGetCurrentId() == m_currentOwnerID)
 		return true;
-	AssertMsg3( 0, "Expected thread %u as owner of lock 0x%x, but %u owns", ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
+	AssertMsg3( 0, "Expected thread %u as owner of lock 0x%p, but %u owns", ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
 	return false;
 #elif defined( _PS3 )
 		return true;
 #endif
+#else
+	return true;
+#endif
+}
+
+inline bool CThreadMutex::IsOwnedByCurrentThread_DebugOnly()
+{
+#if defined ( THREAD_MUTEX_TRACING_ENABLED ) && defined ( _WIN32 )
+	return ThreadGetCurrentId() == m_currentOwnerID;
 #else
 	return true;
 #endif

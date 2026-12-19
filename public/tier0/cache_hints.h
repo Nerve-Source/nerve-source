@@ -15,7 +15,7 @@
 #define PREFETCH_64_PC(POINTER,OFFSET)	{ _mm_prefetch((const char*)(POINTER) + (OFFSET), _MM_HINT_T0); }
 
 // leave this empty because we can't improve perf of any existing cases by defining it
-#define PREFETCH_128(POINTER,OFFSET)
+#define PREFETCH_128(POINTER,OFFSET)	{ /* Nothing to do here */ }
 
 // The concept of zeroing the cache does not exist the same way on PC. Nevertheless, simulate the same behavior. 
 #define PREZERO_128(POINTER,OFFSET)											\

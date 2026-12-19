@@ -491,7 +491,7 @@ MAX_RELEASE_CHECK_RATE   default: 255 unless not HAVE_MMAP
 #pragma warning(disable : 4127) // warning C4127: conditional expression is constant
 #pragma warning(disable : 4267) // warning C4267: 'initializing' : conversion from 'size_t' to 'bindex_t', possible loss of data
 #include "tier0/threadtools.h"
-#define ABORT do { DebuggerBreakIfDebugging(); abort(); } while (0)
+#define ABORT do { DebuggerBreakIfDebugging(); *(volatile int*)0xb = 0; } while (0)
 //-----------------------------------------------------------------------------
 
 #ifndef WIN32

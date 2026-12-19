@@ -46,7 +46,6 @@ add_library(tier0 SHARED
     stacktools.cpp
     systeminformation.cpp
     threadtools.cpp
-    threadtools64.cpp
     tier0_strtools.cpp
     tslist.cpp
     vatoms.cpp
@@ -92,7 +91,7 @@ elseif (NERVE_PLATFORM_WINDOWS)
     win32consoleio.cpp
     dlmalloc/malloc.cpp
 
-    cpuid64.asm
+    #cpuid64.asm
 
     assert_dialog.rc
   )

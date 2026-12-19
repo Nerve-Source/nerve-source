@@ -22,6 +22,19 @@ char *GetCommandLine();
 #include "tier0/threadtools.h"
 #include "tier0/icommandline.h"
 
+#if defined( LINUX ) || defined( OSX )
+#include <dlfcn.h>
+#endif
+
+#if defined( LINUX ) || defined( USE_SDL )
+// We lazily load the SDL shared object, and only reference functions if it's
+// available, so this can be included on the dedicated server too.
+#include "SDL.h"
+
+typedef int ( SDLCALL FUNC_SDL_ShowMessageBox )( const SDL_MessageBoxData *messageboxdata, int *buttonid );
+typedef SDL_Window* ( SDLCALL FUNC_SDL_GetKeyboardFocus )();
+#endif
+
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
@@ -58,6 +71,7 @@ static HINSTANCE g_hTier0Instance = 0;
 #endif
 
 static bool g_bAssertsEnabled = true;
+static bool g_bAssertDialogEnabled = true;
 
 static CAssertDisable *g_pAssertDisables = NULL;
 
@@ -359,6 +373,31 @@ PLATFORM_INTERFACE void SetAllAssertsDisabled( bool bAssertsDisabled )
 }
 
 
+// provides access to the global that turns asserts on and off
+PLATFORM_INTERFACE bool IsAssertDialogDisabled()
+{
+	return !g_bAssertDialogEnabled;
+}
+
+PLATFORM_INTERFACE void SetAssertDialogDisabled( bool bAssertDialogDisabled )
+{
+	g_bAssertDialogEnabled = !bAssertDialogDisabled;
+}
+
+#if defined( LINUX ) || ( defined( USE_SDL ) && defined( OSX ) )
+SDL_Window *g_SDLWindow = NULL;
+
+PLATFORM_INTERFACE void SetAssertDialogParent( struct SDL_Window *window )
+{
+	g_SDLWindow = window;
+}
+
+PLATFORM_INTERFACE struct SDL_Window * GetAssertDialogParent()
+{
+	return g_SDLWindow;
+}
+#endif
+
 PLATFORM_INTERFACE bool ShouldUseNewAssertDialog()
 {
 	static bool bMPIWorker = ( _tcsstr( Plat_GetCommandLine(), _T("-mpi_worker") ) != NULL );
@@ -534,37 +573,126 @@ PLATFORM_INTERFACE bool DoNewAssertDialog( const tchar *pFilename, int line, con
 		// ignore the assert
 	}
 
+#elif defined( _WIN32 )
+
+if ( !g_hTier0Instance || !ThreadInMainThread() )
+{
+	int result = MessageBox( NULL,  pExpression, "Assertion Failed", MB_SYSTEMMODAL | MB_CANCELTRYCONTINUE );
+
+	if ( result == IDCANCEL )
+	{
+		IgnoreAssertsNearby( 0 );
+	}
+	else if ( result == IDCONTINUE )
+	{
+		g_bBreak = true;
+	}
+}
+else
+{
+	HWND hParentWindow = FindLikelyParentWindow();
+
+	DialogBox( g_hTier0Instance, MAKEINTRESOURCE( IDD_ASSERT_DIALOG ), hParentWindow, AssertDialogProc );
+}
+
+#elif defined( LINUX ) || defined( USE_SDL )
+
+	#define COLOR_YELLOW 	"\033[1;33m"
+	#define COLOR_GREEN 	"\033[1;32m"
+	#define COLOR_RED 		"\033[1;31m"
+	#define COLOR_END		"\033[0m"
+	fprintf(stderr, COLOR_YELLOW "ASSERT: " COLOR_RED "%s" COLOR_GREEN ":%i:" COLOR_RED "%s" COLOR_END "\n", pFilename, line, pExpression);
+	
+
+	static FUNC_SDL_ShowMessageBox *pfnSDLShowMessageBox = NULL;
+    static FUNC_SDL_GetKeyboardFocus *pfnSDLGetKeyboardFocus = NULL;
+	if( getenv( "GAME_ASSERT_DIALOG" ) && !pfnSDLShowMessageBox )
+	{
+#if defined( WIN32 )
+        HMODULE ret = LoadLibrary( "SDL2.lib" );
+
+        pfnSDLShowMessageBox = ( FUNC_SDL_ShowMessageBox * )GetProcAddress( ret, "SDL_ShowMessageBox" );
+        pfnSDLGetKeyboardFocus = ( FUNC_SDL_GetKeyboardFocus * )GetProcAddress( ret, "SDL_GetKeyboardFocus" );
+#else
+
+#if defined( OSX )
+        void *ret = dlopen( "libSDL2-2.0.0.dylib", RTLD_LAZY );
+#else
+        void *ret = dlopen( "libSDL2-2.0.so.0", RTLD_LAZY );
+#endif
+
+        pfnSDLShowMessageBox = ( FUNC_SDL_ShowMessageBox * )dlsym( ret, "SDL_ShowMessageBox" );
+        pfnSDLGetKeyboardFocus = ( FUNC_SDL_GetKeyboardFocus * )dlsym( ret, "SDL_GetKeyboardFocus" );
+#endif
+    }
+
+	if( pfnSDLShowMessageBox )
+	{
+		int buttonid;
+		char text[ 4096 ];
+		SDL_MessageBoxData messageboxdata = { 0 };
+		const char *DefaultAction = Plat_IsInDebugSession() ? "Break" : "Corefile";
+		SDL_MessageBoxButtonData buttondata[] =
+		{
+			{ SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT,	IDC_BREAK,			DefaultAction			},
+			{ SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT,	IDC_IGNORE_THIS,	"Ignore"				},
+			{ 0,										IDC_IGNORE_FILE,	"Ignore This File"		},
+			{ 0,										IDC_IGNORE_ALWAYS,	"Always Ignore"			},
+			{ 0,										IDC_IGNORE_ALL,		"Ignore All Asserts"	},
+		};
+
+		_snprintf( text, sizeof( text ), "File: %s\nLine: %i\nExpr: %s\n", pFilename, line, pExpression );
+		text[ sizeof( text ) - 1 ] = 0;
+
+		messageboxdata.window = g_SDLWindow;
+		messageboxdata.title = "Assertion Failed";
+		messageboxdata.message = text;
+		messageboxdata.numbuttons = ARRAYSIZE( buttondata );
+		messageboxdata.buttons = buttondata;
+
+		int Ret = ( *pfnSDLShowMessageBox )( &messageboxdata, &buttonid );
+		if( Ret == -1 )
+		{
+			buttonid = IDC_BREAK;
+		}
+
+		switch( buttonid )
+		{
+		default:
+		case IDC_BREAK:
+			// Break on this Assert
+			g_bBreak = true;
+			break;
+		case IDC_IGNORE_THIS:
+			// Ignore this Assert once
+			break;
+        case IDC_IGNORE_FILE:
+			IgnoreAssertsInCurrentFile();
+			break;
+		case IDC_IGNORE_ALWAYS:
+			// Ignore this Assert from now on
+			IgnoreAssertsNearby( 0 );
+			break;
+		case IDC_IGNORE_ALL:
+			// Ignore all Asserts from now on
+			g_bAssertsEnabled = false;
+			break;
+		}
+	}
+	else if ( getenv( "RAISE_ON_ASSERT" ) )
+	{
+		g_bBreak = true;
+	}
 
 #elif defined( POSIX )
 
 	fprintf(stderr, "%s %i %s\n", pFilename, line, pExpression);
 	if ( getenv( "RAISE_ON_ASSERT" ) )
 	{
-		DebuggerBreak();
 		g_bBreak = true;
 	}
 
-#elif defined( _WIN32 )
 
-	if ( !g_hTier0Instance || !ThreadInMainThread() )
-	{
-		int result = MessageBox( NULL,  pExpression, "Assertion Failed", MB_SYSTEMMODAL | MB_CANCELTRYCONTINUE );
-
-		if ( result == IDCANCEL )
-		{
-			IgnoreAssertsNearby( 0 );
-		}
-		else if ( result == IDCONTINUE )
-		{
-			g_bBreak = true;
-		}
-	}
-	else
-	{
-		HWND hParentWindow = FindLikelyParentWindow();
-
-		DialogBox( g_hTier0Instance, MAKEINTRESOURCE( IDD_ASSERT_DIALOG ), hParentWindow, AssertDialogProc );
-	}
 
 #endif
 

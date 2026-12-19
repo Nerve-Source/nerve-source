@@ -51,6 +51,7 @@ add_library(tier1 STATIC
     rangecheckedvar.cpp
     splitstring.cpp
     stringpool.cpp
+    strtools_unicode.cpp
     strtools.cpp
     tier1_logging.cpp
     tier1.cpp

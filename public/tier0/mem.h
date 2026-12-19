@@ -46,5 +46,6 @@ MEM_INTERFACE void ZeroMemory( void *mem, size_t length );
 //Only works with USE_MEM_DEBUG and memory allocation call stack tracking enabled.
 MEM_INTERFACE int GetAllocationCallStack( void *mem, void **pCallStackOut, int iMaxEntriesOut );
 
+MEM_INTERFACE void MemOutOfMemory( size_t nBytesAttempted );
 
 #endif /* TIER0_MEM_H */

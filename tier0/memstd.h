@@ -1,6 +1,7 @@
 //-----------------------------------------------------------------------------
 // NOTE! This should never be called directly from leaf code
 // Just use new,delete,malloc,free etc. They will call into this eventually
+// Note: we might want to move to Large Page memory for servers (GC). See https://msdn.microsoft.com/en-us/library/windows/desktop/aa366720(v=vs.85).aspx
 //-----------------------------------------------------------------------------
 #include "pch_tier0.h"
 
@@ -39,28 +40,40 @@
 
 #define MIN_SBH_BLOCK	8
 #define MIN_SBH_ALIGN	8
+#ifdef PLATFORM_WINDOWS_PC64
+#define MAX_SBH_BLOCK	(16*1024*1024)
+#define SBH_BLOCK_LOOKUP_GRANULARITY 4
+#else
 #define MAX_SBH_BLOCK	2048
-#define MAX_POOL_REGION (4*1024*1024)
+#define SBH_BLOCK_LOOKUP_GRANULARITY 2
+#endif
+//#define MAX_POOL_REGION (4*1024*1024)
+
+#if defined( PLATFORM_WINDOWS_PC64 )
+#define SBH_LARGE_MEM 1
+#endif
 
 
+
+#ifdef PLATFORM_WINDOWS_PC64
+#define NUM_POOLS		47 // block sizes are more granular on 64-bit
+#else
 #define NUM_POOLS		42
+#endif
 
 #if defined( _WIN32 ) || defined( _PS3 )
-// FIXME: Disable small block heap on win64 for now; it's busted because
-// it's expecting SLIST_HEADER to look different than it does on win64
-#if !defined( PLATFORM_WINDOWS_PC64 )
+// Small block heap on win64 is expecting SLIST_HEADER to look different than it does on win64. It was disabled for a long time because of this.
 #define MEM_SBH_ENABLED 1
 #endif
-#endif
 
-#if !defined(_CERT) && ( defined(_X360) || defined(_PS3) )
+#if !defined(_CERT) && ( defined(_X360) || defined(_PS3) || defined( PLATFORM_WINDOWS_PC64 ) || DEVELOPMENT_ONLY )
 #define TRACK_SBH_COUNTS
 #endif
 
 #if defined(_X360)
 
 // 360 uses a 48MB primary (physical) SBH and 10MB secondary (virtual) SBH, with no fallback
-#define MBYTES_PRIMARY_SBH 48
+#define MBYTES_PRIMARY_SBH 32
 #define MEMALLOC_USE_SECONDARY_SBH
 #define MBYTES_SECONDARY_SBH 10
 #define MEMALLOC_NO_FALLBACK
@@ -70,13 +83,25 @@
 // PS3 uses just a 32MB SBH - this was enough to avoid overflow when Portal 2 shipped.
 // NOTE: when Steam uses the game's tier0 allocator (see memalloc.h), we increase the size
 //       of the SBH and MBH (see memstd.cpp) to accommodate those extra allocations.
-#define MBYTES_PRIMARY_SBH ( 32 + MBYTES_STEAM_SBH_USAGE )
+#define MBYTES_PRIMARY_SBH ( 34 + MBYTES_STEAM_SBH_USAGE )
 #define MEMALLOC_NO_FALLBACK
 
 #else // _X360 | _PS3
 
-// Other platforms use a 48MB primary SBH and a (32MB) fallback SBH
-#define MBYTES_PRIMARY_SBH 48
+#ifdef PLATFORM_WINDOWS_PC64
+// in 64-bit server , with huge pages and many pools, we need a lot to start with, otherwise we'll start falling into fallback SBH right away
+#define MBYTES_PRIMARY_SBH 256
+#else
+
+// CSGO is using around 214 MB SBH when loading into dz_blacksite and releases some memory later
+// You can test different SBH sizes by running with -forcesbhsizemb 224, playing a few games
+// and making sure that you don't get DRASTIC MEMORY OVERFLOW message in debug output / file
+// We give some additional slack for accessing inventory and party systems while in a map and hope
+// to avoid expensive compact activity upon failed allocations
+#define MBYTES_PRIMARY_SBH 224
+// Disabling fallback heap since we tend to run out of address space on 32-bit systems, this saves us 32MB of memory address ranges
+#define MEMALLOC_NO_FALLBACK
+#endif
 
 #endif // _X360 | _PS3
 
@@ -112,7 +137,7 @@ public:
 	void *Alloc();
 	void Free( void *p );
 	int CountFreeBlocks();
-	int GetCommittedSize();
+	size_t GetCommittedSize();
 	int CountCommittedBlocks();
 	int CountAllocatedBlocks();
 	size_t Compact( bool bIncremental );
@@ -148,10 +173,11 @@ private:
 		CAllocator			m_Allocator;
 		CTSListBase			m_FreePages;
 		CThreadSpinRWLock	m_Lock;
-		PageStatus_t		m_PageStatus[CAllocator::TOTAL_BYTES/CAllocator::BYTES_PAGE];
+		size_t				m_numPages;
 		byte *				m_pNextBlock;
 		byte *				m_pBase;
 		byte *				m_pLimit;
+		PageStatus_t		m_PageStatus[ 114688 ]; // This is sufficient to hold pages for SBH sized up to 1,792 MB (almost 2GB) in 32-bit SBH with 16 Kb pages; or up to 56Gb worth of data in 64-bit GC with fixed-size allocator with 512Kb pages
 	};
 
 	static int PageSort( const void *p1, const void *p2 ) ;
@@ -168,6 +194,8 @@ private:
 	unsigned				m_nCommittedPages;
 
 	CThreadFastMutex		m_CommitMutex;
+
+	CInterlockedInt			m_nIsCompact;
 
 #ifdef TRACK_SBH_COUNTS
 	CInterlockedInt			m_nFreeBlocks;
@@ -196,10 +224,11 @@ public:
 	void *Realloc( void *p, size_t nBytes );
 	void Free( void *p );
 	size_t GetSize( void *p );
-	void DumpStats( const char *pszTag, FILE *pFile = NULL );
+	void DumpStats( const char *pszTag, FILE *pFile = NULL, IMemAlloc::DumpStatsFormat_t nFormat = IMemAlloc::FORMAT_TEXT );
 	void Usage( size_t &bytesCommitted, size_t &bytesAllocated );
 	size_t Compact( bool bIncremental );
 	bool Validate();
+	void InitPools( const uint *pSizes );
 
 	enum
 	{
@@ -214,7 +243,7 @@ private:
 	CPool *FindPool( void *p );
 
 	// Map size to a pool address to a pool
-	CPool *m_PoolLookup[MAX_SBH_BLOCK >> 2];
+	CPool *m_PoolLookup[ MAX_SBH_BLOCK >> SBH_BLOCK_LOOKUP_GRANULARITY ];
 	CPool m_Pools[NUM_POOLS];
 
 	SharedData_t *m_pSharedData;
@@ -240,6 +269,7 @@ public:
 #endif
 	void  InternalFree( void *pMem );
 
+	size_t InternalCompact( bool bSmallBlockOnly );
 	void CompactOnFail();
 
 	// Release versions
@@ -285,7 +315,7 @@ public:
 	virtual int heapchk();
 
 	virtual void DumpStats();
-	virtual void DumpStatsFileBase( char const *pchFileBase );
+	virtual void DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat = FORMAT_TEXT ) OVERRIDE;
 	virtual size_t ComputeMemoryUsedBy( char const *pchSubStr );
 	virtual void GlobalMemoryStatus( size_t *pUsedMemory, size_t *pFreeMemory );
 
@@ -323,8 +353,13 @@ public:
 	public:
 		enum
 		{
+#if SBH_LARGE_MEM
+			BYTES_PAGE			= ( 16 * 1024 * 1024 ),
+			TOTAL_BYTES			= ( 1ull * 1024 * 1024 * 1024 ),
+#else
 			BYTES_PAGE			= (64*1024),
 			TOTAL_BYTES			= (32*1024*1024),
+#endif
 			MIN_RESERVE_PAGES	= 4,
 		};
 
@@ -340,7 +375,11 @@ public:
 #endif
 		}
 
-		bool IsVirtual()
+		inline size_t GetTotalBytes() const { return TOTAL_BYTES; }
+		inline size_t GetNumPages() const { return TOTAL_BYTES/BYTES_PAGE; }
+		inline size_t GetMinReservePages() const { return MIN_RESERVE_PAGES; }
+
+		static bool IsVirtual()
 		{
 			return true;
 		}
@@ -376,11 +415,21 @@ public:
 	public:
 		enum
 		{
+#if SBH_LARGE_MEM
+			BYTES_PAGE			= ( 16 * 1024 * 1024 ), // use really coarse pages on 64-bit GC
+#else
 			BYTES_PAGE			= (16*1024),
-			TOTAL_BYTES			= (SIZE_MB*1024*1024),
-			MIN_RESERVE_PAGES	= TOTAL_BYTES/BYTES_PAGE,
+#endif
 		};
 
+	private:
+		// Private info:
+		enum
+		{
+			TOTAL_BYTES			= (SIZE_MB*1024*1024),
+		};
+
+	public:
 		byte *AllocatePoolMemory()
 		{
 #ifdef _WIN32
@@ -388,7 +437,14 @@ public:
 			if ( bPhysical )
 				return (byte *)XPhysicalAlloc( TOTAL_BYTES, MAXULONG_PTR, 4096, PAGE_READWRITE | MEM_16MB_PAGES );
 #endif
-			return (byte *)VirtualAlloc( NULL, TOTAL_BYTES, VA_COMMIT_FLAGS, PAGE_READWRITE );
+			size_t numBytesToAllocate = TOTAL_BYTES;
+			if ( bPhysical )
+			{
+				// Allow command line override
+				extern size_t g_nSBHOverride;
+				numBytesToAllocate = g_nSBHOverride;
+			}
+			return (byte *)VirtualAlloc( NULL, numBytesToAllocate, VA_COMMIT_FLAGS, PAGE_READWRITE );
 #elif defined( _PS3 )
 			// TODO: release this section on shutdown (use GetMemorySectionForAddress)
 			extern IVirtualMemorySection * VirtualMemoryManager_AllocateVirtualMemorySection( size_t numMaxBytes );
@@ -403,7 +459,21 @@ public:
 #endif
 		}
 
-		bool IsVirtual()
+		inline size_t GetTotalBytes() const
+		{
+			if ( bPhysical )
+			{
+				// Allow command line override
+				extern size_t g_nSBHOverride;
+				return g_nSBHOverride;
+			}
+			else
+				return TOTAL_BYTES;
+		}
+		inline size_t GetNumPages() const { return GetTotalBytes()/BYTES_PAGE; }
+		inline size_t GetMinReservePages() const { return GetNumPages(); }
+
+		static bool IsVirtual()
 		{
 			return false;
 		}

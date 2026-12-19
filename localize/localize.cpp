@@ -26,6 +26,8 @@
 #include "tier1/utlrbtree.h"
 #include "tier1/utlsymbol.h"
 #include "tier1/utlstring.h"
+#include "tier1/strtools.h"
+#include "tier1/fmtstr.h"
 #include "unicodefilehelpers.h"
 #include "tier0/icommandline.h"
 #include "byteswap.h"
@@ -42,6 +44,13 @@
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
+
+///
+/// [samuelfzormeister]: This code was imported from the CS:GO 2019 pile since I don't actually have/know of
+///						 a repo-wide source code leak.
+///
+
+#define V_ARRAYSIZE(array) (sizeof(array) / sizeof(typeof(array[0])))
 
 #define MAX_LOCALIZED_CHARS	4096
 

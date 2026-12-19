@@ -41,9 +41,12 @@
 	#include <sys/fcntl.h>
 	#include <sys/unistd.h>
 	#define sem_unlink( arg )
+	#define OS_TO_PTHREAD(x) (x)
 #else
 	#define pthread_yield pthread_yield_np
 	#include <mach/thread_act.h>
+	#include <mach/mach.h>
+	#define OS_TO_PTHREAD(x) pthread_from_mach_thread_np( x )
 #endif // !OSX
 
 #endif
@@ -51,6 +54,7 @@
 #ifndef _PS3
 #include <memory.h>
 #endif
+#include "tier0/minidump.h"
 #include "tier0/threadtools.h"
 #include "tier0/dynfunction.h"
 
@@ -60,8 +64,7 @@
 
 #include <map>
 
-/// [samuelfzormeister]: I have a feeling the above memory.h include meant the C++ file. Unsure.
-#include <memory>
+#include "tier0/vprof_telemetry.h"
 
 // Must be last header...
 #include "tier0/memdbgon.h"
@@ -70,6 +73,11 @@
 #include "ps3/ps3_win32stubs.h"
 #define NEW_WAIT_FOR_MULTIPLE_OBJECTS
 bool gbCheckNotMultithreaded = true;
+
+extern "C" void(*g_pfnPushMarker)( const char * pName );
+extern "C" void(*g_pfnPopMarker)();
+
+
 #endif
 
 #define THREADS_DEBUG 1
@@ -94,7 +102,7 @@ const int MAX_THREAD_IDS = 128;
 
 static volatile bool s_bThreadIDAllocated[MAX_THREAD_IDS];
 
-#ifdef LINUX
+#if defined(_LINUX) && defined(DEDICATED)
 
 DLL_CLASS_EXPORT __thread int g_nThreadID;
 
@@ -198,7 +206,7 @@ static void* ThreadProcConvert( void *pParam )
 	delete ((ThreadProcInfo_t *)pParam);
 	unsigned nRet = (*info.pfnThread)(info.pParam);
 	FreeThreadID();
-	return ( void * ) nRet;
+	return ( void * ) (uintp) nRet;
 }
 #endif
 
@@ -395,7 +403,7 @@ ThreadHandle_t * CreateTestThreads( ThreadFunc_t fnThread, int numThreads, int n
 
 void JoinTestThreads( ThreadHandle_t *pHandles )
 {
-	int nCount = POINTER_TO_INT( pHandles[-1] );
+	int nCount = POINTER_TO_INT( (uintp)pHandles[-1] );
 // 	printf("Joining test threads @%p[%d]:\n", pHandles, nCount );
 // 	for( int i = 0; i < nCount; ++i )
 // 	{
@@ -417,7 +425,7 @@ ThreadHandle_t CreateSimpleThread( ThreadFunc_t pfnThread, void *pParam, unsigne
 {
 #ifdef PLATFORM_WINDOWS
 	DWORD threadID;
-	HANDLE hThread = (HANDLE)CreateThread( NULL, stackSize, ThreadProcConvert, new ThreadProcInfo_t( pfnThread, pParam ), 0, &threadID );
+	HANDLE hThread = (HANDLE)CreateThread( NULL, stackSize, ThreadProcConvert, new ThreadProcInfo_t( pfnThread, pParam ), stackSize ? STACK_SIZE_PARAM_IS_A_RESERVATION : 0, &threadID );
 	AddThreadHandleToIDMap( hThread, threadID );
 	return (ThreadHandle_t)hThread;
 #elif PLATFORM_PS3
@@ -462,6 +470,18 @@ bool ReleaseThreadHandle( ThreadHandle_t hThread )
 //
 //-----------------------------------------------------------------------------
 
+// Offer a context switch. Under Win32, equivalent to Sleep(0)
+void ThreadYield()
+{
+#ifdef PLATFORM_WINDOWS
+	::Sleep( 0 );
+#elif defined( PLATFORM_POSIX )
+	pthread_yield();
+#else
+#error Unimplemented platform
+#endif // PLATFORM_WINDOWS/PLATFORM_POSIX
+}
+
 void ThreadSleep(unsigned nMilliseconds)
 {
 #ifdef _WIN32
@@ -484,7 +504,8 @@ void ThreadSleep(unsigned nMilliseconds)
 	if( nMilliseconds == 0 )
 	{
 		// sys_ppu_thread_yield doesn't seem to function properly, so sleep instead.
-		sys_timer_usleep( 60 );
+//		sys_timer_usleep( 60 );
+		sys_ppu_thread_yield();
 	}
 	else
 	{
@@ -494,6 +515,23 @@ void ThreadSleep(unsigned nMilliseconds)
    usleep( nMilliseconds * 1000 ); 
 #endif
 }
+
+//-----------------------------------------------------------------------------
+void ThreadNanoSleep(unsigned ns)
+{
+#ifdef _WIN32
+	// ceil
+	Sleep( ( ns + 999 ) / 1000 );
+#elif PLATFORM_PS3
+	sys_timer_usleep( ns );
+#elif defined(POSIX)
+	struct timespec tm;
+	tm.tv_sec = 0;
+	tm.tv_nsec = ns;
+	nanosleep( &tm, NULL ); 
+#endif
+}
+
 
 //-----------------------------------------------------------------------------
 
@@ -531,6 +569,40 @@ ThreadHandle_t ThreadGetCurrentHandle()
 	Assert(0);
 	DebuggerBreak();
 	return 0;
+#endif
+}
+
+// On PS3, this will return true for zombie threads
+bool ThreadIsThreadIdRunning( ThreadId_t uThreadId )
+{
+#ifdef _WIN32
+	bool bRunning = true;
+	HANDLE hThread = ::OpenThread( THREAD_QUERY_INFORMATION , false, uThreadId );
+	if ( hThread )
+	{
+		DWORD dwExitCode;
+		if( !::GetExitCodeThread( hThread, &dwExitCode ) || dwExitCode != STILL_ACTIVE )
+			bRunning = false;
+
+		CloseHandle( hThread );
+	}
+	else
+	{
+		bRunning = false;
+	}
+	return bRunning;
+#elif defined( _PS3 )
+
+	// will return CELL_OK for zombie threads
+	int priority;
+	return (sys_ppu_thread_get_priority( uThreadId, &priority ) == CELL_OK );
+
+#elif defined(POSIX)
+	int iResult = pthread_kill( OS_TO_PTHREAD(uThreadId), 0 );
+	if ( iResult == 0 )
+		return true;
+
+	return false;
 #endif
 }
 
@@ -601,14 +673,14 @@ void ThreadSetAffinity( ThreadHandle_t hThread, int nAffinityMask )
 //-----------------------------------------------------------------------------
 
 #ifndef _X360
-uint InitMainThread()
+ThreadId_t InitMainThread()
 {
 	ThreadSetDebugName( "MainThrd" );
 
 	return ThreadGetCurrentId();
 }
 
-unsigned long g_ThreadMainThreadID = InitMainThread();
+ThreadId_t g_ThreadMainThreadID = InitMainThread();
 
 bool ThreadInMainThread()
 {
@@ -663,10 +735,25 @@ bool ThreadJoin( ThreadHandle_t hThread, unsigned timeout )
 	return true;
 }
 
+#ifdef RAD_TELEMETRY_ENABLED
+void TelemetryThreadSetDebugName( ThreadId_t id, const char *pszName );
+#endif
+
 //-----------------------------------------------------------------------------
 void ThreadSetDebugName( ThreadHandle_t hThread, const char *pszName )
 {
+	if ( pszName == nullptr )
+		return;
+
 #ifdef WIN32
+
+	const uint cThreadId = LookupThreadIDFromHandle( hThread );
+
+#ifdef RAD_TELEMETRY_ENABLED
+	// Give Telemetry a chance to have pretty names (currently windows only)
+	TelemetryThreadSetDebugName( cThreadId, pszName );
+#endif
+
 	if ( Plat_IsInDebugSession() )
 	{
 #define MS_VC_EXCEPTION 0x406d1388
@@ -682,7 +769,7 @@ void ThreadSetDebugName( ThreadHandle_t hThread, const char *pszName )
 		THREADNAME_INFO info;
 		info.dwType = 0x1000;
 		info.szName = pszName;
-		info.dwThreadID = LookupThreadIDFromHandle( hThread );
+		info.dwThreadID = cThreadId;
 
 		if ( info.dwThreadID != 0 )
 		{
@@ -758,7 +845,8 @@ CThreadSyncObject::CThreadSyncObject()
 		while ( !m_bstaticMutexInitialized )
 		{
 			// sys_ppu_thread_yield doesn't seem to function properly, so sleep instead.
-			sys_timer_usleep( 60 );
+//			sys_timer_usleep( 60 );
+			sys_ppu_thread_yield();
 		}
 	}
 #endif
@@ -879,10 +967,6 @@ bool CThreadSyncObject::Wait( uint32 dwTimeout )
 }
 #endif
 
-#ifdef _WIN32
-#pragma optimize( "", off )	// The compiler optimizer screws up the function below.
-#endif
-
 uint32 CThreadSyncObject::WaitForMultiple( int nObjects, CThreadSyncObject **ppObjects, bool bWaitAll, uint32 dwTimeout )
 {
 #if defined( _WIN32 )
@@ -953,10 +1037,6 @@ uint32 CThreadSyncObject::WaitForMultiple( int nObjects, CThreadSyncObject **ppO
 
 #endif
 }
-
-#ifdef _WIN32
-#pragma optimize( "", on )
-#endif 
 
 uint32 CThreadSyncObject::WaitForMultiple( int nObjects, CThreadSyncObject *pObjects, bool bWaitAll, uint32 dwTimeout )
 {
@@ -1119,7 +1199,7 @@ CThreadEventWaitObject* CThreadEvent::LLLinkNode(CThreadEventWaitObject* list, C
 void CThreadEventWaitObject::Set()
 {
 	*m_pFlag = m_index;
-	sys_semaphore_post(*m_pSemaphore, 1);	
+	sys_semaphore_post(*m_pSemaphore, 1);
 }
 
 //
@@ -1265,7 +1345,7 @@ bool CThreadEvent::Set()
    pthread_mutex_lock( &m_Mutex );
 	m_cSet = 1;
 	m_bWakeForEvent = true;
-    int ret = pthread_cond_signal( &m_Condition );
+    int ret = m_bManualReset ? pthread_cond_broadcast( &m_Condition ) : pthread_cond_signal( &m_Condition );
    pthread_mutex_unlock( &m_Mutex );
    return ret == 0;
 #endif
@@ -1288,6 +1368,8 @@ bool CThreadEvent::Set()
 	   pWaitObject->Set();
 
 	   LLLinkNode(m_pWaitObjectsPool, pWaitObject);
+
+	   g_pfnPopMarker();
 
 	   if (!m_bManualReset)
 	   {
@@ -1382,7 +1464,7 @@ bool CThreadEvent::Wait( uint32 dwTimeout )
 		{
 			// on the PS3, "infinite timeout" is specified by zero, not 
 			// 0xFFFFFFFF, so we need to perform that ternary here.
-#error Untested code:
+//#error Untested code:
 			ret = sys_semaphore_wait( m_Semaphore, timeout == TT_INFINITE ? 0 : timeout * 1000 );
 			Assert( (ret == CELL_OK) || (ret == ETIMEDOUT) );
 			
@@ -1393,7 +1475,7 @@ bool CThreadEvent::Wait( uint32 dwTimeout )
 			countTimeout++;
 			if (countTimeout > 30)
 			{
-				printf("WARNING: possible deadlock in CThreadEvent::Wait() !!!\n");
+			//	printf("WARNING: possible deadlock in CThreadEvent::Wait() !!!\n");
 			}
 		}
 
@@ -1421,7 +1503,6 @@ bool CThreadEvent::Wait( uint32 dwTimeout )
 //////////////////////////////////////////////////////////////
 }
 
-#ifdef _WIN32
 //-----------------------------------------------------------------------------
 //
 // CThreadSemaphore
@@ -1452,6 +1533,42 @@ CThreadSemaphore::CThreadSemaphore( int32 initialValue, int32 maxValue )
 		m_sema_max_val = maxValue;
 		m_semaCount = initialValue;
 	}
+#elif defined( PLATFORM_POSIX )
+
+	int iErr;
+
+	m_bInitalized = false;
+
+	pthread_mutexattr_t Attr;
+	iErr = pthread_mutexattr_init( &Attr );
+	if ( iErr != 0 )
+	{
+		AssertMsg1( false, "%s", strerror( iErr ) );
+		return;
+	}
+
+	iErr = pthread_mutex_init( &m_Mutex, &Attr );
+
+	pthread_mutexattr_destroy( &Attr );
+
+	if ( iErr )
+	{
+		AssertMsg1( false, "%s", strerror( iErr ) );
+		return;
+	}
+
+	iErr = pthread_cond_init( &m_Condition, NULL );
+	if ( iErr != 0 )
+	{
+		pthread_mutex_destroy( &m_Mutex );
+		AssertMsg1( false, "%s", strerror( iErr ) );
+		return;
+	}
+
+	m_cSet = initialValue;
+
+	m_bInitalized = true;
+
 #endif
 }
 
@@ -1535,11 +1652,55 @@ bool CThreadSemaphore::Wait( uint32 dwTimeout )
 #endif
 
 	// sys_ppu_thread_yield doesn't seem to function properly, so sleep instead.
-	sys_timer_usleep( 60 );
+//	sys_timer_usleep( 60 );
+	sys_ppu_thread_yield();
 
 
 
 	return ret == CELL_OK;
+}
+
+#elif defined( PLATFORM_POSIX )
+
+bool CThreadSemaphore::Wait( uint32 dwTimeout )
+{
+#ifdef THREADS_DEBUG
+	AssertUseable();
+#endif
+
+	int rc;
+	if ( ( rc = pthread_mutex_lock( &m_Mutex ) ) )
+	{
+		Assert( 0 );
+		return false;
+	}
+
+	if ( rc )
+	{
+		// Three different possible reasons to return false. Only one of them
+		// should ever actually happen.
+		if ( pthread_mutex_unlock( &m_Mutex ) )
+		{
+			Assert( 0 );
+			return false;
+		}
+
+		if ( rc == ETIMEDOUT ) /* we have a time out */
+			return false;
+
+		Assert( 0 );
+		return false;
+	}
+
+	m_cSet--;
+
+	if ( ( rc = pthread_mutex_unlock( &m_Mutex ) ) )
+	{
+		Assert( 0 );
+		return false;
+	}
+
+	return true;
 }
 
 #endif
@@ -1573,9 +1734,41 @@ bool CThreadSemaphore::Release( int32 releaseCount, int32 *pPreviousCount )
 #endif
 
    return true;
+
+#elif defined( PLATFORM_POSIX )
+
+   int rc;
+   if ( ( rc = pthread_mutex_lock( &m_Mutex ) ) )
+   {
+	   Assert( 0 );
+	   return false;
+   }
+
+   if ( pPreviousCount )
+	   *pPreviousCount = m_cSet;
+   m_cSet += releaseCount;
+
+   if ( ( rc = pthread_mutex_unlock( &m_Mutex ) ) )
+   {
+	   Assert( 0 );
+	   return false;
+   }
+
+   for ( int i = 0; i < releaseCount; ++i )
+   {
+	   if ( ( rc = pthread_cond_signal( &m_Condition ) ) )
+	   {
+		   Assert( 0 );
+		   return false;
+	   }
+   }
+
+   return true;
+
 #endif
 }
 
+#ifdef _WIN32
 //-----------------------------------------------------------------------------
 //
 //-----------------------------------------------------------------------------
@@ -1603,12 +1796,14 @@ bool CThreadFullMutex::Release()
 //
 //-----------------------------------------------------------------------------
 
-#if ( defined(WIN32) || defined(OSX) ) && !defined(PLATFORM_PS3) 
+#if defined( WIN32 ) || defined( _PS3 ) || defined( _OSX ) || ( defined (_LINUX) && !defined(DEDICATED) )
+#if !defined(_PS3)
 namespace GenericThreadLocals
 {
+#endif
 CThreadLocalBase::CThreadLocalBase()
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(_PS3)
 	m_index = TlsAlloc();
 	AssertMsg( m_index != 0xFFFFFFFF, "Bad thread local" );
 	if ( m_index == 0xFFFFFFFF )
@@ -1623,7 +1818,7 @@ CThreadLocalBase::CThreadLocalBase()
 
 CThreadLocalBase::~CThreadLocalBase()
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(_PS3)
 	if ( m_index != 0xFFFFFFFF )
 		TlsFree( m_index );
 	m_index = 0xFFFFFFFF;
@@ -1636,7 +1831,7 @@ CThreadLocalBase::~CThreadLocalBase()
 
 void * CThreadLocalBase::Get() const
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(_PS3)
 	if ( m_index != 0xFFFFFFFF )
 		return TlsGetValue( m_index );
 	AssertMsg( 0, "Bad thread local" );
@@ -1651,7 +1846,7 @@ void * CThreadLocalBase::Get() const
 
 void CThreadLocalBase::Set( void *value )
 {
-#ifdef _WIN32
+#if defined(_WIN32) || defined(_PS3)
 	if (m_index != 0xFFFFFFFF)
 		TlsSetValue(m_index, value);
 	else
@@ -1661,8 +1856,10 @@ void CThreadLocalBase::Set( void *value )
 		AssertMsg( 0, "Bad thread local" );
 #endif
 }
+#if !defined(_PS3)
 } // namespace GenericThreadLocals
-#endif // ( defined(WIN32) || defined(POSIX) ) && !defined(PLATFORM_PS3) 
+#endif
+#endif // ( defined(WIN32) ) 
 //-----------------------------------------------------------------------------
 
 
@@ -1761,13 +1958,11 @@ bool ThreadInterlockedAssignPointerIf( void * volatile *pDest, void *value, void
 }
 #endif
 
+#ifdef COMPILER_MSVC32
 int64 ThreadInterlockedCompareExchange64( int64 volatile *pDest, int64 value, int64 comperand )
 {
 	Assert( (size_t)pDest % 8 == 0 );
 
-#if defined(_WIN64) || defined (_X360)
-	return InterlockedCompareExchange64( pDest, value, comperand );
-#else
 	__asm 
 	{
 		lea esi,comperand;
@@ -1780,8 +1975,8 @@ int64 ThreadInterlockedCompareExchange64( int64 volatile *pDest, int64 value, in
 		mov esi,pDest;
 		lock CMPXCHG8B [esi];			
 	}
-#endif
 }
+#endif
 
 bool ThreadInterlockedAssignIf64(volatile int64 *pDest, int64 value, int64 comperand ) 
 {
@@ -1806,6 +2001,26 @@ bool ThreadInterlockedAssignIf64(volatile int64 *pDest, int64 value, int64 compe
 	}
 #endif
 }
+
+#ifdef _WIN64
+bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, const int128 &comperand )
+{
+	DbgAssert( ( (size_t)pDest % 16 ) == 0 );
+	// Must copy comperand to stack because the intrinsic uses it as an in/out param
+	int64 comperandInOut[2] = { comperand.m128i_i64[0], comperand.m128i_i64[1] };
+
+	// Description:
+	//  The CMPXCHG16B instruction compares the 128-bit value in the RDX:RAX and RCX:RBX registers
+	//  with a 128-bit memory location. If the values are equal, the zero flag (ZF) is set,
+	//  and the RCX:RBX value is copied to the memory location.
+	//  Otherwise, the ZF flag is cleared, and the memory value is copied to RDX:RAX.
+
+	// _InterlockedCompareExchange128: http://msdn.microsoft.com/en-us/library/bb514094.aspx
+	if ( _InterlockedCompareExchange128( ( volatile int64 * )pDest, value.m128i_i64[1], value.m128i_i64[0], comperandInOut ) )
+		return true;
+	return false;
+}
+#endif
 
 #elif defined(GNUC)
 
@@ -1844,16 +2059,7 @@ bool ThreadInterlockedAssignIf( long volatile *pDest, long value, long comperand
 	return __sync_bool_compare_and_swap( pDest, comperand, value );
 }
 
-///
-/// [samuelfzormeister]: This was one of those weird things that I encountered while
-///						 doing my first pass in building the engine. Without this mod,
-///						 libtier0 will error at link declaring that this symbol is missing.
-///
-#if defined( USE_INTRINSIC_INTERLOCKED ) 
-void *ThreadInterlockedExchangePointer( void * volatile *pDest, void *value )
-{
-	return __sync_lock_test_and_set( pDest, value );
-}
+#if !defined( USE_INTRINSIC_INTERLOCKED ) 
 
 void *ThreadInterlockedCompareExchangePointer( void *volatile *pDest, void *value, void *comperand )
 {	
@@ -1864,19 +2070,22 @@ bool ThreadInterlockedAssignPointerIf( void * volatile *pDest, void *value, void
 {
 	return  __sync_bool_compare_and_swap( pDest, comperand, value );
 }
+
+#elif defined( PLATFORM_64BITS )
+
+void *ThreadInterlockedExchangePointer( void * volatile *pDest, void *value )
+{
+	return __sync_lock_test_and_set( pDest, value );
+}
+
+void *ThreadInterlockedCompareExchangePointer( void * volatile *p, void *value, void *comparand ) {
+	return (void *)( ( intp )ThreadInterlockedCompareExchange64( reinterpret_cast<intp volatile *>(p), reinterpret_cast<intp>(value), reinterpret_cast<intp>(comparand) ) );
+}
 #endif
 
 int64 ThreadInterlockedCompareExchange64( int64 volatile *pDest, int64 value, int64 comperand )
 {
-#if defined(OSX)
-	int64 retVal = *pDest;
-	if ( OSAtomicCompareAndSwap64( comperand, value, pDest ) )
-		retVal = *pDest;
-	
-	return retVal;
-#else
 	return __sync_val_compare_and_swap( pDest, comperand, value  );
-#endif
 }
 
 bool ThreadInterlockedAssignIf64( int64 volatile * pDest, int64 value, int64 comperand ) 
@@ -1961,6 +2170,72 @@ int64 ThreadInterlockedCompareExchange64( int64 volatile *pDest, int64 value, in
 
 #endif
 
+#ifdef COMPILER_MSVC32
+
+PLATFORM_INTERFACE int64 ThreadInterlockedOr64( int64 volatile *pDest, int64 value )
+{
+	int64 Old;
+
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old | value, Old ) != Old );
+
+	return Old;
+}
+
+PLATFORM_INTERFACE int64 ThreadInterlockedAnd64( int64 volatile *pDest, int64 value )
+{
+	int64 Old;
+
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old & value, Old ) != Old );
+
+	return Old;
+}
+
+PLATFORM_INTERFACE int64 ThreadInterlockedIncrement64( int64 volatile *pDest )
+{
+	int64 Old;
+
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old + 1, Old ) != Old );
+
+	return Old + 1;
+}
+
+PLATFORM_INTERFACE int64 ThreadInterlockedDecrement64( int64 volatile *pDest )
+{
+	int64 Old;
+
+
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old - 1, Old ) != Old );
+
+	return Old - 1;
+}
+
+PLATFORM_INTERFACE int64 ThreadInterlockedExchangeAdd64( int64 volatile *pDest, int64 value )
+{
+	int64 Old;
+
+	do
+	{
+		Old = *pDest;
+	} while ( ThreadInterlockedCompareExchange64( pDest, Old + value, Old ) != Old );
+
+	return Old;
+}
+
+
+#endif
+
 int64 ThreadInterlockedExchange64( int64 volatile *pDest, int64 value )
 {
 	Assert( (size_t)pDest % 8 == 0 );
@@ -1972,6 +2247,50 @@ int64 ThreadInterlockedExchange64( int64 volatile *pDest, int64 value )
 	} while (ThreadInterlockedCompareExchange64(pDest, value, Old) != Old);
 
 	return Old;
+}
+
+bool ThreadInitOnce( ThreadInitOnce_t *pMarker )
+{
+	for ( ;; )
+	{
+		// Check the current init state.  If it needs init we
+		// swap in the in-init flag to block later callers.
+		ThreadInitOnce_t nState = ThreadInterlockedCompareExchange( pMarker, THREAD_INIT_ONCE_IN_INIT, THREAD_INIT_ONCE_NEED_INIT );
+		if ( nState == THREAD_INIT_ONCE_NEED_INIT )
+		{
+			// Caller is the initializer.
+			return true;
+		}
+		else if ( nState == THREAD_INIT_ONCE_IN_INIT )
+		{
+			// Another thread is currently initializing so wait.
+			// Make sure our busy-wait isn't too busy.
+			ThreadYield();
+		}
+		else
+		{
+			Assert( nState == THREAD_INIT_ONCE_INIT_DONE );
+			return false;
+		}
+	}
+}
+
+void ThreadFinishInitOnce( ThreadInitOnce_t *pMarker )
+{
+	ThreadInterlockedCompareExchange( pMarker, THREAD_INIT_ONCE_INIT_DONE, THREAD_INIT_ONCE_IN_INIT );
+}
+
+void ThreadInitOnceCall( ThreadInitOnce_t *pMarker, bool( *InitFunc )(ThreadInitOnce_t*) )
+{
+	if ( ThreadInitOnce( pMarker ) )
+	{
+		if ( !InitFunc( pMarker ) )
+		{
+			Plat_FatalError( "ThreadInitOnceCall initialization failed\n" );
+		}
+
+		ThreadFinishInitOnce( pMarker );
+	}
 }
 
 
@@ -2047,7 +2366,7 @@ bool CThreadMutex::TryLock()
 #ifdef THREAD_MUTEX_TRACING_ENABLED
 	uint thisThreadID = ThreadGetCurrentId();
 	if ( m_bTrace && m_currentOwnerID && ( m_currentOwnerID != thisThreadID ) )
-		Msg( "Thread %u about to try-wait for lock %x owned by %u\n", ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
+		Msg( "Thread %u about to try-wait for lock %p owned by %u\n", ThreadGetCurrentId(), (CRITICAL_SECTION *)&m_CriticalSection, m_currentOwnerID );
 #endif
 	if ( DynTryEnterCriticalSection != NULL )
 	{
@@ -2059,7 +2378,7 @@ bool CThreadMutex::TryLock()
 				// we now own it for the first time.  Set owner information
 				m_currentOwnerID = thisThreadID;
 				if ( m_bTrace )
-					Msg( "Thread %u now owns lock 0x%x\n", m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
+					Msg( "Thread %u now owns lock %p\n", m_currentOwnerID, (CRITICAL_SECTION *)&m_CriticalSection );
 			}
 			m_lockCount++;
 #endif
@@ -3023,11 +3342,11 @@ DWORD WaitForMultipleObjects( DWORD nCount, CThreadEvent **lppHandles, BOOL bWai
 	{
 		while (numEvent < nCount)
 		{
-			uint64_t deltaTime = Timer_GetTimeUS();
+			uint64_t deltaTime = Plat_USTime();
 
 			res = sys_semaphore_wait(gWaitObjectsSemaphore, timeOut == TT_INFINITE ? 0 : timeOut );
 
-			deltaTime = Timer_GetTimeUS() - deltaTime;
+			deltaTime = Plat_USTime() - deltaTime;
 
 			if (res == ETIMEDOUT)
 			{

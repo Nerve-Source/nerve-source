@@ -7,28 +7,23 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/types.h>
-#if defined(OSX)
 #include <sys/sysctl.h>
-#endif
 #include <sys/time.h>
 #include <unistd.h>
 #include <tier0/platform.h>
 #include <errno.h>
 
-#define rdtsc(x) \
-	__asm__ __volatile__ ("rdtsc" : "=A" (x))
-
 class TimeVal
 {
 public:
 	TimeVal() {}
-	TimeVal& operator=(const TimeVal &val) { m_TimeVal = val.m_TimeVal; return *this; } 
+	TimeVal& operator=(const TimeVal &val) { m_TimeVal = val.m_TimeVal; return *this; }
 	inline double operator-(const TimeVal &left)
 	{
-	  uint64 left_us = (uint64) left.m_TimeVal.tv_sec * 1000000 + left.m_TimeVal.tv_usec;
-	  uint64 right_us = (uint64) m_TimeVal.tv_sec * 1000000 + m_TimeVal.tv_usec;
-	  uint64 diff_us = left_us - right_us;
-	  return diff_us/1000000;
+		uint64 left_us = (uint64) left.m_TimeVal.tv_sec * 1000000 + left.m_TimeVal.tv_usec;
+		uint64 right_us = (uint64) m_TimeVal.tv_sec * 1000000 + m_TimeVal.tv_usec;
+		uint64 diff_us = right_us - left_us;
+		return diff_us * ( 1.0 / 1000000.0 );
 	}
 
 	timeval m_TimeVal;
@@ -37,8 +32,9 @@ public:
 // Compute the positive difference between two 64 bit numbers.
 static inline uint64 diff(uint64 v1, uint64 v2)
 {
-  uint64 d = v1 - v2;
-  if (d >= 0) return d; else return -d;
+	//  uint64 d = v1 - v2;
+	//  if (d >= 0) return d; else return -d;
+	return (v1 >= v2 ? v1 - v2 : v2 - v1);
 }
 
 #ifdef OSX
@@ -55,32 +51,34 @@ uint64 GetCPUFreqFromPROC()
 #else
 uint64 GetCPUFreqFromPROC()
 {
-    double mhz = 0;
-    char line[1024], *s, search_str[] = "cpu MHz";
-    FILE *fp; 
-    
-    /* open proc/cpuinfo */
-    if ((fp = fopen("/proc/cpuinfo", "r")) == NULL)
-    {
-	return 0;
-    }
+	double mhz = 0;
+	char line[1024], *s, search_str[] = "cpu MHz";
+	FILE *fp;
 
-    /* ignore all lines until we reach MHz information */
-    while (fgets(line, 1024, fp) != NULL) 
-    { 
-	if (strstr(line, search_str) != NULL) 
+	/* open proc/cpuinfo */
+	if ((fp = fopen("/proc/cpuinfo", "r")) == NULL)
 	{
-	    /* ignore all characters in line up to : */
-	    for (s = line; *s && (*s != ':'); ++s);
-	    /* get MHz number */
-	    if (*s && (sscanf(s+1, "%lf", &mhz) == 1)) 
-		break;
+		return 0;
 	}
-    }
 
-    if (fp!=NULL) fclose(fp);
+	/* ignore all lines until we reach MHz information */
+	while (fgets(line, 1024, fp) != NULL)
+	{
+		if (strstr(line, search_str) != NULL)
+		{
+			/* ignore all characters in line up to : */
+			for (s = line; *s && (*s != ':'); ++s)
+				;
 
-    return (uint64)(mhz*1000000);
+			/* get MHz number */
+			if (*s && (sscanf(s+1, "%lf", &mhz) == 1))
+				break;
+		}
+	}
+
+	if (fp!=NULL) fclose(fp);
+
+	return (uint64)(mhz*1000000);
 }
 #endif
 
@@ -96,50 +94,65 @@ uint64 CalculateCPUFreq()
 	}
 #endif
 
-  // Compute the period. Loop until we get 3 consecutive periods that
-  // are the same to within a small error. The error is chosen
-  // to be +/- 0.02% on a P-200.
-  const uint64 error = 40000;
-  const int max_iterations = 600;
-  int count;
-  uint64 period, period1 = error * 2, period2 = 0,  period3 = 0;
+	// Compute the period. Loop until we get 3 consecutive periods that
+	// are the same to within a small error. The error is chosen
+	// to be +/- 0.02% on a P-200.
+	const uint64 error = 40000;
+	const int max_iterations = 600;
+	int count;
+	uint64 period, period1 = error * 2, period2 = 0,  period3 = 0;
 
-  for (count = 0; count < max_iterations; count++)
-    {
-      TimeVal start_time, end_time;
-      uint64 start_tsc, end_tsc;
-      gettimeofday (&start_time.m_TimeVal, 0);
-      rdtsc (start_tsc);
-      usleep (5000); // sleep for 5 msec
-      gettimeofday (&end_time.m_TimeVal, 0);
-      rdtsc (end_tsc);
-	
-      period3 = (end_tsc - start_tsc) / (end_time - start_time);
+	for (count = 0; count < max_iterations; count++)
+	{
+		TimeVal start_time, end_time;
+		uint64 start_tsc, end_tsc;
 
-      if (diff (period1, period2) <= error &&
-  	  diff (period2, period3) <= error &&
-   	  diff (period1, period3) <= error)
- 		break;
+		gettimeofday( &start_time.m_TimeVal, 0 );
+		start_tsc = Plat_Rdtsc();
+		usleep( 5000 ); // sleep for 5 msec
+		gettimeofday( &end_time.m_TimeVal, 0 );
+		end_tsc = Plat_Rdtsc();
 
-      period1 = period2;
-      period2 = period3;
-    }
+		period3 = ( end_tsc - start_tsc ) / ( end_time - start_time );
 
-   if (count == max_iterations)
-    {
-	return GetCPUFreqFromPROC(); // fall back to /proc
-    }
+		if (diff( period1, period2 ) <= error &&
+			diff( period2, period3 ) <= error &&
+			diff( period1, period3 ) <= error )
+		{
+			break;
+		}
 
-   // Set the period to the average period measured.
-   period = (period1 + period2 + period3) / 3;
+		period1 = period2;
+		period2 = period3;
+	}
 
-   // Some Pentiums have broken TSCs that increment very
-   // slowly or unevenly. 
-   if (period < 10000000)
-    {
-	return GetCPUFreqFromPROC(); // fall back to /proc
-    }
+	if ( count == max_iterations )
+	{
+		return GetCPUFreqFromPROC(); // fall back to /proc
+	}
 
-   return period;
+	// Set the period to the average period measured.
+	period = ( period1 + period2 + period3 ) / 3;
+
+	// Some Pentiums have broken TSCs that increment very
+	// slowly or unevenly.
+	if ( period < 10000000 )
+	{
+		return GetCPUFreqFromPROC(); // fall back to /proc
+	}
+
+	return period;
 }
+
+
+
+
+
+
+
+
+
+
+
+
 

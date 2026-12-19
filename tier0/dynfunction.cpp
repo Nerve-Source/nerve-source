@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright (c) 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Shared library loading and symbol lookup.
 //
@@ -9,6 +9,7 @@
 #include "tier0/dynfunction.h"
 
 #if defined(WIN32)
+
 #include <windows.h>
 
 typedef HMODULE LibraryHandle;
@@ -25,7 +26,7 @@ typedef void *LibraryHandle;
 #error Please define your platform.
 #endif
 
-#if 0
+#ifndef DEBUG
 static inline void dbgdynfn(const char *fmt, ...) {}
 #else
 #define dbgdynfn printf

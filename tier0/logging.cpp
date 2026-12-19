@@ -17,6 +17,9 @@
 #endif
 
 
+#define DBG_SPEW_ALL_WARNINGS_AND_ERRORS_ASSERT false
+
+
 //////////////////////////////////////////////////////////////////////////
 // Define commonly used channels here
 //////////////////////////////////////////////////////////////////////////
@@ -245,6 +248,14 @@ void CLoggingSystem::SetChannelSpewLevelByTag( const char *pTag, LoggingSeverity
 	}
 }
 
+void CLoggingSystem::SetGlobalSpewLevel( LoggingSeverity_t minimumSeverity )
+{
+	for ( int i = 0; i < m_nChannelCount; ++ i )
+	{
+		m_RegisteredChannels[i].SetSpewLevel( minimumSeverity );
+	}
+}
+
 void CLoggingSystem::PushLoggingState( bool bThreadLocal, bool bClearState )
 {
 	if ( !m_pStateMutex )
@@ -316,7 +327,7 @@ void CLoggingSystem::RegisterLoggingListener( ILoggingListener *pListener )
 
 	m_pStateMutex->Lock();
 	LoggingState_t *pState = GetCurrentState();
-	if ( pState->m_nListenerCount > MAX_LOGGING_CHANNEL_COUNT )
+	if ( pState->m_nListenerCount >= ARRAYSIZE(pState->m_RegisteredListeners) )
 	{
 		// Out of logging listener slots... catastrophic fail!
 		Assert( 0 );
@@ -413,6 +424,11 @@ LoggingResponse_t CLoggingSystem::LogDirect( LoggingChannelID_t channelID, Loggi
 #endif
 	
 	LoggingResponse_t response = pState->m_pLoggingResponse->OnLog( &context );
+
+	if ( DBG_SPEW_ALL_WARNINGS_AND_ERRORS_ASSERT && severity != LS_MESSAGE )
+	{
+		response = LR_DEBUGGER;
+	}
 
 	m_pStateMutex->Unlock();
 
@@ -523,6 +539,10 @@ void LoggingSystem_RegisterLoggingListener( ILoggingListener *pListener )
 	GetGlobalLoggingSystem()->RegisterLoggingListener( pListener );
 }
 
+void LoggingSystem_UnregisterLoggingListener(ILoggingListener *pListener)
+{
+}
+
 void LoggingSystem_SetLoggingResponsePolicy( ILoggingResponsePolicy *pResponsePolicy )
 {
 	GetGlobalLoggingSystem()->SetLoggingResponsePolicy( pResponsePolicy );
@@ -593,6 +613,11 @@ void LoggingSystem_SetChannelSpewLevelByName( const char *pName, LoggingSeverity
 void LoggingSystem_SetChannelSpewLevelByTag( const char *pTag, LoggingSeverity_t minimumSeverity )
 {
 	GetGlobalLoggingSystem()->SetChannelSpewLevelByTag( pTag, minimumSeverity );
+}
+
+void LoggingSystem_SetGlobalSpewLevel( LoggingSeverity_t minimumSeverity )
+{
+	GetGlobalLoggingSystem()->SetGlobalSpewLevel( minimumSeverity );
 }
 
 int32 LoggingSystem_GetChannelColor( LoggingChannelID_t channelID )

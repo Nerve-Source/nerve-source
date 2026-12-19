@@ -8,6 +8,7 @@
 
 #include "pch_tier0.h"
 #include "tier0/etwprof.h"
+
 #include <memory>
 
 #ifdef	ETW_MARKS_ENABLED
@@ -107,6 +108,8 @@ ULONG EVNTAPI EventRegister( LPCGUID ProviderId, PENABLECALLBACK EnableCallback,
 	if ( g_ETWRegister.m_pEventRegister )
 		return g_ETWRegister.m_pEventRegister( ProviderId, EnableCallback, CallbackContext, RegHandle );
 
+	// We are contractually obliged to initialize this.
+	*RegHandle = 0;
 	return 0;
 }
 
@@ -147,6 +150,13 @@ static float QPCToMS( int64 nDelta )
 
 // Public functions for emitting ETW events.
 
+bool ETWIsTracingEnabled()
+{
+	if ( VALVE_MAIN_Context.IsEnabled )
+		return true;
+	return false;
+}
+
 int64 ETWMark( const char *pMessage )
 {
 	int64 nTime = GetQPCTime();
@@ -154,7 +164,7 @@ int64 ETWMark( const char *pMessage )
 	return nTime;
 }
 
-int64 ETWMarkPrintf( const char *pMessage, ... )
+void ETWMarkPrintf( const char *pMessage, ... )
 {
 	// If we are running on Windows XP or if our providers have not been enabled
 	// (by xperf or other) then this will be false and we can early out.
@@ -164,7 +174,7 @@ int64 ETWMarkPrintf( const char *pMessage, ... )
 	// safe to call.
 	if ( !VALVE_MAIN_Context.IsEnabled )
 	{
-		return 0;
+		return;
 	}
 
 	char buffer[1000];
@@ -173,9 +183,7 @@ int64 ETWMarkPrintf( const char *pMessage, ... )
 	vsprintf_s( buffer, pMessage, args );
 	va_end( args );
 
-	int64 nTime = GetQPCTime();
 	EventWriteMark( buffer );
-	return nTime;
 }
 
 void ETWMark1F( const char *pMessage, float data1 )
@@ -274,78 +282,106 @@ int64 ETWEnd( const char *pMessage, int64 nStartTime )
 	return nTime;
 }
 
-static int s_nRenderFrameCount;
+// Record server and client frame counts separately, in case they are
+// in the same process.
+static int s_nRenderFrameCount[2];
 
 int ETWGetRenderFrameNumber()
 {
-	return s_nRenderFrameCount;
+	return s_nRenderFrameCount[0];
 }
 
 // Insert a render frame marker using the Valve-FrameRate provider. Automatically
-// count the frame number and frame time. Since the frame count and elapsed time
-// are tracked without paying attention to the bIsServerProcess flag the results
-// will be 'unexpected' if bIsServerProcess changes value within a process.
+// count the frame number and frame time.
 void ETWRenderFrameMark( bool bIsServerProcess )
 {
-	static int64 s_lastFrameTime;
+	Assert( bIsServerProcess == false || bIsServerProcess == true );
+	// Record server and client frame counts separately, in case they are
+	// in the same process.
+	static int64 s_lastFrameTime[2];
 
 	int64 nCurrentFrameTime = GetQPCTime();
 	float flElapsedFrameTime = 0.0f;
-	if ( s_nRenderFrameCount )
+	if ( s_nRenderFrameCount[bIsServerProcess] )
 	{
-		flElapsedFrameTime = QPCToMS( nCurrentFrameTime - s_lastFrameTime );
+		flElapsedFrameTime = QPCToMS( nCurrentFrameTime - s_lastFrameTime[bIsServerProcess] );
 	}
 
 	if ( bIsServerProcess )
 	{
-		EventWriteServerRenderFrameMark( s_nRenderFrameCount, flElapsedFrameTime );
+		EventWriteServerRenderFrameMark( s_nRenderFrameCount[bIsServerProcess], flElapsedFrameTime );
 	}
 	else
 	{
-		EventWriteRenderFrameMark( s_nRenderFrameCount, flElapsedFrameTime );
+		EventWriteRenderFrameMark( s_nRenderFrameCount[bIsServerProcess], flElapsedFrameTime );
 	}
 
-	++s_nRenderFrameCount;
-	s_lastFrameTime = nCurrentFrameTime;
+	++s_nRenderFrameCount[bIsServerProcess];
+	s_lastFrameTime[bIsServerProcess] = nCurrentFrameTime;
 }
 
 // Insert a simulation frame marker using the Valve-FrameRate provider. Automatically
-// count the frame number and frame time. Since the frame count and elapsed time
-// are tracked without paying attention to the bIsServerProcess flag the results
-// will be 'unexpected' if bIsServerProcess changes value within a process.
+// count the frame number and frame time.
 void ETWSimFrameMark( bool bIsServerProcess )
 {
-	static int s_nFrameCount;
-	static int64 s_lastFrameTime;
+	Assert( bIsServerProcess == false || bIsServerProcess == true );
+	// Record server and client frame counts separately, in case they are
+	// in the same process.
+	static int s_nFrameCount[2];
+	static int64 s_lastFrameTime[2];
 
 	int64 nCurrentFrameTime = GetQPCTime();
 	float flElapsedFrameTime = 0.0f;
-	if ( s_nFrameCount )
+	if ( s_nFrameCount[bIsServerProcess] )
 	{
-		flElapsedFrameTime = QPCToMS( nCurrentFrameTime - s_lastFrameTime );
+		flElapsedFrameTime = QPCToMS( nCurrentFrameTime - s_lastFrameTime[bIsServerProcess] );
 	}
 
 	if ( bIsServerProcess )
 	{
-		EventWriteServerSimFrameMark( s_nFrameCount, flElapsedFrameTime );
+		EventWriteServerSimFrameMark( s_nFrameCount[bIsServerProcess], flElapsedFrameTime );
 	}
 	else
 	{
-		EventWriteSimFrameMark( s_nFrameCount, flElapsedFrameTime );
+		EventWriteSimFrameMark( s_nFrameCount[bIsServerProcess], flElapsedFrameTime );
 	}
 
-	++s_nFrameCount;
-	s_lastFrameTime = nCurrentFrameTime;
+	++s_nFrameCount[bIsServerProcess];
+	s_lastFrameTime[bIsServerProcess] = nCurrentFrameTime;
 }
 
 void ETWMouseDown( int whichButton, int x, int y )
 {
-	EventWriteMouse_down( whichButton, x, y );
+	// Always have x/y first to make the summary tables easier to read.
+	EventWriteMouse_down( x, y, whichButton );
 }
 
 void ETWMouseUp( int whichButton, int x, int y )
 {
-	EventWriteMouse_up( whichButton, x, y );
+	// Always have x/y first to make the summary tables easier to read.
+	EventWriteMouse_up( x, y, whichButton );
+}
+
+void ETWMouseMove( int nX, int nY )
+{
+	static int lastX, lastY;
+
+	// Only emit mouse-move events if the mouse position has changed, since
+	// otherwise source2 emits a continous stream of events which makes it
+	// harder to find 'real' mouse-move events.
+	if ( lastX != nX || lastY != nY )
+	{
+		lastX = nX;
+		lastY = nY;
+		// Always have x/y first to make the summary tables easier to read.
+		EventWriteMouse_Move( nX, nY );
+	}
+}
+
+void ETWMouseWheel( int nWheelDelta, int nX, int nY )
+{
+	// Always have x/y first to make the summary tables easier to read.
+	EventWriteMouse_Wheel( nX, nY, nWheelDelta );
 }
 
 void ETWKeyDown( int nScanCode, int nVirtualCode, const char *pChar )

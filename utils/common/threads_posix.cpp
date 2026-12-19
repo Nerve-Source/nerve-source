@@ -198,11 +198,11 @@ void RunThreads_Start( RunThreadsFn fn, void *pUserData, ERunThreadsPriority ePr
 		if ( ePriority == k_eRunThreadsPriority_UseGlobalState )
 		{
 			if( g_bLowPriorityThreads )
-				ThreadSetPriority( g_ThreadHandles[i], CThread::PRIORITY_LOW );
+				ThreadSetPriority( g_ThreadHandles[i], TP_PRIORITY_LOW );
 		}
 		else if ( ePriority == k_eRunThreadsPriority_Idle )
 		{
-			ThreadSetPriority( g_ThreadHandles[i], CThread::PRIORITY_LOW );
+			ThreadSetPriority( g_ThreadHandles[i], TP_PRIORITY_LOW );
 		}
 	}
 }

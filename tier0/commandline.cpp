@@ -43,6 +43,8 @@ public:
 	virtual void		CreateCmdLine( int argc, char **argv );
 	virtual const char	*GetCmdLine( void ) const;
 	virtual	const char	*CheckParm( const char *psz, const char **ppszValue = 0 ) const;
+	// A bool return of whether param exists, useful for just checking if param that is just a flag is set
+	virtual bool		HasParm( const char *psz ) const;
 
 	virtual void		RemoveParm( const char *parm );
 	virtual void		AppendParm( const char *pszParm, const char *pszValues );
@@ -55,6 +57,8 @@ public:
 	virtual int			ParmValue( const char *psz, int nDefaultVal ) const;
 	virtual float		ParmValue( const char *psz, float flDefaultVal ) const;
 	virtual void        SetParm( int nIndex, char const *pParm );
+
+	virtual const char **GetParms() const { return (const char**)m_ppParms; }
 
 private:
 	enum
@@ -210,6 +214,7 @@ void CCommandLine::CreateCmdLine( int argc, char **argv )
 //-----------------------------------------------------------------------------
 void CCommandLine::CreateCmdLine( const char *commandline )
 {
+	const bool bNoAutoArgs = (Plat_GetEnv("autoargs")) == nullptr;
 	if ( m_pszCmdLine )
 	{
 		delete[] m_pszCmdLine;
@@ -234,7 +239,7 @@ void CCommandLine::CreateCmdLine( const char *commandline )
 			}
 		}
 
-		if ( *pSrc == '@' )
+		if ( !bNoAutoArgs && *pSrc == '@' )
 		{
 			if ( pSrc == commandline || (!bInQuotes && V_isspace( pSrc[-1] )) || (bInQuotes && pSrc == pInQuotesStart) )
 			{
@@ -256,7 +261,7 @@ void CCommandLine::CreateCmdLine( const char *commandline )
 	m_pszCmdLine = new char[len];
 	memcpy( m_pszCmdLine, szFull, len );
 
-#if defined( PLATFORM_POSIX	 )
+#if defined( POSIX )
 	Plat_SetCommandLine( m_pszCmdLine );
 #endif
 
@@ -597,6 +602,11 @@ int CCommandLine::FindParm( const char *psz ) const
 			return i;
 	}
 	return 0;
+}
+
+bool CCommandLine::HasParm( const char *psz ) const
+{
+	return ( FindParm( psz ) != 0 );
 }
 
 const char* CCommandLine::GetParm( int nIndex ) const

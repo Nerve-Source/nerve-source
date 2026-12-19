@@ -12,7 +12,7 @@
 #ifdef _WIN32
 #pragma once
 #endif
-#include "stddef.h"
+
 #ifdef _INC_TCHAR
 #error ("Must include tier0 type headers before tchar.h")
 #endif
@@ -34,7 +34,7 @@ typedef char char8;
 // uint8
 // uint8 is equivalent to byte (but is preferred over byte for clarity).  Use this
 // whenever you mean a byte (for example, one byte of a network packet).
-// uint8 itself is defined in platform.h
+typedef unsigned char uint8;
 typedef unsigned char BYTE;
 typedef unsigned char byte;
 
@@ -57,7 +57,7 @@ typedef wchar_t wchar;
 #define _UNICODE
 #endif
 
-#if defined( POSIX ) || defined( _PS3 )
+#if defined( POSIX )
 #define _tcsstr strstr
 #define _tcsicmp stricmp
 #define _tcscmp strcmp
@@ -90,6 +90,20 @@ typedef char tchar;
 
 #ifdef FORCED_UNICODE
 #undef _UNICODE
+#endif
+
+#if defined( _MSC_VER ) || defined( WIN32 )
+typedef wchar_t	uchar16;
+typedef unsigned int uchar32;
+#else
+typedef unsigned short uchar16;
+typedef wchar_t uchar32;
+#endif
+
+#ifdef GNUC
+typedef unsigned short ucs2; // wchar_t is 4 bytes on sane os's, specially define a ucs2 type so we can read out localization files and the list saved as 2 byte wchar (or ucs16 Matt tells me)
+#elif defined(_MSC_VER)
+typedef wchar_t ucs2; // under windows wchar_t is ucs2
 #endif
 
 // Turn valve defines back on

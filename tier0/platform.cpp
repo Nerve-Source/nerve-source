@@ -12,6 +12,8 @@
 #define WINDOWS_LEAN_AND_MEAN
 #define _WIN32_WINNT 0x0403
 #include <windows.h>
+#include <direct.h>
+#include <io.h>
 #endif
 #include <errno.h>
 #include <assert.h>
@@ -20,6 +22,7 @@
 #include "xbox/xbox_console.h"
 #endif
 #include "tier0/threadtools.h"
+#include "tier0/minidump.h"
 
 #include "tier0/memalloc.h"
 
@@ -28,6 +31,10 @@
 #include <cell/fios/fios_memory.h>
 #include <cell/fios/fios_configuration.h>
 #include <sys/process.h>
+#include <sysutil/sysutil_common.h>
+#include <sysutil/sysutil_sysparam.h>
+#include <sys/time.h>
+#include "tls_ps3.h"
 
 #if !defined(_CERT)
 #include "sn/LibSN.h"
@@ -48,13 +55,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-#ifdef _WIN32
-static LARGE_INTEGER g_PerformanceFrequency;
-static LARGE_INTEGER g_MSPerformanceFrequency;
-static LARGE_INTEGER g_ClockStart;
-static bool s_bTimeInitted;
-#endif
-
 // Benchmark mode uses this heavy-handed method 
 static bool g_bBenchmarkMode = false;
 #ifdef _WIN32
@@ -64,19 +64,10 @@ static double g_FakeBenchmarkTimeInc = 1.0 / 66.0;
 
 static CThreadFastMutex g_LocalTimeMutex;
 
-
-#ifdef _WIN32
-static void InitTime()
-{
-	if( !s_bTimeInitted )
-	{
-		s_bTimeInitted = true;
-		QueryPerformanceFrequency(&g_PerformanceFrequency);
-		g_MSPerformanceFrequency.QuadPart = g_PerformanceFrequency.QuadPart / 1000;
-		QueryPerformanceCounter(&g_ClockStart);
-	}
-}
-#endif
+//our global error callback function. Note that this is not initialized, but static space guarantees this is NULL at app start.
+//If you initialize, it will set to zero again when the CPP runs its static initializers, which could stomp the value if another
+//CPP sets this value while initializing its static space
+static ExitProcessWithErrorCBFn g_pfnExitProcessWithErrorCB; //= NULL
 
 bool Plat_IsInBenchmarkMode()
 {
@@ -88,14 +79,30 @@ void Plat_SetBenchmarkMode( bool bBenchmark )
 	g_bBenchmarkMode = bBenchmark;
 }
 
-#ifdef _PS3
-cell::fios::abstime_t g_fiosLaunchTime = 0;
-#endif
+#if defined( PLATFORM_WINDOWS )
 
+static LARGE_INTEGER g_PerformanceFrequency;
+static double g_PerformanceCounterToS;
+static double g_PerformanceCounterToMS;
+static double g_PerformanceCounterToUS;
+static LARGE_INTEGER g_ClockStart;
+static bool s_bTimeInitted;
+
+static void InitTime()
+{
+	if( !s_bTimeInitted )
+	{
+		s_bTimeInitted = true;
+		QueryPerformanceFrequency(&g_PerformanceFrequency);
+		g_PerformanceCounterToS = 1.0 / g_PerformanceFrequency.QuadPart;
+		g_PerformanceCounterToMS = 1e3 / g_PerformanceFrequency.QuadPart;
+		g_PerformanceCounterToUS = 1e6 / g_PerformanceFrequency.QuadPart;
+		QueryPerformanceCounter(&g_ClockStart);
+	}
+}
 
 double Plat_FloatTime()
 {
-#ifdef _WIN32
 	if (! s_bTimeInitted )
 		InitTime();
 	if ( g_bBenchmarkMode )
@@ -108,18 +115,13 @@ double Plat_FloatTime()
 
 	QueryPerformanceCounter( &CurrentTime );
 
-	double fRawSeconds = (double)( CurrentTime.QuadPart - g_ClockStart.QuadPart ) / (double)(g_PerformanceFrequency.QuadPart);
+	double fRawSeconds = (double)( CurrentTime.QuadPart - g_ClockStart.QuadPart ) * g_PerformanceCounterToS;
 
 	return fRawSeconds;
-#else
-	return cell::fios::FIOSAbstimeToMicroseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime ) * 1e-6;
-#endif
 }
-
 
 uint32 Plat_MSTime()
 {
-#ifdef _WIN32
 	if (! s_bTimeInitted )
 		InitTime();
 	if ( g_bBenchmarkMode )
@@ -132,35 +134,65 @@ uint32 Plat_MSTime()
 
 	QueryPerformanceCounter( &CurrentTime );
 
-	return (uint32) ( ( CurrentTime.QuadPart - g_ClockStart.QuadPart ) / g_MSPerformanceFrequency.QuadPart);
-#elif defined(_PS3)
-	return (uint32) cell::fios::FIOSAbstimeToMilliseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime );
-#else
-	#error
-#endif	
+	return (uint32) ( ( CurrentTime.QuadPart - g_ClockStart.QuadPart ) * g_PerformanceCounterToMS );
 }
 
-uint64 Timer_GetTimeUS()
+uint64 Plat_USTime()
 {
-#ifdef _PS3
-	return cell::fios::FIOSAbstimeToMicroseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime );
-#else
-	return uint64( Plat_MSTime() ) * 1000;
-#endif
+	if (! s_bTimeInitted )
+		InitTime();
+	if ( g_bBenchmarkMode )
+	{
+		g_FakeBenchmarkTime += g_FakeBenchmarkTimeInc;
+		return (uint64)(g_FakeBenchmarkTime * 1e6);
+	}
+
+	LARGE_INTEGER CurrentTime;
+
+	QueryPerformanceCounter( &CurrentTime );
+
+	return (uint64) ( ( CurrentTime.QuadPart - g_ClockStart.QuadPart ) * g_PerformanceCounterToUS );
 }
 
 uint64 Plat_GetClockStart()
 {
-#if defined( _WIN32 )
 	if ( !s_bTimeInitted )
 		InitTime();
-
 	return g_ClockStart.QuadPart;
-#elif defined( _PS3 )
+}
+
+#elif defined( PLATFORM_PS3 )
+
+cell::fios::abstime_t g_fiosLaunchTime = 0;
+
+double Plat_FloatTime()
+{
+	return cell::fios::FIOSAbstimeToMicroseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime ) * 1e-6;
+}
+
+uint32 Plat_MSTime()
+{
+	return (uint32) cell::fios::FIOSAbstimeToMilliseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime );
+}
+
+uint64 Plat_USTime()
+{
+	return cell::fios::FIOSAbstimeToMicroseconds( cell::fios::FIOSGetCurrentTime() - g_fiosLaunchTime );
+}
+
+uint64 Plat_GetClockStart()
+{
 	return g_fiosLaunchTime;
-#else
-	return 0;
-#endif
+}
+
+#endif // PLATFORM_WINDOWS/PLATFORM_PS3
+
+uint64 Plat_GetTime()
+{
+	// We just provide a wrapper on this function so we can protect access to time() everywhere.
+	time_t ltime;
+	time( &ltime );
+	return ltime;
 }
 
 void Plat_GetLocalTime( struct tm *pNow )
@@ -198,8 +230,38 @@ void Plat_GetTimeString( struct tm *pTime, char *pOut, int nMaxBytes )
 	g_LocalTimeMutex.Unlock();
 }
 
+/*
+// timezone
+int32 Plat_timezone( void )
+{
+#ifdef _PS3
+	g_LocalTimeMutex.Lock();
+	int timezone = 0;
+	if ( cellSysutilGetSystemParamInt (CELL_SYSUTIL_SYSTEMPARAM_ID_TIMEZONE, &timezone ) < CELL_OK ) // Not Threadsafe
+		timezone = 0;
+	g_LocalTimeMutex.Unlock();
+	return timezone;
+#else
+	return timezone;
+#endif
+}
 
-void Plat_gmtime( uint64 nTime, struct tm *pTime )
+// daylight savings
+int32 Plat_daylight( void )
+{
+#ifdef _PS3
+	g_LocalTimeMutex.Lock();
+	int32 daylight = 0;
+	if ( cellSysutilGetSystemParamInt (CELL_SYSUTIL_SYSTEMPARAM_ID_SUMMERTIME, &daylight ) < CELL_OK )
+		daylight = 0;
+	g_LocalTimeMutex.Unlock();
+	return daylight;
+#else
+	return daylight;
+#endif
+}
+*/
+void Platform_gmtime( uint64 nTime, struct tm *pTime )
 {
 	time_t tmtTime = nTime;
 #ifdef _PS3
@@ -224,11 +286,10 @@ time_t Plat_timegm( struct tm *timeptr )
 void Plat_GetModuleFilename( char *pOut, int nMaxBytes )
 {
 #ifdef PLATFORM_WINDOWS_PC
-	DWORD dwSize = nMaxBytes;
-	if ( !GetModuleFileName( NULL, pOut, dwSize ) )
-	{
-		Error( "Plat_GetModuleFilename: Failed! (Error:%d)\n", dwSize, GetLastError() );
-	}
+	SetLastError( ERROR_SUCCESS ); // clear the error code
+	GetModuleFileName( NULL, pOut, nMaxBytes );
+	if ( GetLastError() != ERROR_SUCCESS )
+		Error( "Plat_GetModuleFilename: The buffer given is too small (%d bytes).", nMaxBytes );
 #elif PLATFORM_X360
 	pOut[0] = 0x00;		// return null string on Xbox 360
 #else
@@ -243,6 +304,11 @@ void Plat_ExitProcess( int nCode )
 #if defined( _WIN32 ) && !defined( _X360 )
 	// We don't want global destructors in our process OR in any DLL to get executed.
 	// _exit() avoids calling global destructors in our module, but not in other DLLs.
+	const char *pchCmdLineA = Plat_GetCommandLineA();
+	if ( nCode || ( strstr( pchCmdLineA, "gc.exe" ) && strstr( pchCmdLineA, "gc.dll" ) && strstr( pchCmdLineA, "-gc" ) ) )
+	{
+		int *x = NULL; *x = 1; // cause a hard crash, GC is not allowed to exit voluntarily from gc.dll
+	}
 	TerminateProcess( GetCurrentProcess(), nCode );
 #elif defined(_PS3)
 	// We do not use this path to exit on PS3 (naturally), rather we want a clear crash:
@@ -250,6 +316,34 @@ void Plat_ExitProcess( int nCode )
 #else	
 	_exit( nCode );
 #endif
+}
+
+void Plat_ExitProcessWithError( int nCode, bool bGenerateMinidump )
+{
+	//try to delegate out if they have registered a callback
+	if( g_pfnExitProcessWithErrorCB )
+	{
+		if( g_pfnExitProcessWithErrorCB( nCode ) )
+			return;
+	}
+
+	//handle default behavior
+	if( bGenerateMinidump )
+	{
+		//don't generate mini dumps in the debugger
+		if( !Plat_IsInDebugSession() )
+		{
+			WriteMiniDump();
+		}
+	}
+
+	//and exit our process
+	Plat_ExitProcess( nCode );
+}
+
+void Plat_SetExitProcessWithErrorCB( ExitProcessWithErrorCBFn pfnCB )
+{
+	g_pfnExitProcessWithErrorCB = pfnCB;	
 }
 
 void GetCurrentDate( int *pDay, int *pMonth, int *pYear )
@@ -293,7 +387,7 @@ char *Plat_ctime( const time_t *timep, char *buf, size_t bufsize )
 
 
 // Wraps the thread-safe versions of gmtime
-struct tm *Plat_gmtime( const time_t *timep, struct tm *result )
+struct tm *Platform_gmtime( const time_t *timep, struct tm *result )
 {
 #ifdef _PS3
 	*result = *gmtime( timep );
@@ -402,7 +496,11 @@ PlatOSVersion_t Plat_GetOSVersion()
 	OSVERSIONINFO info;
 	info.dwOSVersionInfoSize = sizeof(OSVERSIONINFO);
 	if ( GetVersionEx( &info ) )
-		return (PlatOSVersion_t)info.dwMajorVersion;
+	{
+		if ( info.dwMajorVersion > 24 )
+			info.dwMajorVersion = 24;	// clamp to fit the version in single byte
+		return PlatOSVersion_t( ( info.dwMajorVersion*10 ) + ( info.dwMinorVersion%10 ) );
+	}
 	return PLAT_OS_VERSION_UNKNOWN;
 #elif defined( PLATFORM_X360 )
 	return PLAT_OS_VERSION_XBOX360;
@@ -559,3 +657,126 @@ PLATFORM_INTERFACE void Plat_SetAllocErrorFn( Plat_AllocErrorFn fn )
 
 
 #endif
+
+void Plat_getwd( char *pWorkingDirectory, size_t nBufLen )
+{
+#if defined( PLATFORM_X360 )
+	V_tier0_strncpy( pWorkingDirectory, s_pWorkingDir, nBufLen );
+#elif defined( PLATFORM_WINDOWS )
+	_getcwd( pWorkingDirectory, ( int )nBufLen );
+	V_tier0_strncat( pWorkingDirectory, "\\", ( int )nBufLen );
+#else  // PLATFORM_X360/PLATFORM_WINDOWS
+	if ( getcwd( pWorkingDirectory, nBufLen ) )
+	{
+		V_tier0_strncat( pWorkingDirectory, "/", ( int )nBufLen );
+	}
+	else
+	{
+		V_tier0_strncpy( pWorkingDirectory, "./", ( int )nBufLen );
+	}
+#endif // PLATFORM_X360/PLATFORM_WINDOWS
+}
+
+void Plat_chdir( const char *pDir )
+{
+#if !defined( PLATFORM_X360 )
+	int nErr = _chdir( pDir );
+	NOTE_UNUSED( nErr );
+#else  // PLATFORM_X360
+	V_tier0_strncpy( s_pWorkingDir, pDir, sizeof( s_pWorkingDir ) );
+#endif // PLATFORM_X360
+}
+
+char const * Plat_GetEnv(char const *pEnvVarName)
+{
+	return getenv(pEnvVarName);
+}
+
+bool Plat_GetExecutablePath(char *pBuff, size_t nBuff)
+{
+	return ::GetModuleFileNameA(NULL, pBuff, (DWORD)nBuff) > 0;
+}
+
+int Plat_chmod(const char *filename, int pmode)
+{
+#if defined( PLATFORM_WINDOWS )
+	return _chmod(filename, pmode);
+#else
+	return chmod(filename, pmode);
+#endif
+}
+
+bool Plat_FileExists(const char *pFileName)
+{
+#if defined( PLATFORM_WINDOWS )
+	// VS2015 CRT _stat on Windows XP always returns -1 (lol)
+	// https://connect.microsoft.com/VisualStudio/feedback/details/1557168/wstat64-returns-1-on-xp-always
+	DWORD dwResult = GetFileAttributes(pFileName);
+	return (dwResult != INVALID_FILE_ATTRIBUTES);
+#else
+	struct _stat fileInfo;
+	return (_stat(pFileName, &fileInfo) != -1);
+#endif
+}
+
+size_t Plat_FileSize(const char *pFileName)
+{
+#if defined( PLATFORM_WINDOWS )
+	// VS2015 CRT _stat on Windows XP always returns -1 (lol)
+	// https://connect.microsoft.com/VisualStudio/feedback/details/1557168/wstat64-returns-1-on-xp-always
+	WIN32_FILE_ATTRIBUTE_DATA fileAttributes;
+	BOOL bSuccess = GetFileAttributesEx(pFileName, GetFileExInfoStandard, &fileAttributes);
+	if (!bSuccess)
+		return 0;
+
+	uint64 ulFileSize;
+	ulFileSize = fileAttributes.nFileSizeHigh;
+	ulFileSize <<= 32;
+	ulFileSize |= fileAttributes.nFileSizeLow;
+	return (size_t)ulFileSize;
+#else
+	struct _stat fileInfo;
+	if (_stat(pFileName, &fileInfo) == -1)
+		return 0;
+
+	return fileInfo.st_size;
+#endif
+}
+
+bool Plat_IsDirectory(const char *pFilepath)
+{
+#if defined( PLATFORM_WINDOWS )
+	// VS2015 CRT _stat on Windows XP always returns -1 (lol)
+	// https://connect.microsoft.com/VisualStudio/feedback/details/1557168/wstat64-returns-1-on-xp-always
+	DWORD dwResult = GetFileAttributes(pFilepath);
+	if (dwResult == INVALID_FILE_ATTRIBUTES)
+		return false;
+
+	return (dwResult & FILE_ATTRIBUTE_DIRECTORY) != 0;
+#else
+	struct _stat fileInfo;
+	if (_stat(pFilepath, &fileInfo) == -1)
+		return false;
+
+	return ((fileInfo.st_mode & _S_IFDIR) != 0);
+#endif
+}
+
+bool Plat_FileIsReadOnly(const char *pFileName)
+{
+#if defined( PLATFORM_WINDOWS )
+	// VS2015 CRT _stat on Windows XP always returns -1 (lol)
+	// https://connect.microsoft.com/VisualStudio/feedback/details/1557168/wstat64-returns-1-on-xp-always
+	DWORD dwResult = GetFileAttributes(pFileName);
+	if (dwResult == INVALID_FILE_ATTRIBUTES)
+		return false; // See below.
+
+	return (dwResult & FILE_ATTRIBUTE_READONLY) != 0;
+#else
+	struct _stat fileInfo;
+	if (_stat(pFileName, &fileInfo) == -1)
+		return false; //for the purposes of this test, a nonexistent file is more writable than it is readable.
+
+	return ((fileInfo.st_mode & _S_IWRITE) == 0);
+#endif
+}

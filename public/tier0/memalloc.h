@@ -16,7 +16,8 @@
 
 // These memory debugging switches aren't relevant under Linux builds since memoverride.cpp
 // isn't built into Linux projects
-#ifndef LINUX
+// [will] - Temporarily disabling for OSX until I can fix memory issues.
+#if !defined( LINUX ) && !defined( _OSX )
 // Define this in release to get memory tracking even in release builds
 //#define USE_MEM_DEBUG 1
 
@@ -24,7 +25,7 @@
 //#define USE_LIGHT_MEM_DEBUG
 
 // Define this to require -uselmd to turn light memory debugging on
-//#define LIGHT_MEM_DEBUG_REQUIRES_CMD_LINE_SWITCH
+#define LIGHT_MEM_DEBUG_REQUIRES_CMD_LINE_SWITCH
 #endif
 
 #if defined( _MEMTEST )
@@ -83,10 +84,30 @@ struct GenericMemoryStat_t
 #include "tier0/memvirt.h"
 
 
+/// This interface class is used to let the mem_dump command retrieve
+/// information about memory allocations outside of the heap. It is currently
+/// used by CMemoryStack to report on its allocations.
+abstract_class IMemoryInfo
+{
+public:
+	virtual const char* GetMemoryName() const = 0; // User friendly name for this stack or pool
+	virtual size_t GetAllocatedBytes() const = 0; // Number of bytes currently allocated
+	virtual size_t GetCommittedBytes() const = 0; // Bytes committed -- may be greater than allocated.
+	virtual size_t GetReservedBytes() const = 0; // Bytes reserved -- may be greater than committed.
+	virtual size_t GetHighestBytes() const = 0; // The maximum number of bytes allocated or committed.
+};
+
+// Add and remove callbacks used to get statistics on non-heap memory allocations.
+PLATFORM_INTERFACE void AddMemoryInfoCallback( IMemoryInfo* pMemoryInfo );
+PLATFORM_INTERFACE void RemoveMemoryInfoCallback( IMemoryInfo* pMemoryInfo );
+// Display the memory statistics from the callbacks controlled by the above functions.
+PLATFORM_INTERFACE void DumpMemoryInfoStats();
+
 //-----------------------------------------------------------------------------
 // NOTE! This should never be called directly from leaf code
 // Just use new,delete,malloc,free etc. They will call into this eventually
 //-----------------------------------------------------------------------------
+#define ASSERT_MEMALLOC_WILL_ALIGN( T )	COMPILE_TIME_ASSERT( __alignof( T ) <= 16 )
 abstract_class IMemAlloc
 {
 public:
@@ -133,7 +154,14 @@ public:
 
 	// FIXME: Make a better stats interface
 	virtual void DumpStats() = 0;
-	virtual void DumpStatsFileBase( char const *pchFileBase ) = 0;
+
+	enum DumpStatsFormat_t
+	{
+		FORMAT_TEXT,
+		FORMAT_HTML
+	};
+
+	virtual void DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat = FORMAT_TEXT ) = 0;
 	virtual size_t ComputeMemoryUsedBy( char const *pchSubStr ) = 0;
 
 	// FIXME: Remove when we have our own allocator
@@ -313,7 +341,7 @@ inline void *MemAlloc_AllocAlignedFileLine( size_t size, size_t align, const cha
 #define MemAlloc_AllocAligned( s, a )	MemAlloc_AllocAlignedFileLine( s, a, __FILE__, __LINE__ )
 #elif defined(USE_LIGHT_MEM_DEBUG)
 extern const char *g_pszModule; 
-#define MemAlloc_AllocAligned( s, a )	MemAlloc_AllocAlignedFileLine( s, a, g_pszModule, 0 )
+#define MemAlloc_AllocAligned( s, a )	MemAlloc_AllocAlignedFileLine( s, a, ::g_pszModule, 0 )
 #else
 #define MemAlloc_AllocAligned( s, a )	MemAlloc_AllocAlignedUnattributed( s, a )
 #endif
@@ -409,6 +437,11 @@ inline void MemAlloc_FreeAligned( void *pMemBlock, const char *pszFile, int nLin
 #endif
 }
 
+inline void MemAlloc_Free(void *pMemBlock)
+{
+	g_pMemAlloc->Free(pMemBlock);
+}
+
 inline size_t MemAlloc_GetSizeAligned( void *pMemBlock )
 {
 #ifdef MEMALLOC_SUPPORTS_ALIGNED_ALLOCATIONS
@@ -472,9 +505,42 @@ public:
 	}
 };
 
+// Empty base classes can sometimes take space if the compiler isn't smart
+// so use this class if you don't actually have a base you care about.
+template< int bytesAlignment >
+class CAlignedNewDeleteNoBase
+{
+public:
+	void *operator new( size_t nSize )
+	{
+		return MemAlloc_AllocAligned( nSize, bytesAlignment );
+	}
+
+	void* operator new( size_t nSize, int nBlockUse, const char *pFileName, int nLine )
+	{
+		return MemAlloc_AllocAlignedFileLine( nSize, bytesAlignment, pFileName, nLine );
+	}
+
+	void operator delete( void *pData )
+	{
+		if ( pData )
+		{
+			MemAlloc_FreeAligned( pData );
+		}
+	}
+
+	void operator delete( void* pData, int nBlockUse, const char *pFileName, int nLine )
+	{
+		if ( pData )
+		{
+			MemAlloc_FreeAligned( pData );
+		}
+	}
+};
+
 //-----------------------------------------------------------------------------
 
-#if ( (defined(_DEBUG) || defined(USE_MEM_DEBUG)) ) && !defined(OSX)
+#if (defined(_DEBUG) || defined(USE_MEM_DEBUG))
 #define MEM_ALLOC_CREDIT_(tag)	CMemAllocAttributeAlloction memAllocAttributeAlloction( tag, __LINE__ )
 #define MemAlloc_PushAllocDbgInfo( pszFile, line ) g_pMemAlloc->PushAllocDbgInfo( pszFile, line )
 #define MemAlloc_PopAllocDbgInfo() g_pMemAlloc->PopAllocDbgInfo()
@@ -512,11 +578,7 @@ public:
 
 	#pragma warning(disable:4290)
 	#pragma warning(push)
-	#if (_MSC_VER >= 1923)
-	#include <typeinfo>
-	#else
 	#include <typeinfo.h>
-	#endif
 
 	// MEM_DEBUG_CLASSNAME is opt-in.
 	// Note: typeid().name() is not threadsafe, so if the project needs to access it in multiple threads
@@ -615,6 +677,45 @@ struct MemAllocFileLine_t
 
 //-----------------------------------------------------------------------------
 
+
+#elif defined( POSIX )
+
+#if defined( OSX )
+inline void *memalign(size_t alignment, size_t size) {void *pTmp=NULL; posix_memalign(&pTmp, alignment, size); return pTmp;}
+#endif
+
+inline void *_aligned_malloc( size_t nSize, size_t align )															{ return memalign( align, nSize ); }
+inline void _aligned_free( void *ptr )																				{ free( ptr ); }
+
+inline void *MemAlloc_Alloc( size_t nSize, const char *pFileName = NULL, int nLine = 0 )							{ return malloc( nSize ); }
+inline void MemAlloc_Free( void *ptr, const char *pFileName = NULL, int nLine = 0 )									{ free( ptr ); }
+
+inline void *MemAlloc_AllocAligned( size_t size, size_t align )														{ return memalign( align, size ); }
+inline void *MemAlloc_AllocAlignedFileLine( size_t size, size_t align, const char *pszFile = NULL, int nLine = 0 )	{ return memalign( align, size ); }
+inline void MemAlloc_FreeAligned( void *pMemBlock, const char *pszFile = NULL, int nLine = 0 ) 						{ free( pMemBlock ); }
+
+#if defined( OSX )
+inline size_t _msize( void *ptr )																					{ return malloc_size( ptr ); }
+#else
+inline size_t _msize( void *ptr )																					{ return malloc_usable_size( ptr ); }
+#endif
+
+inline void *MemAlloc_ReallocAligned( void *ptr, size_t size, size_t align )
+{
+	void *ptr_new_aligned = memalign( align, size );
+
+	if( ptr_new_aligned )
+	{
+		size_t old_size = _msize( ptr );
+		size_t copy_size = ( size < old_size ) ? size : old_size;
+
+		memcpy( ptr_new_aligned, ptr, copy_size );
+		free( ptr );
+	}
+
+	return ptr_new_aligned;
+}
+
 #endif // !STEAM && !NO_MALLOC_OVERRIDE
 
 //-----------------------------------------------------------------------------
@@ -624,37 +725,30 @@ struct MemAllocFileLine_t
 
 #define MEM_ALLOC_CREDIT_(tag)	((void)0)
 #define MEM_ALLOC_CREDIT()	MEM_ALLOC_CREDIT_(__FILE__)
+#define MEM_ALLOC_CREDIT_FUNCTION()
 #define MEM_ALLOC_CREDIT_CLASS()
 #define MEM_ALLOC_CLASSNAME(type) NULL
 
 #define MemAlloc_PushAllocDbgInfo( pszFile, line )
 #define MemAlloc_PopAllocDbgInfo()
+#define MemAlloc_RegisterAllocation( pFileName, nLine, nLogicalSize, nActualSize, nTime ) ((void)0)
+#define MemAlloc_RegisterDeallocation( pFileName, nLine, nLogicalSize, nActualSize, nTime ) ((void)0)
+#define MemAlloc_DumpStats() ((void)0)
+#define MemAlloc_CompactHeap() ((void)0)
+#define MemAlloc_OutOfMemory() ((void)0)
+#define MemAlloc_CompactIncremental() ((void)0)
+#define MemAlloc_DumpStatsFileBase( _filename ) ((void)0)
+inline bool MemAlloc_CrtCheckMemory() { return true; }
+inline void MemAlloc_GlobalMemoryStatus( size_t *pusedMemory, size_t *pfreeMemory )
+{
+	*pusedMemory = 0;
+	*pfreeMemory = 0;
+}
+#define MemAlloc_MemoryAllocFailed() 1
 
 #define MEMALLOC_DEFINE_EXTERNAL_TRACKING( tag )
 #define MemAlloc_RegisterExternalAllocation( tag, p, size ) ((void)0)
 #define MemAlloc_RegisterExternalDeallocation( tag, p, size ) ((void)0)
-
-inline void *MemAlloc_AllocAligned( size_t size, size_t align )
-{
-	return (void *)_aligned_malloc( size, align );
-}
-inline void *MemAlloc_AllocAligned( size_t size, size_t align, const char *pszFile, int nLine )
-{
-	pszFile = pszFile;
-	nLine = nLine;
-	return (void *)_aligned_malloc( size, align );
-}
-
-inline void MemAlloc_FreeAligned( void *pMemBlock )
-{
-	_aligned_free( pMemBlock );
-}
-inline void MemAlloc_FreeAligned( void *pMemBlock, const char *pszFile, int nLine )
-{
-	pszFile = pszFile;
-	nLine = nLine;
-	_aligned_free( pMemBlock );
-}
 
 #endif // !STEAM && NO_MALLOC_OVERRIDE
 

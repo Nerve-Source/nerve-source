@@ -519,17 +519,6 @@ void *_realloc_base( void *pMem, size_t nSize )
 	return ReallocUnattributed( pMem, nSize );
 }
 
-#if ( defined ( _MSC_VER) && _MSC_VER >= 1900)
-void *_recalloc_base( void *pMem, size_t nCount, size_t nSize )
-{
-	void *pMemOut = ReallocUnattributed( pMem, nCount * nSize );
-	if (!pMem)
-	{
-		memset(pMemOut, 0, (nCount * nSize));
-	}
-	return pMemOut;
-}
-#else
 void *_recalloc_base( void *pMem, size_t nSize )
 {
 	void *pMemOut = ReallocUnattributed( pMem, nSize );
@@ -539,7 +528,6 @@ void *_recalloc_base( void *pMem, size_t nSize )
 	}
 	return pMemOut;
 }
-#endif
 
 void _free_base( void *pMem )
 {
@@ -576,17 +564,10 @@ void * __cdecl _realloc_crt(void *ptr, size_t size)
 	return _realloc_base( ptr, size );
 }
 
-#if ( defined ( _MSC_VER) && _MSC_VER >= 1900)
-void * __cdecl _recalloc_crt(void *ptr, size_t count, size_t size)
-{
-	return _recalloc_base( ptr, count, size );
-}
-#else
 void * __cdecl _recalloc_crt(void *ptr, size_t count, size_t size)
 {
 	return _recalloc_base( ptr, size * count );
 }
-#endif
 
 ALLOC_CALL void * __cdecl _recalloc ( void * memblock, size_t count, size_t size )
 {
@@ -840,31 +821,6 @@ private:
 #define AttribIfCrt()
 #endif // _WIN32
 
-#if _WIN64
-#if defined (_malloc_dbg)
-#undef _malloc_dbg
-#endif
-
-#if defined (_calloc_dbg)
-#undef _calloc_dbg
-#endif
-
-#if defined (_realloc_dbg)
-#undef _realloc_dbg
-#endif
-
-#if defined (_expand_dbg)
-#undef _expand_dbg
-#endif
-
-#if defined (_free_dbg)
-#undef _free_dbg
-#endif
-
-#if defined (_msize_dbg)
-#undef _msize_dbg
-#endif
-#endif
 
 extern "C"
 {
@@ -1051,13 +1007,6 @@ int _CrtSetDbgFlag( int nNewFlag )
 // 64-bit port.
 #define AFNAME(var) __p_ ## var
 #define AFRET(var)  &var
-
-#if defined(_crtDbgFlag)
-#undef _crtDbgFlag
-#endif
-#if defined(_crtBreakAlloc)
-#undef _crtBreakAlloc
-#endif
 
 #if ( defined( _MSC_VER ) && _MSC_VER >= 1900)
 //Do we need to do anything here for VS2015?
