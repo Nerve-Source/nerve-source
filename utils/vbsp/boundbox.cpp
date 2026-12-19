@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -13,7 +13,8 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-
+/// [samuelfzormeister]: something is including <cmath>
+#if 0
 float rint(float f)
 {
 	if (f > 0.0f) {
@@ -21,8 +22,10 @@ float rint(float f)
 	} else if (f < 0.0f) {
 		return (float) ceil(f - 0.5f);
 	} else
-		return 0.0f;
+		
+	return 0.0f;
 }
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: 
