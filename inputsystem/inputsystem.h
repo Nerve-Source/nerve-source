@@ -203,7 +203,7 @@ public:
 		int m_MaxVal;
 		int m_MinReport;
 		int m_MaxReport;
-		int m_Cookie;
+		intp m_Cookie;
 		uint32 m_Usage;
 		CFTypeRef m_RefElement;
 	};

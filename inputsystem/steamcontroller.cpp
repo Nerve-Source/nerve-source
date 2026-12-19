@@ -409,7 +409,7 @@ bool CInputSystem::InitializeSteamControllers()
 	m_flLastSteamControllerInput = -FLT_MAX;
 	if ( !steamapicontext )
 	{
-		SteamAPI_InitSafe();
+		SteamAPI_Init();
 		s_SteamAPIContext.Init();
 		steamapicontext = &s_SteamAPIContext;
 		steamapicontext->Init();
