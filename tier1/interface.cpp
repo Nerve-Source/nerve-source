@@ -456,6 +456,7 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		{
 			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
 		}
+		Msg( "Attempting to load module at: %s", szAbsoluteModuleName );
 		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
 #endif // _PS3
 	}
