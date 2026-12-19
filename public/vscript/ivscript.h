@@ -1,4 +1,4 @@
-//========== Copyright © 2008, Valve Corporation, All rights reserved. ========
+//========== Copyright ï¿½ 2008, Valve Corporation, All rights reserved. ========
 //
 // Purpose: VScript
 //
@@ -336,6 +336,7 @@ struct ScriptVariant_t
 	ScriptVariant_t( char val ) :			m_flags( 0 ), m_type( FIELD_CHARACTER )	{ m_char = val; }
 	ScriptVariant_t( bool val ) :			m_flags( 0 ), m_type( FIELD_BOOLEAN )	{ m_bool = val; }
 	ScriptVariant_t( HSCRIPT val ) :		m_flags( 0 ), m_type( FIELD_HSCRIPT )	{ m_hScript = val; }
+	ScriptVariant_t( int64 val ) : 			m_flags( 0 ), m_type( FIELD_INTEGER64 ) { m_int64 = val; } 
 
 	ScriptVariant_t( const Vector &val, bool bCopy = false ) :	m_flags( 0 ), m_type( FIELD_VECTOR )	{ if ( !bCopy ) { m_pVector = &val; } else { m_pVector = new Vector( val ); m_flags |= SV_FREE; } }
 	ScriptVariant_t( const Vector *val, bool bCopy = false ) :	m_flags( 0 ), m_type( FIELD_VECTOR )	{ if ( !bCopy ) { m_pVector = val; } else { m_pVector = new Vector( *val ); m_flags |= SV_FREE; } }
@@ -350,6 +351,7 @@ struct ScriptVariant_t
 	operator char() const					{ Assert( m_type == FIELD_CHARACTER );	return m_char; }
 	operator bool() const					{ Assert( m_type == FIELD_BOOLEAN );	return m_bool; }
 	operator HSCRIPT() const				{ Assert( m_type == FIELD_HSCRIPT );	return m_hScript; }
+	operator int64() const					{ Assert( m_type == FIELD_INTEGER64); 	return m_int64; }
 
 	void operator=( int i ) 				{ m_type = FIELD_INTEGER; m_int = i; }
 	void operator=( float f ) 				{ m_type = FIELD_FLOAT; m_float = f; }
@@ -360,6 +362,7 @@ struct ScriptVariant_t
 	void operator=( char c )				{ m_type = FIELD_CHARACTER; m_char = c; }
 	void operator=( bool b ) 				{ m_type = FIELD_BOOLEAN; m_bool = b; }
 	void operator=( HSCRIPT h ) 			{ m_type = FIELD_HSCRIPT; m_hScript = h; }
+	void operator=( int64 i )				{ m_type = FIELD_INTEGER64; m_int64 = i; }
 
 	void Free()								{ if ( ( m_flags & SV_FREE ) && ( m_type == FIELD_HSCRIPT || m_type == FIELD_VECTOR || m_type == FIELD_CSTRING ) ) delete m_pszString; } // Generally only needed for return results
 
@@ -391,6 +394,7 @@ struct ScriptVariant_t
 			{
 			case FIELD_VOID:		*pDest = 0; break;
 			case FIELD_INTEGER:		*pDest = m_int; return true;
+			case FIELD_INTEGER64:	*pDest = m_int64; return true;
 			case FIELD_FLOAT:		*pDest = m_float; return true;
 			case FIELD_CHARACTER:	*pDest = m_char; return true;
 			case FIELD_BOOLEAN:		*pDest = m_bool; return true;
@@ -415,6 +419,7 @@ struct ScriptVariant_t
 		{
 		case FIELD_VOID:		*pDest = 0; return false;
 		case FIELD_INTEGER:		*pDest = m_int; return true;
+		case FIELD_INTEGER64:	*pDest = m_int64; return true;
 		case FIELD_FLOAT:		*pDest = m_float; return true;
 		case FIELD_BOOLEAN:		*pDest = m_bool; return true;
 		default:
@@ -429,6 +434,7 @@ struct ScriptVariant_t
 		{
 		case FIELD_VOID:		*pDest = 0; return false;
 		case FIELD_INTEGER:		*pDest = m_int; return true;
+		case FIELD_INTEGER64:	*pDest = (int)m_int64; return true;
 		case FIELD_FLOAT:		*pDest = ( int )m_float; return true;
 		case FIELD_BOOLEAN:		*pDest = m_bool; return true;
 		default:
@@ -443,6 +449,7 @@ struct ScriptVariant_t
 		{
 		case FIELD_VOID:		*pDest = 0; return false;
 		case FIELD_INTEGER:		*pDest = m_int; return true;
+		case FIELD_INTEGER64:	*pDest = (bool)m_int64; return true;
 		case FIELD_FLOAT:		*pDest = m_float; return true;
 		case FIELD_BOOLEAN:		*pDest = m_bool; return true;
 		default:
@@ -473,6 +480,10 @@ struct ScriptVariant_t
 			pDest->m_pszString = strdup( m_pszString );
 			pDest->m_flags |= SV_FREE;
 		}
+		else if ( m_type == FIELD_INTEGER64 )
+		{
+			pDest->m_int64 = m_int64;
+		}
 		else
 		{
 			pDest->m_int = m_int;
@@ -483,6 +494,7 @@ struct ScriptVariant_t
 	union
 	{
 		int				m_int;
+		int64			m_int64;
 		float			m_float;
 		const char *	m_pszString;
 		const Vector *	m_pVector;

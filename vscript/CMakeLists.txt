@@ -23,4 +23,15 @@
 include(NerveTargetDefaults)
 
 add_subdirectory(languages/squirrel)
+add_subdirectory(languages/lua)
+
+add_library(vscript SHARED vscript.cpp)
+
+nerve_target_defaults(vscript)
+
+target_link_libraries(vscript PRIVATE
+    vsquirrel
+    vlua
+    mathlib
+)
 

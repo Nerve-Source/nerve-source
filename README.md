@@ -35,7 +35,7 @@ You will also need a copy of Perl, see [this page](https://strawberryperl.com)
 To build a debug build; it is as easy as the following commands:
 1. `cmake -S . -B build`
 2. `cmake --build build`
-3. `cmake --install build --prefix </path/to/portal2/>`
+3. `cmake --install build --prefix </path/to/game/>`
 
 The Windows build will only compile under MSVC, and not LLVM/clang-cl.
 
@@ -54,7 +54,7 @@ MacPorts:
 To build a debug build; it is as easy as the following commands:
 1. `cmake -S . -B build`
 2. `cmake --build build`
-3. `cmake --install build --prefix </path/to/portal2/>`
+3. `cmake --install build --prefix </path/to/game/>`
 
 ### Linux
 
@@ -71,3 +71,8 @@ On Fedora Linux, the following packages are required:
 - freetype2-devel
 - libxkbcommon-devel
 - libuuid-devel
+
+To build a debug build; it is as easy as the following commands:
+1. `cmake -S . -B build`
+2. `cmake --build build`
+3. `cmake --install build --prefix </path/to/game/>`
