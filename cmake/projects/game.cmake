@@ -30,7 +30,9 @@ add_custom_target(game ALL
             inputsystem
             launcher
             launcher_main
+            localize
             materialsystem
+            scenefilecache
             shaderapidx9
             stdshader_dx9
             studiorender
