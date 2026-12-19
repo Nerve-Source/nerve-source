@@ -32,10 +32,35 @@ set(CMAKE_MACOSX_RPATH OFF)
 set(CMAKE_INSTALL_NAME_DIR "@loader_path")
 set(CMAKE_BUILD_WITH_INSTALL_NAME_DIR ON)
 
-if (CMAKE_SIZEOF_VOID_P EQUAL 8)
-    set(NERVE_PLATFORM_NAME osx64)
+if (CMAKE_OSX_ARCHITECTURES)
+    set(NERVE_TARGET_ARCH ${CMAKE_OSX_ARCHITECTURES})
 else()
-    set(NERVE_PLATFORM_NAME osx32)
+    set(NERVE_TARGET_ARCH ${CMAKE_HOST_SYSTEM_PROCESSOR})
+endif()
+
+#
+# [samuelfzormeister]: Some targets use non-specific names for their binaries, such as _osx rather than
+#                      specifc architecture targets. This might be a problem.
+#
+#                      This also raises another problem- if we target more than one platform, say,
+#                      OSX arm64 and OSX x86_64 at once through CMAKE_OSX_ARCHITECTURES- how do we handle that?
+#
+#                      Ideally, this would be an easy to solve problem, but it's not.
+#
+#                      Handling universal binaries would require a complete rebuild of the build system.
+#
+if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    if (NERVE_TARGET_ARCH STREQUAL arm64)
+        set(NERVE_PLATFORM_NAME osxarm64)
+    else()
+        set(NERVE_PLATFORM_NAME osx64)
+    endif()
+else()
+    if (NERVE_TARGET_ARCH STREQUAL armv7)
+        set(NERVE_PLATFORM_NAME osxarm32)
+    else()
+        set(NERVE_PLATFORM_NAME osx32)
+    endif()
 endif()
 
 enable_language(OBJC)
