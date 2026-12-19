@@ -24,4 +24,5 @@ set(NERVE_UTILS_COMMON_DIR ${NERVE_SRCROOT}/utils/common)
 
 add_subdirectory(bsppack)
 add_subdirectory(bzip2)
+add_subdirectory(jpeglib)
 add_subdirectory(lzma)
