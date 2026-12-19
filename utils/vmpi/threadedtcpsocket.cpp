@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -8,8 +8,12 @@
 // ThreadedTCPSocket.cpp : Defines the entry point for the console application.
 //
 
+#if _WIN32
 #include <winsock2.h>
 #include <mswsock.h>
+#elif PLATFORM_POSIX
+#include "sock_posix_compat.h"
+#endif
 #include "IThreadedTCPSocket.h"
 #include "utllinkedlist.h"
 #include "threadhelpers.h"

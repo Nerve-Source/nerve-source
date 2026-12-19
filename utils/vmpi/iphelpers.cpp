@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -7,8 +7,12 @@
 //=============================================================================//
 
 #pragma warning (disable:4127)
+#if _WIN32
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#elif PLATFORM_POSIX
+#include "sock_posix_compat.h"
+#endif
 #pragma warning (default:4127)
 
 #include "iphelpers.h"
@@ -25,8 +29,10 @@ class CIPStarter
 public:
 	CIPStarter()
 	{
+#if _WIN32
 		WSADATA wsaData;
 		WSAStartup( WINSOCK_VERSION, &wsaData );
+#endif
 	}
 };
 static CIPStarter g_Starter;
