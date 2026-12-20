@@ -36,6 +36,7 @@ function(nerve_target_defaults target)
 
         target_sources(${target} PRIVATE
             ${NERVE_PUBLICROOT}/tier0/memoverride.cpp
+            ${NERVE_PUBLICROOT}/tier0/crtoverride.cpp
         )
     endif()
 

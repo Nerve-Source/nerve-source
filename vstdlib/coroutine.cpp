@@ -414,7 +414,7 @@ void Coroutine_ReleaseThreadMemory()
 
 #if VSTDLIB_DIRTY_DIRTY_DIRTY_WHY_ROOM_SO_MESSY_QUESTION
 	/// [samuelfzormeister]: We have to cast to intp to satisfy an ambiguous operator call...
-	if ( g_ThreadLocalCoroutineMgr != (intp)NULL )
+	if ( g_ThreadLocalCoroutineMgr != (const void *)NULL )
 #else
 	if ( g_ThreadLocalCoroutineMgr != NULL )
 #endif

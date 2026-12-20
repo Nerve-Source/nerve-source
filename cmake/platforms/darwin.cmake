@@ -87,7 +87,4 @@ function(nerve_platform_defaults target)
     else()
         set(NERVE_SDK_SYSROOT ${CMAKE_OSX_SYSROOT})
     endif()
-
-    # HACK: Include /usr/include/malloc on Darwin to satisfy tier0...
-    target_include_directories(${target} PRIVATE ${NERVE_SDK_SYSROOT}/usr/include/malloc)
 endfunction()

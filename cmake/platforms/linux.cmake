@@ -52,6 +52,9 @@ function(nerve_platform_defaults target)
         _DLL_EXT=".so"
     )
 
+    # Assume we want to target Nehalem and newer. We're not in 2004 anymore.
+    target_compile_options(${target} PRIVATE -march=x86-64-v2)
+
     if (type STREQUAL "STATIC_LIBRARY")
         target_compile_options(${target} PRIVATE -fPIC)
     endif()

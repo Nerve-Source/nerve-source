@@ -9,7 +9,8 @@
 #ifndef PLATFORM_H
 #define PLATFORM_H
 
-#if defined(__x86_64__) || defined(_WIN64)
+#if defined(__x86_64__) || defined(_WIN64) || 		\
+	defined (__arm64__) || defined (__aarch64__)	
 #define PLATFORM_64BITS 1
 #endif
 
@@ -63,8 +64,18 @@
 
 #endif // SN_TARGET_PS3 
 
-#ifdef __GCC__
+#if defined (__GNUC__) || defined(__clang__)
 #define COMPILER_GCC 1
+#endif
+
+#if defined (_MSC_VER) && !defined(__clang__)
+	#define COMPILER_MSVC 1
+
+	#if defined (_M_X64)
+		#define COMPILER_MSVC64 1
+	#elif defined (_M_IX86)
+		#define COMPILER_MSVC32 1
+	#endif
 #endif
 
 #if defined( _X360 ) || defined( _PS3 )
@@ -133,7 +144,11 @@
 	#define NO_STEAM_GAMECOORDINATOR
 #endif
 
+#if defined(OSX)
+	#include <malloc/malloc.h>
+#else
 	#include <malloc.h>
+#endif
 	#include <memory.h>
 	#include <limits.h>
 	#include <float.h>

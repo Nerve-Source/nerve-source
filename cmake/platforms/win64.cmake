@@ -36,18 +36,4 @@ function(nerve_platform_defaults target)
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:C,CXX>:/arch:AVX>
     )
-
-    if (MSVC OR CMAKE_C_COMPILER_SIMULATE_ID STREQUAL MSVC)
-        target_compile_definitions(${target} PRIVATE
-            COMPILER_MSVC64
-        )
-    endif()
-
-    if (CMAKE_C_COMPILER_ID STREQUAL Clang)
-        target_compile_options(${target} PRIVATE -fms-extensions)
-
-        target_compile_definitions(${target} PRIVATE
-            COMPILER_MSVC64
-        )
-    endif()
 endfunction()

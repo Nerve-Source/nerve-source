@@ -369,7 +369,24 @@ inline bool V_isspace(int c)
 	#define iscntrl use_V_iscntrl_instead_of_iscntrl
 	#undef isspace
 	#define isspace use_V_isspace_instead_of_isspace
+
+	#define TIER1_FORCE_USE_VSTRTOOLS
 #endif 	// __clang__
+
+#if defined (TIER1_FORCE_USE_VSTRTOOLS)
+/// [samuelfzormeister]: define redirects for GCC...
+#define use_V_isdigit_instead_of_isdigit V_isdigit
+#define use_V_isalpha_instead_of_isalpha V_isalpha
+#define use_V_isalnum_instead_of_isalnum V_isalnum
+#define use_V_isprint_instead_of_isprint V_isprint
+#define use_V_isxdigit_instead_of_isxdigit V_isxdigit
+#define use_V_ispunct_instead_of_ispunct V_ispunct
+#define use_V_isgraph_instead_of_isgraph V_isgraph
+#define use_V_isupper_instead_of_isupper V_isupper
+#define use_V_islower_instead_of_islower V_islower
+#define use_V_iscntrl_instead_of_iscntrl V_iscntrl
+#define use_V_isspace_instead_of_isspace V_isspace
+#endif
 
 // Returns true if V_isspace returns true for any character in the string
 inline bool V_containsWhitespace( const char *pStr )

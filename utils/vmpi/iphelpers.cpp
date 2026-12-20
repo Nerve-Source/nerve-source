@@ -422,8 +422,14 @@ public:
 		assert( m_Socket != INVALID_SOCKET );
 
 		fd_set readSet;
+
+#if _WIN32
 		readSet.fd_count = 1;
 		readSet.fd_array[0] = m_Socket;
+#elif __GLIBC__
+		/// [samuelfzormeister]: todo: see if this applies to the BSDs. (aka: macOS...)
+		FD_SET(m_Socket, &readSet);
+#endif
 
 		TIMEVAL timeVal = SetupTimeVal( 0 );
 
@@ -435,7 +441,7 @@ public:
 		// Get the data.
 		sockaddr_in sender;
 		int fromSize = sizeof( sockaddr_in );
-		status = recvfrom( m_Socket, (char*)pData, maxDataLen, 0, (struct sockaddr*)&sender, &fromSize );
+		status = recvfrom( m_Socket, (char*)pData, maxDataLen, 0, (struct sockaddr*)&sender, (socklen_t *)&fromSize );
 		if ( status == 0 || status == SOCKET_ERROR )
 		{
 			return -1;

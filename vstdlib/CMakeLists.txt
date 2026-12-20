@@ -66,6 +66,9 @@ endif()
 
 if (NERVE_PLATFORM_POSIX)
     target_sources(vstdlib PRIVATE processutils_posix.cpp)
+
+    # [samuelfzormeister]: This hack, is a glorified fixup for a fundamentally broken language.
+    target_compile_definitions(vstdlib PRIVATE VSTDLIB_DIRTY_DIRTY_DIRTY_WHY_ROOM_SO_MESSY_QUESTION)
 endif()
 
 if (NERVE_PLATFORM_DARWIN)
@@ -76,8 +79,6 @@ if (NERVE_PLATFORM_DARWIN)
     )
 
     target_link_options(vstdlib PRIVATE -all_load)
-
-    target_compile_definitions(vstdlib PRIVATE VSTDLIB_DIRTY_DIRTY_DIRTY_WHY_ROOM_SO_MESSY_QUESTION)
 endif()
 
 install(TARGETS vstdlib DESTINATION bin/${NERVE_PLATFORM_NAME})

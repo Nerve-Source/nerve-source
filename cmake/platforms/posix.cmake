@@ -35,9 +35,6 @@ function(nerve_posix_defaults target)
     target_compile_definitions(${target} PRIVATE
         POSIX
         _POSIX
-        PLATFORM_POSIX
-        GNUC
-        COMPILER_GCC            # Despite the fact that clang is not GCC, we still declare it as such. They're compatible enough.
     )
 
     target_compile_options(${target} PRIVATE
