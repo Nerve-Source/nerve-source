@@ -1,12 +1,19 @@
+# make sure that any leftover object files don't somehow get in...
 *.lib
 *.a
 *.dylib
-common/.DS_Store
 *.so
 *.pdb
 *.dll
 *.o
 *.exp
+
+# bullshit created by development/OS programs
 .DS_Store
-build
 .cache
+.vscode
+.vs
+
+# build folders
+build
+clangbuild
