@@ -21,6 +21,14 @@
 ////////////////////////////////////////////////////////////////////
 
 #include "vgui_surfacelib/ifontsurface.h"
+#include <CoreFoundation/CFBase.h>
+#include <CoreFoundation/CFDictionary.h>
+#include <CoreFoundation/CFNumber.h>
+#include <CoreGraphics/CGColor.h>
+#include <CoreText/CTFontDescriptor.h>
+#include <CoreText/CTFontTraits.h>
+#include <CoreText/CTStringAttributes.h>
+#include <cstdio>
 #include "vgui_surfacelib/macosfont.h"
 
 /*
@@ -72,13 +80,124 @@ CmacOSFont::~CmacOSFont() {
     }
 }
 
-bool CmacOSFont::Create(const char *windowsFontName, int tall, int weight, int blur, int scanlines, int flags) {
+static CTFontSymbolicTraits GetSymbolicTraitsFromFlags(int flags)
+{
+    CTFontSymbolicTraits traits = 0;
 
+    if (flags & FONTFLAG_ITALIC) {
+        traits |= kCTFontTraitItalic;
+    }
+    
+    /// we have to manually draw a strikethrough...
+
+    return traits;
+}
+
+static CTFontRef CreateCTFontWithNameAndAttrs(const char *windowsFontName, int tall, int weight, int blur, int scanlines, int flags)
+{
+    static const CGFloat fgComponents[4] = {
+        1.0,
+        1.0,
+        1.0,
+        1.0
+    };
+
+    CTFontSymbolicTraits symbolicTraits;
+
+    CFStringRef cfstr = CFStringCreateWithCString(kCFAllocatorDefault, windowsFontName, kCFStringEncodingASCII);
+
+    CFMutableDictionaryRef traits = CFDictionaryCreateMutable(kCFAllocatorDefault, 
+        0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+
+    CFNumberRef cfWeight = CFNumberCreate(kCFAllocatorDefault, kCFNumberIntType, &weight);
+    CFDictionarySetValue(traits, kCTFontWeightTrait, cfWeight);
+
+    CFMutableDictionaryRef attrs = CFDictionaryCreateMutable(kCFAllocatorDefault, 
+                                                             0, 
+                                                             &kCFTypeDictionaryKeyCallBacks, 
+                                                             &kCFTypeDictionaryValueCallBacks);
+
+    CFDictionarySetValue(attrs, kCTFontTraitsAttribute, traits);
+
+    if (flags & FONTFLAG_UNDERLINE) {
+        CTUnderlineStyle underlineStyle = kCTUnderlineStyleSingle;
+        CFNumberRef cfUnderlineStyle = CFNumberCreate(kCFAllocatorDefault, kCFNumberSInt32Type, &underlineStyle);
+        CFDictionarySetValue(attrs, kCTUnderlineStyleAttributeName, cfUnderlineStyle);
+    }
+
+    CGColorRef fgColor = CGColorCreate(NULL, fgComponents);
+
+    CTFontDescriptorCreateWithAttributes(attrs);
+
+    CFRelease(cfstr);
+}
+
+bool CmacOSFont::Create(const char *windowsFontName, int tall, int weight, int blur, int scanlines, int flags) {
     /// [samuelfzormeister]: obligatory font setup...
     m_iFlags = flags;
     m_bUnderlined = (flags & FONTFLAG_UNDERLINE) != 0;
     m_bAntiAliased = (flags & FONTFLAG_ANTIALIAS) != 0;
+    m_bRotary = (flags & FONTFLAG_ROTARY) != 0;
+    m_bAdditive = (flags & FONTFLAG_ADDITIVE) != 0;
+
+    printf( "CmacOSFont::Create(%s,%d,%d,%d,%d,0x%08x)", windowsFontName, tall, weight, blur, scanlines, flags );
+
+    m_iBlur = blur;
+    m_iWeight = weight;
+    m_iTall = tall;
+    m_iScanLines = scanlines;
+
+    m_pFontReference = CreateCTFontWithNameAndAttrs(windowsFontName, tall, weight, blur, scanlines, flags);
+
+    const size_t bitsPerComponent = 8;
+	size_t bytesPerRow = m_iMaxCharWidth * 4;
+	m_pCGScratchMem = new uint8[ bytesPerRow*m_iHeight ];
+	Q_memset( m_pCGScratchMem, 0x0, ( bytesPerRow*m_iHeight) ); 
+	CGColorSpaceRef colorSpace = CGColorSpaceCreateDeviceRGB();
+	m_CGContext = CGBitmapContextCreate(
+										m_pCGScratchMem, m_iMaxCharWidth, m_iHeight,
+										bitsPerComponent,
+										bytesPerRow,
+										colorSpace,
+										kCGImageAlphaPremultipliedLast );
+
+    CGContextSetAllowsAntialiasing( m_CGContext, m_bAntiAliased );
+	CGContextSetShouldAntialias ( m_CGContext, m_bAntiAliased );
+	CGContextSetTextDrawingMode ( m_CGContext, kCGTextFill ); 
+	CGContextSetRGBStrokeColor( m_CGContext, 1.0, 1.0, 1.0, 1.0 );
+	CGContextSetLineWidth( m_CGContext, 1 );
 
     return false;
+}
+
+void CmacOSFont::GetCharABCWidths(int ch, int &a, int &b, int &c)
+{
+    UniChar uc = ch;
+    CGGlyph glyph;
+
+    /// This branch is SLOW. we might want to cache these.
+    if (CTFontGetGlyphsForCharacters(m_pFontReference, &uc, &glyph, 1)) {
+        CGSize advance;
+        CGRect rect;
+        CTFontGetAdvancesForGlyphs(m_pFontReference, 
+                                   kCTFontOrientationDefault, 
+                                   &glyph, 
+                                   &advance, 1);
+
+        CTFontGetBoundingRectsForGlyphs(m_pFontReference,
+                                        kCTFontOrientationDefault, 
+                                        &glyph, &rect, 1);
+
+        a = rect.origin.x;
+        b = rect.size.width;
+        c = advance.width - (a + b);
+    } else {
+        Error("CTFontGetGlyphsForCharacters failed.");
+    }
+}
+
+void CmacOSFont::GetCharRGBA(wchar_t ch, int rgbaWide, int rgbaTall, unsigned char *rgba)
+{
+    // todo: THIS
 }
 

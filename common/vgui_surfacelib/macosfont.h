@@ -88,7 +88,9 @@ protected:
 
 private:
     CTFontRef m_pFontReference;
+    CGFontRef m_pCGFontReference;
     CGContextRef m_CGContext;
+    uint8 *m_pCGScratchMem;
 
     /// [samuelfzormeister]: cache cg glyph...?
     struct char_cgglyph_t {
