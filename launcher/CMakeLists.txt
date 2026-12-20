@@ -35,6 +35,8 @@ target_link_libraries(launcher PRIVATE
     tier3
 )
 
+target_compile_definitions(launcher PRIVATE LAUNCHERONLY)
+
 # togl is roped in by appframework if needed.
 
 if (NERVE_PLATFORM_WINDOWS)

@@ -23,8 +23,6 @@
 cmake_minimum_required(VERSION 3.25)
 project(nerve-source LANGUAGES C CXX)
 
-# [samuelfzormeister] maybe rename all vars to NERVE_?
-
 set(CMAKE_CXX_STANDARD 11)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -128,6 +126,9 @@ add_subdirectory(vpklib EXCLUDE_FROM_ALL)
 add_subdirectory(vscript EXCLUDE_FROM_ALL)
 add_subdirectory(vstdlib EXCLUDE_FROM_ALL)
 add_subdirectory(vtf EXCLUDE_FROM_ALL)
+
+# TODO: make this nice for nerve.
+include(thirdparty/libbinkdec/binkdec.cmake)
 
 foreach(project IN LISTS NERVE_ENABLE_PROJECTS)
   include(cmake/projects/${project}.cmake)
