@@ -62,13 +62,18 @@
 #error "Unrecognized PS3 compiler; either __SNC__ or __GCC__ must be defined"
 #endif
 
-#endif // SN_TARGET_PS3 
+#endif // SN_TARGET_PS3
 
-#if defined (__GNUC__) || defined(__clang__)
-#define COMPILER_GCC 1
+#if defined (__clang__)
+	/// [samuelfzormeister]: clang is very finnicky, and can present... challenges.
+	#define COMPILER_CLANG 1
 #endif
 
-#if defined (_MSC_VER) && !defined(__clang__)
+#if defined (__GNUC__)
+	#define COMPILER_GCC 1
+#endif
+
+#if defined (_MSC_VER)
 	#define COMPILER_MSVC 1
 
 	#if defined (_M_X64)
@@ -491,7 +496,7 @@
 typedef unsigned char				uint8;
 typedef signed char					int8;
 
-#if defined( COMPILER_MSVC )
+#if defined( COMPILER_MSVC ) && !defined ( COMPILER_CLANG )
 
 	typedef __int16					int16;
 	typedef unsigned __int16		uint16;
@@ -521,6 +526,7 @@ typedef signed char					int8;
 
 #else // !COMPILER_MSVC
 
+	/// [samuelfzormeister]: clangd has trouble parsing here. might be PCH related...?
 	typedef short					int16;
 	typedef unsigned short			uint16;
 	typedef int						int32;
@@ -534,7 +540,15 @@ typedef signed char					int8;
 		typedef int					intp;
 		typedef unsigned int		uintp;
 	#endif
+
+	///
+	/// [samuelfzormeister]: on clang when building for windows, we skip the above snippet
+	///						 however, this has the affect of enabling all of the POSIX stubs,
+	///						 which is not preferable for us.
+	///							
+	#if !(defined (COMPILER_CLANG) && defined (COMPILER_MSVC))
 	typedef void *HWND;
+	#endif
 
     // [u]int64 are actually defined as 'long long' and gcc 64-bit
     // doesn't automatically consider them the same as 'long int'.
@@ -1192,7 +1206,11 @@ public:
 	#elif defined( PLATFORM_CYGWIN ) || defined( PLATFORM_POSIX )
 		#define DebuggerBreak()		__asm__( "int $0x3;")
 	#else
-		#define DebuggerBreak()	raise(SIGTRAP)
+		#if defined (__has_builtin) && __has_builtin(__builtin_trap)
+			#define DebuggerBreak() __builtin_trap()
+		#else
+			#define DebuggerBreak()	raise(SIGTRAP)
+		#endif
 	#endif
 #elif defined( COMPILER_SNC ) && defined( COMPILER_PS3 )
 static bool sPS3_SuppressAssertsInThisFile = false; // you can throw this in the debugger to temporarily disable asserts inside any particular .cpp module. 

@@ -531,7 +531,11 @@ INLINE_ON_PS3 void* CThread::ThreadProc(LPVOID pv)
 #if defined( POSIX ) || defined( _PS3 )
 	ThreadInit_t *pInit = reinterpret_cast<ThreadInit_t*>(pv);
 #else
+#if _MSC_VER >= 1600
+	std::unique_ptr<ThreadInit_t> pInit((ThreadInit_t *)pv);
+#else
 	std::auto_ptr<ThreadInit_t> pInit((ThreadInit_t *)pv);
+#endif
 #endif
 
 #ifdef _X360

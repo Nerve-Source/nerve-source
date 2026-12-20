@@ -52,7 +52,7 @@
 #endif
 
 #ifndef _PS3
-#include <memory.h>
+#include <memory>
 #endif
 #include "tier0/minidump.h"
 #include "tier0/threadtools.h"
@@ -2002,7 +2002,7 @@ bool ThreadInterlockedAssignIf64(volatile int64 *pDest, int64 value, int64 compe
 #endif
 }
 
-#ifdef _WIN64
+#if defined (COMPILER_MSVC64) && !defined (COMPILER_CLANG)
 bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, const int128 &comperand )
 {
 	DbgAssert( ( (size_t)pDest % 16 ) == 0 );
@@ -2017,6 +2017,28 @@ bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, 
 
 	// _InterlockedCompareExchange128: http://msdn.microsoft.com/en-us/library/bb514094.aspx
 	if ( _InterlockedCompareExchange128( ( volatile int64 * )pDest, value.m128i_i64[1], value.m128i_i64[0], comperandInOut ) )
+		return true;
+	return false;
+}
+#elif defined ( COMPILER_CLANG ) && defined ( _WIN64 )
+bool ThreadInterlockedAssignIf128( volatile int128 *pDest, const int128 &value, const int128 &comperand )
+{
+	DbgAssert( ( (size_t)pDest % 16 ) == 0 );
+	
+	/// [samuelfzormeister]: gnu and clang sponsored union busting
+	int64 comperandInOut[2] __attribute__((aligned(16)));
+	int64 exchange[2] __attribute__((aligned(16)));
+	_mm_store_si128((__m128i*)comperandInOut, comperand);
+	_mm_store_si128((__m128i*)exchange, value);
+
+	// Description:
+	//  The CMPXCHG16B instruction compares the 128-bit value in the RDX:RAX and RCX:RBX registers
+	//  with a 128-bit memory location. If the values are equal, the zero flag (ZF) is set,
+	//  and the RCX:RBX value is copied to the memory location.
+	//  Otherwise, the ZF flag is cleared, and the memory value is copied to RDX:RAX.
+
+	// _InterlockedCompareExchange128: http://msdn.microsoft.com/en-us/library/bb514094.aspx
+	if ( _InterlockedCompareExchange128( ( volatile int64 * )pDest, exchange[1], exchange[0], comperandInOut ) )
 		return true;
 	return false;
 }

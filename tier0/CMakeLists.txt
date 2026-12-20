@@ -107,10 +107,14 @@ elseif (NERVE_PLATFORM_WINDOWS)
 
   # This will only work on Visual Studio based builds. This is annoying on many levels.
   add_custom_command(
-    TARGET tier0 PRE_BUILD
     COMMAND ${NERVE_WINDOWS_TOOL_MC} -um ${CMAKE_CURRENT_LIST_DIR}/valveetwprovider.man -z ValveETWProviderEvents
+    OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/ValveETWProviderEvents.h
     VERBATIM
   )
+
+  add_custom_target(do_etwgen DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/ValveETWProviderEvents.h)
+
+  add_dependencies(tier0 do_etwgen)
 endif()
 
 install(TARGETS tier0 DESTINATION bin/${NERVE_PLATFORM_NAME})
