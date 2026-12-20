@@ -21,8 +21,16 @@
 #######################################################################
 
 include(NerveTargetDefaults)
+include(NerveTargetAddProtobuf)
 
-add_library(gcsdk STATIC
+add_library(gcsdk_game STATIC
     # TODO: this.
+)
+
+nerve_target_defaults(gcsdk_game)
+
+nerve_target_add_protobuf(gcsdk_game 
+    steammessages.proto
+    gcsdk_gcmessages.proto
 )
 

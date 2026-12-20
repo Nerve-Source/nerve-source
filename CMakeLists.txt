@@ -75,6 +75,8 @@ endif()
 add_subdirectory(thirdparty/half EXCLUDE_FROM_ALL)
 add_subdirectory(thirdparty/compressonator EXCLUDE_FROM_ALL)
 
+add_subdirectory(thirdparty/protobuf)
+
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules")
 
 message("================================= PLATFORM CONFIGURATION =================================")
@@ -97,6 +99,7 @@ add_subdirectory(datacache EXCLUDE_FROM_ALL)
 add_subdirectory(dmxloader EXCLUDE_FROM_ALL)
 add_subdirectory(fgdlib EXCLUDE_FROM_ALL)
 add_subdirectory(filesystem EXCLUDE_FROM_ALL)
+add_subdirectory(gcsdk)
 add_subdirectory(inputsystem EXCLUDE_FROM_ALL)
 add_subdirectory(interfaces EXCLUDE_FROM_ALL)
 add_subdirectory(launcher EXCLUDE_FROM_ALL)
