@@ -36,6 +36,7 @@ add_custom_target(game ALL
             shaderapidx9
             stdshader_dx9
             studiorender
+            soundemittersystem
             vbsp
             vrad_dll
             vvis_dll
@@ -43,4 +44,30 @@ add_custom_target(game ALL
             vguimatsurface
             vscript
             vstdlib
+)
+
+# Install our libraries to <GAMEROOT>/bin
+install(TARGETS
+    bsppack
+    datacache
+    filesystem_stdio
+    inputsystem
+    launcher
+    localize
+    materialsystem
+    scenefilecache
+    shaderapidx9
+    stdshader_dx9
+    studiorender
+    soundemittersystem
+    togl
+    vbsp
+    vrad_dll
+    vvis_dll
+    vgui2
+    vguimatsurface
+    vscript
+    vstdlib
+
+    DESTINATION bin/${NERVE_PLATFORM_NAME}
 )
