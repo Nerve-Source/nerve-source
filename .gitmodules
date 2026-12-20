@@ -16,3 +16,6 @@
 [submodule "thirdparty/protobuf"]
 	path = thirdparty/protobuf
 	url = https://github.com/Nerve-Source/nerve-protobuf.git
+[submodule "thirdparty/libbinkdec"]
+	path = thirdparty/libbinkdec
+	url = https://github.com/StrataSource/libbinkdec.git
