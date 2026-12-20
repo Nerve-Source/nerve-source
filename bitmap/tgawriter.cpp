@@ -8,9 +8,13 @@
 #include <stdio.h>
 #include "tier0/dbg.h"
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #else
-#include <stdlib.h>
+	#include <stdlib.h>
 #endif
 #include "filesystem.h"
 #include "bitmap/tgawriter.h"

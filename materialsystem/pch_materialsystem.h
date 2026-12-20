@@ -19,7 +19,11 @@
 #if defined( _PS3 )
 #include <stdlib.h>
 #else //_PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif //_PS3
 #include <string.h>
 #include "crtmemdebug.h"

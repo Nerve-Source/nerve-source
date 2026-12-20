@@ -7,7 +7,11 @@
 #include "datacache/idatacache.h"
 
 #if defined( POSIX ) && !defined( _PS3 )
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif
 
 #include "tier0/vprof.h"

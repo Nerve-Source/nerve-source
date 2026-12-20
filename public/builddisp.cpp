@@ -10,7 +10,11 @@
 //#include <stdafx.h>
 #include <stdlib.h>
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif
 #include "builddisp.h"
 #include "collisionutils.h"

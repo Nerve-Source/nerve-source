@@ -44,7 +44,11 @@ mat_fullbright 1 doesn't work properly on alpha materials in testroom_standards
 #include "texturedx8.h"
 #include "textureheap.h"
 #if !defined ( _PS3 )
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif // !_PS3
 #include "interface.h"
 #include "utlrbtree.h"

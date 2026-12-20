@@ -27,7 +27,11 @@
 #include <stdio.h>
 #include <stdarg.h>
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif // _PS3
 #include <tier0/dbg.h>
 #include <tier1/utlhandletable.h>

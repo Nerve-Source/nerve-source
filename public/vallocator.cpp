@@ -9,7 +9,11 @@
 #if !defined(_STATIC_LINKED) || defined(_SHARED_LIB)
 
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif
 #include "vallocator.h"
 #include "basetypes.h"

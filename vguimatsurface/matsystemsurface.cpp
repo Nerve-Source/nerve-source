@@ -67,9 +67,13 @@ ILauncherMgr *g_pLauncherMgr = NULL;
 #include <tier0/vprof.h>
 #include "materialsystem/itexture.h"
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #else
-#include <wctype.h>
+	#include <wctype.h>
 #endif
 #include "../vgui2/src/vpanel.h"
 #include <vgui/iinputinternal.h>

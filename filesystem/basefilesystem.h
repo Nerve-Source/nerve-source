@@ -64,7 +64,11 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif // _PS3
 #include <string.h>
 #include "tier1/utldict.h"

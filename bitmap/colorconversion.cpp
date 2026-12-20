@@ -13,8 +13,12 @@
 #include "basetypes.h"
 #include "tier0/dbg.h"
 #ifndef _PS3
-#include <malloc.h>
-#include <memory.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
+	#include <memory.h>
 #endif
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"

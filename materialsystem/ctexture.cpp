@@ -35,7 +35,11 @@
 #include "colorspace.h"
 #include "string.h"
 #ifndef _PS3
-#include <malloc.h>
+	#ifdef OSX
+		#include <malloc/malloc.h>
+	#else
+		#include <malloc.h>
+	#endif
 #endif
 #include <stdlib.h>
 #include "utlmemory.h"
