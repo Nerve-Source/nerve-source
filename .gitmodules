@@ -19,6 +19,3 @@
 [submodule "thirdparty/libbinkdec"]
 	path = thirdparty/libbinkdec
 	url = https://github.com/StrataSource/libbinkdec.git
-[submodule "thirdparty/dxsdk"]
-	path = thirdparty/dxsdk
-	url = https://github.com/Nerve-Source/nerve-dxsdk.git
