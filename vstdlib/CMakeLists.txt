@@ -46,7 +46,7 @@ nerve_platform_defaults(vstdlib)
 
 if (NERVE_ENABLE_SDL2)
   target_compile_definitions(vstdlib PRIVATE USE_SDL)
-  target_include_directories(vstdlib PRIVATE ${NERVE_SRCROOT}/thirdparty/SDL)
+  target_include_directories(vstdlib PRIVATE ${NERVE_SRCROOT}/thirdparty/SDL2/include)
 endif()
 
 target_include_directories(vstdlib PRIVATE

@@ -68,7 +68,12 @@ set(NERVE_WINDOWS_SDK_BIN_ROOT
     ${NERVE_WINDOWS_SDK_ROOT}bin/${NERVE_WINDOWS_SDK_VERSION}/${NERVE_WINDOWS_SDK_HOST_ARCH}
 )
 
-message("Windows SDK tool root : ${NERVE_WINDOWS_SDK_BIN_ROOT}")
+message(STATUS "Windows SDK tool root : ${NERVE_WINDOWS_SDK_BIN_ROOT}")
+
+if (NERVE_DO_YOU_REALLY_WANT_TO_USE_OLD_SOFTWARE)
+    file(TO_CMAKE_PATH "$ENV{DXSDK_DIR}" NERVE_DXSDK_ROOT)
+    message(STATUS "Microsoft DirectX SDK root : ${NERVE_DXSDK_ROOT}")
+endif()
 
 set(NERVE_WINDOWS_TOOL_MC ${NERVE_WINDOWS_SDK_BIN_ROOT}/mc.exe)
 
@@ -117,4 +122,21 @@ function(nerve_windows_defaults target)
 	    /NODEFAULTLIB:libcmt
 	    /LARGEADDRESSAWARE
     )
+
+    if (NERVE_DO_YOU_REALLY_WANT_TO_USE_OLD_SOFTWARE)
+        target_include_directories(${target} PRIVATE
+            ${NERVE_DXSDK_ROOT}/Include
+        )
+
+        if (CMAKE_SIZEOF_VOID_P EQUAL 8)
+            target_link_directories(${target} PRIVATE ${NERVE_DXSDK_ROOT}/Lib/x64)
+        else()
+            target_link_directories(${target} PRIVATE ${NERVE_DXSDK_ROOT}/Lib/x86)
+        endif()
+    else()
+        target_compile_definitions(${target} PRIVATE 
+            USE_D3DCOMPILER
+            USE_DIRECTXMATH
+        )
+    endif()
 endfunction()
