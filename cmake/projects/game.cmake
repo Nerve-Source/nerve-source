@@ -22,7 +22,23 @@
 
 # Installation configuration for 'game'.
 
-# Create custom target
+set(GAME_REQUIRES_TARGETS
+    bsppack
+    datacache
+    filesystem_stdio
+    inputsystem
+    launcher
+    launcher_main
+    localize
+    materialsystem
+    scenefilecache
+    shaderapidx9
+    stdshader_dx9
+    studiorender
+    soundemittersystem
+    vbsp
+)
+
 add_custom_target(game ALL
     DEPENDS bsppack
             datacache
@@ -60,6 +76,7 @@ install(TARGETS
     stdshader_dx9
     studiorender
     soundemittersystem
+    tier0
     vbsp
     vrad_dll
     vvis_dll
@@ -75,14 +92,18 @@ if (NERVE_ENABLE_OPENGL)
 install(TARGETS togl DESTINATION bin/${NERVE_PLATFORM_NAME})
 endif()
 
-install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME}/)
+install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME})
 
 # HACK: use '.' to get it to live in wherever --prefix is set to
 install(TARGETS launcher_main DESTINATION .)
 
+if (NERVE_PLATFORM_WINDOWS)
+    install(FILES $<TARGET_PDB_FILE:tier0> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+endif()
+
 if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
-add_dependencies(game portal2_main)
-install(TARGETS portal2_main DESTINATION .)
+    add_dependencies(game portal2_main)
+    install(TARGETS portal2_main DESTINATION .)
 endif()
 
 
