@@ -77,6 +77,8 @@ endif()
 
 set(NERVE_WINDOWS_TOOL_MC ${NERVE_WINDOWS_SDK_BIN_ROOT}/mc.exe)
 
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 function(nerve_windows_defaults target)
     nerve_base_defaults(${target})
 
@@ -93,6 +95,10 @@ function(nerve_windows_defaults target)
         #$<$<CONFIG:Debug>:_HAS_ITERATOR_DEBUGGING=0>       Causes link failures with Compressonator...
 
         DLLNAME=${target}
+
+        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:NDEBUG>
+
+        USE_VCRT
     )
 
     target_compile_options(${target} PRIVATE
@@ -105,7 +111,6 @@ function(nerve_windows_defaults target)
 		$<$<COMPILE_LANGUAGE:C,CXX>:/TP>
 		$<$<COMPILE_LANGUAGE:C,CXX>:/EHsc>
         /errorReport:prompt
-        $<$<COMPILE_LANGUAGE:C,CXX>:/MP>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Debug>>:/Od>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/O2>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Ob2>
@@ -117,9 +122,6 @@ function(nerve_windows_defaults target)
         $<$<CONFIG:Debug>:/FORCE:MULTIPLE>
         $<$<CONFIG:Debug>:/INCREMENTAL:NO>
 	    $<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/INCREMENTAL>
-		/NODEFAULTLIB:libc
-	    /NODEFAULTLIB:libcd
-	    /NODEFAULTLIB:libcmt
 	    /LARGEADDRESSAWARE
     )
 

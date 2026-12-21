@@ -845,6 +845,11 @@ void *__cdecl _nh_malloc_dbg( size_t nSize, int nFlag, int nBlockUse,
 	return MemAlloc_Alloc(nSize, pFileName, nLine);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_malloc_dbg)
+#undef _malloc_dbg
+#endif
+
 void *__cdecl _malloc_dbg( size_t nSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
@@ -860,6 +865,10 @@ void *__cdecl _calloc_dbg_impl( size_t nNum, size_t nSize, int nBlockUse,
 }
 #endif
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_calloc_dbg)
+#undef _calloc_dbg
+#endif
 void *__cdecl _calloc_dbg( size_t nNum, size_t nSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
@@ -869,6 +878,10 @@ void *__cdecl _calloc_dbg( size_t nNum, size_t nSize, int nBlockUse,
 	return pMem;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_realloc_dbg)
+#undef _realloc_dbg
+#endif
 void *__cdecl _realloc_dbg( void *pMem, size_t nNewSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
@@ -876,6 +889,10 @@ void *__cdecl _realloc_dbg( void *pMem, size_t nNewSize, int nBlockUse,
 	return g_pMemAlloc->Realloc(pMem, nNewSize, pFileName, nLine);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_expand_dbg)
+#undef _expand_dbg
+#endif
 void *__cdecl _expand_dbg( void *pMem, size_t nNewSize, int nBlockUse,
 							const char *pFileName, int nLine )
 {
@@ -883,6 +900,10 @@ void *__cdecl _expand_dbg( void *pMem, size_t nNewSize, int nBlockUse,
 	return NULL;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_free_dbg)
+#undef _free_dbg
+#endif
 void __cdecl _free_dbg( void *pMem, int nBlockUse )
 {
 	AttribIfCrt();
@@ -893,6 +914,10 @@ void __cdecl _free_dbg( void *pMem, int nBlockUse )
 #endif
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_msize_dbg)
+#undef _msize_dbg
+#endif
 size_t __cdecl _msize_dbg( void *pMem, int nBlockUse )
 {
 #ifdef _WIN32
@@ -1001,16 +1026,31 @@ ALLOC_CALL void * __cdecl _aligned_offset_recalloc( void * memblock, size_t coun
 
 extern "C"
 {
-	
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtDumpMemoryLeaks)
+#undef _CrtDumpMemoryLeaks
+#endif
+
 int _CrtDumpMemoryLeaks(void)
 {
 	return 0;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetDumpClient)
+#undef _CrtSetDumpClient
+#endif
+
 _CRT_DUMP_CLIENT _CrtSetDumpClient( _CRT_DUMP_CLIENT dumpClient )
 {
 	return NULL;
 }
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetDbgFlag)
+#undef _CrtSetDbgFlag
+#endif
 
 int _CrtSetDbgFlag( int nNewFlag )
 {
@@ -1042,33 +1082,60 @@ void __cdecl _CrtSetDbgBlockType( void *pMem, int nBlockUse )
 	DebuggerBreak();
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetAllocHook)
+#undef _CrtSetAllocHook
+#endif
+
 _CRT_ALLOC_HOOK __cdecl _CrtSetAllocHook( _CRT_ALLOC_HOOK pfnNewHook )
 {
 	DebuggerBreak();
 	return NULL;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetBreakAlloc)
+#undef _CrtSetBreakAlloc
+#endif
+
 long __cdecl _CrtSetBreakAlloc( long lNewBreakAlloc )
 {
 	return g_pMemAlloc->CrtSetBreakAlloc( lNewBreakAlloc );
 }
-					 
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtIsValidHeapPointer)
+#undef _CrtIsValidHeapPointer
+#endif
+
 int __cdecl _CrtIsValidHeapPointer( const void *pMem )
 {
 	return g_pMemAlloc->CrtIsValidHeapPointer( pMem );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtIsValidPointer)
+#undef _CrtIsValidPointer
+#endif
 int __cdecl _CrtIsValidPointer( const void *pMem, unsigned int size, int access )
 {
 	return g_pMemAlloc->CrtIsValidPointer( pMem, size, access );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtCheckMemory)
+#undef _CrtCheckMemory
+#endif
 int __cdecl _CrtCheckMemory( void )
 {
 	// FIXME: Remove this when we re-implement the heap
 	return g_pMemAlloc->CrtCheckMemory( );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtIsMemoryBlock)
+#undef _CrtIsMemoryBlock
+#endif
 int __cdecl _CrtIsMemoryBlock( const void *pMem, unsigned int nSize,
     long *plRequestNumber, char **ppFileName, int *pnLine )
 {
@@ -1076,28 +1143,47 @@ int __cdecl _CrtIsMemoryBlock( const void *pMem, unsigned int nSize,
 	return 1;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtMemDifference)
+#undef _CrtMemDifference
+#endif
 int __cdecl _CrtMemDifference( _CrtMemState *pState, const _CrtMemState * oldState, const _CrtMemState * newState )
 {
 	DebuggerBreak();
 	return FALSE;
 }
 
+#if defined (_CrtMemDumpStatistics)
+#undef _CrtMemDumpStatistics
+#endif
 void __cdecl _CrtMemDumpStatistics( const _CrtMemState *pState )
 {
 	DebuggerBreak();	
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtMemCheckpoint)
+#undef _CrtMemCheckpoint
+#endif
 void __cdecl _CrtMemCheckpoint( _CrtMemState *pState )
 {
 	// FIXME: Remove this when we re-implement the heap
 	g_pMemAlloc->CrtMemCheckpoint( pState );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtMemDumpAllObjectsSince)
+#undef _CrtMemDumpAllObjectsSince
+#endif
 void __cdecl _CrtMemDumpAllObjectsSince( const _CrtMemState *pState )
 {
 	DebuggerBreak();
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtDoForAllClientObjects)
+#undef _CrtDoForAllClientObjects
+#endif
 void __cdecl _CrtDoForAllClientObjects( void (*pfn)(void *, void *), void * pContext )
 {
 	DebuggerBreak();
@@ -1109,16 +1195,28 @@ void __cdecl _CrtDoForAllClientObjects( void (*pfn)(void *, void *), void * pCon
 //-----------------------------------------------------------------------------
 long _crtAssertBusy = -1;
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetReportMode)
+#undef _CrtSetReportMode
+#endif
 int __cdecl _CrtSetReportMode( int nReportType, int nReportMode )
 {
 	return g_pMemAlloc->CrtSetReportMode( nReportType, nReportMode );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetReportFile)
+#undef _CrtSetReportFile
+#endif
 _HFILE __cdecl _CrtSetReportFile( int nRptType, _HFILE hFile )
 {
 	return (_HFILE)g_pMemAlloc->CrtSetReportFile( nRptType, hFile );
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetReportHook)
+#undef _CrtSetReportHook
+#endif
 _CRT_REPORT_HOOK __cdecl _CrtSetReportHook( _CRT_REPORT_HOOK pfnNewHook )
 {
 	return (_CRT_REPORT_HOOK)g_pMemAlloc->CrtSetReportHook( pfnNewHook );
@@ -1187,6 +1285,10 @@ int __cdecl _VCrtDbgReportA( int nRptType, const wchar_t * szFile, int nLine,
 }
 #endif
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtSetReportHook2)
+#undef _CrtSetReportHook2
+#endif
 int __cdecl _CrtSetReportHook2( int mode, _CRT_REPORT_HOOK pfnNewHook )
 {
 	_CrtSetReportHook( pfnNewHook );
@@ -1210,6 +1312,11 @@ extern "C" int __cdecl _CrtGetCheckCount( void )
 }
 
 // aligned offset debug
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_offset_recalloc_dbg)
+#undef _aligned_offset_recalloc_dbg
+#endif
 extern "C" void * __cdecl _aligned_offset_recalloc_dbg( void * memblock, size_t count, size_t size, size_t align, size_t offset, const char * f_name, int line_n )
 {
 	Assert( IsPC() || 0 );
@@ -1222,21 +1329,38 @@ extern "C" void * __cdecl _aligned_offset_recalloc_dbg( void * memblock, size_t 
 	return pMem;
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_recalloc_dbg)
+#undef _aligned_recalloc_dbg
+#endif
 extern "C" void * __cdecl _aligned_recalloc_dbg( void *memblock, size_t count, size_t size, size_t align, const char * f_name, int line_n )
 {
     return _aligned_offset_recalloc_dbg(memblock, count, size, align, 0, f_name, line_n);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_recalloc_dbg)
+#undef _recalloc_dbg
+#endif
 extern "C" void * __cdecl _recalloc_dbg ( void * memblock, size_t count, size_t size, int nBlockUse, const char * szFileName, int nLine )
 {
 	return _aligned_offset_recalloc_dbg(memblock, count, size, 0, 0, szFileName, nLine);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtGetReportHook)
+#undef _CrtGetReportHook
+#endif
 _CRT_REPORT_HOOK __cdecl _CrtGetReportHook( void )
 {
 	return NULL;
 }
 
+#endif
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtReportBlockType)
+#undef _CrtReportBlockType
 #endif
 int __cdecl _CrtReportBlockType(const void * pUserData)
 {
@@ -1305,6 +1429,10 @@ void __cdecl _free_dbg_nolock( void * pUserData, int nBlockUse)
         _free_dbg(pUserData, 0);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtGetAllocHook)
+#undef _CrtGetAllocHook
+#endif
 _CRT_ALLOC_HOOK __cdecl _CrtGetAllocHook ( void)
 {
 		Assert(0); 
@@ -1317,7 +1445,10 @@ static int __cdecl CheckBytes( unsigned char * pb, unsigned char bCheck, size_t 
         return bOkay;
 }
 
-
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_CrtGetDumpClient)
+#undef _CrtGetDumpClient
+#endif
 _CRT_DUMP_CLIENT __cdecl _CrtGetDumpClient ( void)
 {
 		Assert(0); 
@@ -1333,29 +1464,50 @@ static void __cdecl _CrtMemDumpAllObjectsSince_stat( const _CrtMemState * state,
 {
 }
 #endif
+
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_malloc_dbg)
+#undef _aligned_malloc_dbg
+#endif
 void * __cdecl _aligned_malloc_dbg( size_t size, size_t align, const char * f_name, int line_n)
 {
     return _aligned_malloc(size, align);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_realloc_dbg)
+#undef _aligned_realloc_dbg
+#endif
 void * __cdecl _aligned_realloc_dbg( void *memblock, size_t size, size_t align,
                const char * f_name, int line_n)
 {
     return _aligned_realloc(memblock, size, align);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_offset_malloc_dbg)
+#undef _aligned_offset_malloc_dbg
+#endif
 void * __cdecl _aligned_offset_malloc_dbg( size_t size, size_t align, size_t offset,
               const char * f_name, int line_n)
 {
     return _aligned_offset_malloc(size, align, offset);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_offset_realloc_dbg)
+#undef _aligned_offset_realloc_dbg
+#endif
 void * __cdecl _aligned_offset_realloc_dbg( void * memblock, size_t size, size_t align, 
                  size_t offset, const char * f_name, int line_n)
 {
     return _aligned_offset_realloc(memblock, size, align, offset);
 }
 
+/// [samuelfzormeister]: some dbg crt functions redirect on release. account for that here.
+#if defined (_aligned_free_dbg)
+#undef _aligned_free_dbg
+#endif
 void __cdecl _aligned_free_dbg( void * memblock)
 {
     _aligned_free(memblock);

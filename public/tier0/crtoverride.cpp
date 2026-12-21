@@ -45,7 +45,7 @@
 #if defined( _WIN32 )
 
 #include "tier0/dbg.h"
-#include "tier0/tier0_strtools.h"
+#include "tier1/strtools.h"
 
 extern "C" void __cdecl _wassert(
         wchar_t const* _Message,
