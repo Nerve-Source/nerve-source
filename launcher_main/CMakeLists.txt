@@ -44,6 +44,8 @@ if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
         main.cpp
     )
 
+    nerve_platform_defaults(portal2_main)
+
     if (NERVE_PLATFORM_WINDOWS)
         target_sources(portal2_main PRIVATE launcher_main.rc)
         set_target_properties(portal2_main PROPERTIES WIN32_EXECUTABLE TRUE)

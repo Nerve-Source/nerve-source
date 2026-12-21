@@ -24,7 +24,26 @@ include(NerveTargetDefaults)
 include(NerveTargetAddProtobuf)
 
 add_library(gcsdk_game STATIC
-    # TODO: this.
+    gcclient.cpp
+    gcclient_sharedobjectcache.cpp
+    gcconstants.cpp
+    job.cpp
+    jobmgr.cpp
+    jobtime.cpp
+    messagelist.cpp
+    msgprotobuf.cpp
+    netpacket.cpp
+    netpacketpool.cpp
+    protobufsharedobject.cpp
+    sharedobject.cpp
+    sharedobjectcache.cpp
+    string_misc.cpp
+    steamextra/misc.cpp
+    steamextra/rtime.cpp
+    steamextra/steamid.cpp
+    steamextra/tier1/hashglobals.cpp
+    steamextra/tier1/tsmempool.cpp
+    steamextra/tier1/tsmultimempool.cpp
 )
 
 nerve_target_defaults(gcsdk_game)
@@ -32,5 +51,11 @@ nerve_target_defaults(gcsdk_game)
 nerve_target_add_protobuf(gcsdk_game 
     steammessages.proto
     gcsdk_gcmessages.proto
+)
+
+target_include_directories(gcsdk_game PRIVATE 
+    ${CMAKE_CURRENT_LIST_DIR}
+    ${CMAKE_CURRENT_LIST_DIR}/steamextra
+    ${NERVE_PUBLICROOT}/gcsdk
 )
 

@@ -1,4 +1,4 @@
-//========= Copyright ©, Valve LLC, All rights reserved. ============
+//========= Copyright ï¿½, Valve LLC, All rights reserved. ============
 //
 // Purpose: 
 //
@@ -11,6 +11,7 @@
 #pragma once
 #endif
 
+#include "tier0/platform.h"
 
 // the type of the parameter
 enum EGCSQLType

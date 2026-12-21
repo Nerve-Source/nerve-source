@@ -14,7 +14,7 @@
 
 #define LETS_USE_XMMINTRIN 0
 
-#if COMPILER_MSVC64 || LETS_USE_XMMINTRIN
+#if PLATFORM_64BITS || LETS_USE_XMMINTRIN
 #include <immintrin.h>
 #include <xmmintrin.h>
 #include <emmintrin.h>
@@ -478,7 +478,7 @@ float FastCos( float x )
 	
 	/* j=(j+1) & (~1) (see the cephes sources) */
 	imm0 = _mm_add_epi32(imm0, *(v4si*)_pi32_1);
-	imm0 = _mm_and_epi32(imm0, *(v4si*)_pi32_inv1);
+	imm0 = _mm_and_si128(imm0, *(v4si*)_pi32_inv1);
 	
 	y = _mm_cvtepi32_ps(imm0);
 	

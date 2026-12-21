@@ -28,19 +28,19 @@ function(nerve_target_add_protobuf target)
         cmake_path(GET protofile_abs PARENT_PATH protofile_path)
 
         add_custom_command(
-            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/proto/${protofile_base}.pb.cc"
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${protofile_base}.pb.cc"
             COMMAND $<TARGET_FILE:protoc_exec>
                         --proto_path=${protofile_path}
                         --proto_path=${NERVE_SRCROOT}/thirdparty/protobuf/src
                         --proto_path=${NERVE_SRCROOT}/gcsdk
-                        --cpp_out=${CMAKE_CURRENT_BINARY_DIR}/proto
+                        --cpp_out=${CMAKE_CURRENT_BINARY_DIR}
                         ${protofile_abs}
             DEPENDS protoc_exec
         )
 
-        target_sources(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/proto/${protofile_base}.pb.cc)
+        target_sources(${target} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/${protofile_base}.pb.cc)
         target_include_directories(${target} PRIVATE 
-            ${CMAKE_CURRENT_BINARY_DIR}/proto
+            ${CMAKE_CURRENT_BINARY_DIR}/
             ${NERVE_SRCROOT}/thirdparty/protobuf/src
         )
     endforeach()

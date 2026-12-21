@@ -372,7 +372,8 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg<CMsgSOSingleObject> msg( pNetPacket );
-		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( msg.Body().owner() );
+		/// [samuelfzormeister]: google::protobuf::uint64 resolves to unsigned long. should i be worried?
+		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner() );
 		if ( pSOCache )
 		{
 			pSOCache->BCreateFromMsg( msg.Body().type_id(), msg.Body().object_data().data(), msg.Body().object_data().size() );
@@ -394,7 +395,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg<CMsgSOSingleObject> msg( pNetPacket );
-		CGCClientSharedObjectCache *pCache = m_pGCClient->FindSOCache( msg.Body().owner(), false );
+		CGCClientSharedObjectCache *pCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner(), false );
 		if( pCache )
 		{
 			pCache->BDestroyFromMsg( msg.Body().type_id(), msg.Body().object_data().data(), msg.Body().object_data().size() );
@@ -416,7 +417,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg<CMsgSOSingleObject> msg( pNetPacket );
-		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( msg.Body().owner() );
+		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner() );
 		if ( pSOCache )
 		{
 			pSOCache->BUpdateFromMsg( msg.Body().type_id(), msg.Body().object_data().data(), msg.Body().object_data().size() );
@@ -438,7 +439,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg<CMsgSOMultipleObjects> msg( pNetPacket );
-		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( msg.Body().owner() );
+		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner() );
 		if ( pSOCache )
 		{
 			for ( int i = 0; i < msg.Body().objects_size(); ++i )
@@ -463,7 +464,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg< CMsgSOCacheSubscribed > msg ( pNetPacket );
-		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( msg.Body().owner(), true );
+		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner(), true );
 		Assert( pSOCache );
 		if( pSOCache )
 		{
@@ -487,7 +488,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg< CMsgSOCacheUnsubscribed > msg( pNetPacket );
-		m_pGCClient->RemoveSOCache( msg.Body().owner() );
+		m_pGCClient->RemoveSOCache( (uint64)msg.Body().owner() );
 
 		return true;
 	}
@@ -504,7 +505,7 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg< CMsgSOCacheSubscriptionCheck > msg ( pNetPacket );
-		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( msg.Body().owner(), false );
+		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner(), false );
 
 		// if we do not have the cache or it is out-of-date, request a refresh
 		if ( pSOCache == NULL || pSOCache->GetVersion() != msg.Body().version() )

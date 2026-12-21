@@ -25,6 +25,9 @@
 #define DbgVerify(x) (x)
 #endif
 
+typedef uint64 JobID_t;
+const uint64 k_GIDNil = 0xffffffffffffffffull;
+
 // auto-lock class for read-write locks
 template< class T >
 class CRWLockAutoWrite
