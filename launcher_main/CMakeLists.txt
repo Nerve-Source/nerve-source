@@ -26,6 +26,7 @@ add_executable(launcher_main
 
 if (NERVE_PLATFORM_WINDOWS)
     target_sources(launcher_main PRIVATE launcher_main.rc)
+    set_target_properties(launcher_main PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
 # HACK: use '.' to get it to live in wherever --prefix is set to

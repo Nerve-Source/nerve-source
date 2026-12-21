@@ -99,7 +99,13 @@ if (NERVE_PLATFORM_WINDOWS AND NOT NERVE_ENABLE_OPENGL)
 
     target_compile_definitions(shaderapidx9 PRIVATE USE_ACTUAL_DX)
 
-    target_link_libraries(shaderapidx9 PRIVATE d3d9 d3dx9)
+    target_link_libraries(shaderapidx9 PRIVATE d3d9)
+
+    if (NERVE_DO_YOU_REALLY_WANT_TO_USE_OLD_SOFTWARE)
+        target_link_libraries(shaderapidx9 PRIVATE d3dx9)
+    else()
+        target_link_libraries(shaderapidx9 PRIVATE d3dcompiler)
+    endif()
 endif()
 
 install(TARGETS shaderapidx9 DESTINATION bin/${NERVE_PLATFORM_NAME})

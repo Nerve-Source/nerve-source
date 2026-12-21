@@ -21,6 +21,7 @@
 #######################################################################
 
 include(NerveTargetDefaults)
+include(NerveLinkSteamworks)
 
 add_library(launcher SHARED
     launcher.cpp
@@ -37,7 +38,9 @@ target_link_libraries(launcher PRIVATE
 
 target_compile_definitions(launcher PRIVATE LAUNCHERONLY)
 
-# togl is roped in by appframework if needed.
+if (NOT NERVE_NO_STEAM)
+    nerve_link_steamworks(launcher)
+endif()
 
 if (NERVE_PLATFORM_WINDOWS)
     target_link_libraries(launcher PRIVATE

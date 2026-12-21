@@ -73,6 +73,7 @@ endif()
 add_subdirectory(thirdparty/half EXCLUDE_FROM_ALL)
 add_subdirectory(thirdparty/compressonator EXCLUDE_FROM_ALL)
 
+add_subdirectory(thirdparty/zlib EXCLUDE_FROM_ALL)
 add_subdirectory(thirdparty/protobuf)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules")
@@ -128,7 +129,7 @@ add_subdirectory(vstdlib EXCLUDE_FROM_ALL)
 add_subdirectory(vtf EXCLUDE_FROM_ALL)
 
 # TODO: make this nice for nerve.
-include(thirdparty/libbinkdec/binkdec.cmake)
+#include(thirdparty/libbinkdec/binkdec.cmake)
 
 foreach(project IN LISTS NERVE_ENABLE_PROJECTS)
   include(cmake/projects/${project}.cmake)

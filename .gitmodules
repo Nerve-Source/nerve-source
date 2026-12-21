@@ -19,3 +19,6 @@
 [submodule "thirdparty/libbinkdec"]
 	path = thirdparty/libbinkdec
 	url = https://github.com/StrataSource/libbinkdec.git
+[submodule "thirdparty/zlib"]
+	path = thirdparty/zlib
+	url = https://github.com/madler/zlib

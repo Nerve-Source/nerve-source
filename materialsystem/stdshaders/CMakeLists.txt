@@ -175,7 +175,9 @@ if (NERVE_PLATFORM_WINDOWS)
         ${NERVE_SRCROOT}/materialsystem/shader_dll_verify.cpp
     )
 
-    target_link_libraries(stdshader_dx9 PRIVATE d3dx9)
+    if (NERVE_DO_YOU_REALLY_WANT_TO_USE_OLD_SOFTWARE)
+        target_link_libraries(stdshader_dx9 PRIVATE d3dx9)
+    endif()
 
     target_compile_definitions(stdshader_dx9 PRIVATE USE_ACTUAL_DX)
 endif()

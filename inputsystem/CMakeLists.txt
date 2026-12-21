@@ -33,7 +33,12 @@ add_library(inputsystem SHARED
 nerve_target_defaults(inputsystem)
 
 if (NERVE_PLATFORM_WINDOWS)
-    target_sources(inputsystem PRIVATE joystick.cpp)
+    target_sources(inputsystem PRIVATE 
+        joystick.cpp
+        xcontroller.cpp
+    )
+
+    target_link_libraries(inputsystem PRIVATE Winmm)
 elseif (NERVE_PLATFORM_DARWIN)
     target_sources(inputsystem PRIVATE joystick_osx.cpp)
 elseif (NERVE_PLATFORM_LINUX)

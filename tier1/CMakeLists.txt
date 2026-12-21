@@ -73,6 +73,8 @@ if (NERVE_PLATFORM_WINDOWS)
     target_sources(tier1 PRIVATE
         processor_detect.cpp
     )
+
+    target_link_libraries(tier1 PUBLIC Rpcrt4)
 elseif (NERVE_PLATFORM_POSIX)
     target_sources(tier1 PRIVATE
         processor_detect_linux.cpp

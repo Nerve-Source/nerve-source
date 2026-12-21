@@ -50,7 +50,7 @@
 ///						 a repo-wide source code leak.
 ///
 
-#define V_ARRAYSIZE(array) (sizeof(array) / sizeof(typeof(array[0])))
+//#define V_ARRAYSIZE(array) (sizeof(array) / sizeof(typeof(array[0])))
 
 #define MAX_LOCALIZED_CHARS	4096
 

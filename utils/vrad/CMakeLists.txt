@@ -98,6 +98,12 @@ if (NERVE_PLATFORM_WINDOWS)
         ${NERVE_UTILS_COMMON_DIR}/tools_minidump.cpp
         ${NERVE_UTILS_COMMON_DIR}/vmpi_tools_shared.cpp
     )
+
+    target_link_libraries(vrad_dll PRIVATE
+        vmpi
+        odbc32
+        odbccp32
+    )
 endif()
 
 if (NERVE_PLATFORM_POSIX)
