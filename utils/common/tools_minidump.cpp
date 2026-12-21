@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -18,7 +18,7 @@ static ToolsExceptionHandler g_pCustomExceptionHandler = NULL;
 // Internal helpers.
 // --------------------------------------------------------------------------------- //
 
-static void ToolsExceptionFilter( uint uStructuredExceptionCode, ExceptionInfo_t * pExceptionInfo )
+static void ToolsExceptionFilter( uint uStructuredExceptionCode, ExceptionInfo_t * pExceptionInfo, const char *pszFilenameSuffix )
 {
 	// Non VMPI workers write a minidump and show a crash dialog like normal.
 	uint32 iType = MINIDUMP_Normal;
@@ -31,7 +31,7 @@ static void ToolsExceptionFilter( uint uStructuredExceptionCode, ExceptionInfo_t
 }
 
 
-static void ToolsExceptionFilter_Custom( uint uStructuredExceptionCode, ExceptionInfo_t * pExceptionInfo )
+static void ToolsExceptionFilter_Custom( uint uStructuredExceptionCode, ExceptionInfo_t * pExceptionInfo, const char *pszFilenameSuffix )
 {
 	// Run their custom handler.
 	g_pCustomExceptionHandler( uStructuredExceptionCode, pExceptionInfo );

@@ -975,8 +975,10 @@ int CThreadPool::AbortAll()
 bool CThreadPool::Start( const ThreadPoolStartParams_t &startParams, const char *pszName )
 {
 #if defined( DEDICATED )
-	if ( IsLinux() )
-		return false;
+	if ( IsLinux() )
+
+		return false;
+
 #endif
 
 	int nThreads = startParams.nThreads;
@@ -1151,7 +1153,16 @@ void CThreadPool::Distribute( bool bDistribute, int *pAffinityTable )
 	}
 	else
 	{
-#if defined( _WIN32 )
+#if defined ( _WIN64)
+		DWORD_PTR dwProcessAffinity, dwSystemAffinity;
+		if ( GetProcessAffinityMask( GetCurrentProcess(), &dwProcessAffinity, &dwSystemAffinity ) )
+		{
+			for ( int i = 0; i < m_Threads.Count(); i++ )
+			{
+				ThreadSetAffinity( (ThreadHandle_t)m_Threads[i]->GetThreadHandle(), dwProcessAffinity );
+			}
+		}
+#elif defined( _WIN32 )
 		DWORD dwProcessAffinity, dwSystemAffinity;
 		if ( GetProcessAffinityMask( GetCurrentProcess(), &dwProcessAffinity, &dwSystemAffinity ) )
 		{
@@ -1518,8 +1529,8 @@ void RunThreadPoolTests()
 
 	int32 mask1=-1;
 #ifdef _WIN32
-	int32 mask2 = -1;
-	GetProcessAffinityMask( GetCurrentProcess(), (DWORD *) &mask1, (DWORD *) &mask2 );
+	DWORD_PTR mask2 = -1;
+	GetProcessAffinityMask( GetCurrentProcess(), (DWORD_PTR *) &mask1, (DWORD_PTR *) &mask2 );
 #endif
 	Msg( "ThreadPoolTest: Job distribution speed\n" );
 	for ( int i = 0; i < 2; i++ )
@@ -1586,7 +1597,7 @@ void RunThreadPoolTests()
 		}
 	}
 #ifdef _WIN32
-	GetProcessAffinityMask( GetCurrentProcess(), (DWORD *) &mask1, (DWORD *) &mask2 );
+	GetProcessAffinityMask( GetCurrentProcess(), (DWORD_PTR *) &mask1, (DWORD_PTR *) &mask2 );
 #endif
 
 	ThreadPoolTest::TestForcedExecute();
