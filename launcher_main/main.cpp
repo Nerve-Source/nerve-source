@@ -65,6 +65,10 @@ typedef int (*LauncherMain_t)( int argc, char **argv );
 #error
 #endif
 
+#ifdef _WIN64
+typedef BOOL (WINAPI *PFN_SETDEFAULTDLLDIRECTORIES)(DWORD flags);
+typedef DLL_DIRECTORY_COOKIE (WINAPI *PFN_ADDDLLDIRECTORY)(PCWSTR path);
+#endif
 
 //-----------------------------------------------------------------------------
 // Purpose: Return the directory where this .exe is running from
@@ -106,9 +110,6 @@ static char *GetBaseDir( const char *pszBuffer )
 
 int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow )
 {
-	// Must add 'bin' to the path....
-	char* pPath = getenv("PATH");
-
 	// Use the .EXE name to determine the root directory
 	char moduleName[ MAX_PATH ];
 	char szBuffer[4096];
@@ -121,30 +122,107 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	// Get the root directory the .exe is in
 	char* pRootDir = GetBaseDir( moduleName );
 
+	/// [samuelfzormeister]: for the love of god WHY.
+	#if !defined (_WIN64)
+	// Must add 'bin' to the path....
+	char* pPath = getenv("PATH");
+
 #ifdef _DEBUG
 	int len = 
 #endif
+#if _WIN64
+	_snprintf( szBuffer, sizeof( szBuffer ), "PATH=%s\\bin\\x64\\;%s", pRootDir, pPath );
+#else
 	_snprintf( szBuffer, sizeof( szBuffer ), "PATH=%s\\bin\\;%s", pRootDir, pPath );
+#endif
 	szBuffer[sizeof( szBuffer ) - 1] = '\0';
 	assert( len < sizeof( szBuffer ) );
 	_putenv( szBuffer );
+	#else
+
+	/// [samuelfzormeister]: In order to be compatible with Windows 7, we must load kernel32.dll
+	PFN_SETDEFAULTDLLDIRECTORIES SetDefaultDllDirectoriesPfn = NULL;
+	PFN_ADDDLLDIRECTORY AddDllDirectoryPfn = NULL;
+	HMODULE k32 = GetModuleHandle("kernel32.dll");
+	SetDefaultDllDirectoriesPfn = (PFN_SETDEFAULTDLLDIRECTORIES)GetProcAddress(k32, "SetDefaultDllDirectories");
+	AddDllDirectoryPfn = (PFN_ADDDLLDIRECTORY)GetProcAddress(k32, "AddDllDirectory");
+
+	if (SetDefaultDllDirectoriesPfn == NULL || AddDllDirectoryPfn == NULL) {
+		/// [samuelfzormeister]: sorry m8
+		char *pszError;
+		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
+
+		char szBuf[4096];
+		_snprintf(szBuf, sizeof( szBuf ), "Please update your operating system:\n\n%s", pszError);
+		szBuf[sizeof( szBuf ) - 1] = '\0';
+		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
+
+		LocalFree(pszError);
+		return 0;
+	}
+
+	/// [samuelfzormeister]: enable app dir, sys32 and user dir DLL load.
+	if (!SetDefaultDllDirectoriesPfn(LOAD_LIBRARY_SEARCH_DEFAULT_DIRS)) {
+		/// [samuelfzormeister]: sorry m8
+		char *pszError;
+		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
+
+		char szBuf[4096];
+		_snprintf(szBuf, sizeof( szBuf ), "Failed to set the default DLL directories:\n\n%s", pszError);
+		szBuf[sizeof( szBuf ) - 1] = '\0';
+		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
+
+		LocalFree(pszError);
+		return 0;
+	}
+
+	wchar_t szWcharBuffer[4096];
+	_snwprintf( szWcharBuffer, sizeof( szWcharBuffer ) / sizeof(wchar_t), L"%S\\bin\\win64\\", pRootDir );
+	szWcharBuffer[ ( sizeof( szWcharBuffer ) / sizeof(wchar_t) ) - 1] = '\0';
+
+	DLL_DIRECTORY_COOKIE cookie = AddDllDirectoryPfn(szWcharBuffer);
+	if (!cookie) {
+		/// [samuelfzormeister]: sorry m8
+		char *pszError;
+		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
+
+		char szBuf[4096];
+		_snprintf(szBuf, sizeof( szBuf ), "Failed to set user DLL directory:\n\n%s", pszError);
+		szBuf[sizeof( szBuf ) - 1] = '\0';
+		MessageBox( 0, szBuf, "Launcher Error", MB_OK );
+
+		LocalFree(pszError);
+		return 0;
+	}
+
+	#endif
 
 	// Assemble the full path to our "launcher.dll"
+#if _WIN64
+	_snprintf( szBuffer, sizeof( szBuffer ), "%s\\bin\\win64\\launcher.dll", pRootDir );
+#else
 	_snprintf( szBuffer, sizeof( szBuffer ), "%s\\bin\\launcher.dll", pRootDir );
+#endif
 	szBuffer[sizeof( szBuffer ) - 1] = '\0';
 
 	// STEAM OK ... filesystem not mounted yet
 #if defined(_X360)
 	HINSTANCE launcher = LoadLibrary( szBuffer );
 #else
-	HINSTANCE launcher = LoadLibraryEx( szBuffer, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
+	DWORD flags;
+#if defined (_WIN64)
+	flags = LOAD_LIBRARY_SEARCH_USER_DIRS;
+#else
+	flags = LOAD_WITH_ALTERED_SEARCH_PATH;
+#endif
+	HINSTANCE launcher = LoadLibraryEx( "launcher.dll", NULL, flags );
 #endif
 	if ( !launcher )
 	{
 		char *pszError;
 		FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS, NULL, GetLastError(), MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPTSTR)&pszError, 0, NULL);
 
-		char szBuf[1024];
+		char szBuf[4096];
 		_snprintf(szBuf, sizeof( szBuf ), "Failed to load the launcher DLL:\n\n%s", pszError);
 		szBuf[sizeof( szBuf ) - 1] = '\0';
 		MessageBox( 0, szBuf, "Launcher Error", MB_OK );

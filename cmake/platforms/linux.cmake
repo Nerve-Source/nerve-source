@@ -33,8 +33,10 @@ endif()
 
 if (CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(NERVE_PLATFORM_NAME linux64)
+    set(NERVE_STEAMWORKS_LIBRARY ${NERVE_SRCROOT}/thirdparty/steamworks/lib/linux64/libsteam_api.so)
 else()
     set(NERVE_PLATFORM_NAME linux32)
+    set(NERVE_STEAMWORKS_LIBRARY ${NERVE_SRCROOT}/thirdparty/steamworks/lib/linux32/libsteam_api.so)
 endif()
 
 find_package(Freetype)

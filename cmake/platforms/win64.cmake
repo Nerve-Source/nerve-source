@@ -23,6 +23,10 @@
 include(${CMAKE_CURRENT_LIST_DIR}/windows.cmake)
 
 set(NERVE_PLATFORM_WIN64 YES)
+set(NERVE_PLATFORM_WIN32 NO)
+
+set(NERVE_PLATFORM_NAME win64)
+set(NERVE_STEAMWORKS_LIBRARY ${NERVE_SRCROOT}/thirdparty/steamworks/lib/win64/steam_api64.dll)
 
 function(nerve_platform_defaults target)
     nerve_windows_defaults(${target})

@@ -60,7 +60,6 @@ install(TARGETS
     stdshader_dx9
     studiorender
     soundemittersystem
-    togl
     vbsp
     vrad_dll
     vvis_dll
@@ -69,5 +68,21 @@ install(TARGETS
     vscript
     vstdlib
 
-    DESTINATION bin/${NERVE_PLATFORM_NAME}
+    RUNTIME DESTINATION bin/${NERVE_PLATFORM_NAME}
 )
+
+if (NERVE_ENABLE_OPENGL)
+install(TARGETS togl DESTINATION bin/${NERVE_PLATFORM_NAME})
+endif()
+
+install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME}/)
+
+# HACK: use '.' to get it to live in wherever --prefix is set to
+install(TARGETS launcher_main DESTINATION .)
+
+if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
+add_dependencies(game portal2_main)
+install(TARGETS portal2_main DESTINATION .)
+endif()
+
+

@@ -29,28 +29,29 @@ if (NERVE_PLATFORM_WINDOWS)
     set_target_properties(launcher_main PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
-# HACK: use '.' to get it to live in wherever --prefix is set to
-install(TARGETS launcher_main DESTINATION .)
-
 nerve_platform_defaults(launcher_main)
 
-if (NERVE_PLATFORM_DARWIN)
-    set_target_properties(launcher_main PROPERTIES OUTPUT_NAME hl2_osx)
+# perhaps replace with a bat script? i'm not sure how mainline p2 does it.
 
-    if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
-        add_custom_command(
-            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/portal2_osx"
-            COMMAND ${CMAKE_COMMAND} -E create_symlink
-                "hl2_osx"
-                "${CMAKE_CURRENT_BINARY_DIR}/portal2_osx"
-            DEPENDS launcher_main
-        )
+if (NOT NERVE_PLATFORM_WIN32)
+    set_target_properties(launcher_main PROPERTIES OUTPUT_NAME hl2_${NERVE_PLATFORM_NAME})
+else()
+    set_target_properties(launcher_main PROPERTIES OUTPUT_NAME hl2)
+endif()
 
-        add_custom_target(do_portal2_symlink ALL
-            DEPENDS "${CMAKE_CURRENT_BINARY_DIR}/portal2_osx"
-        )
+if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
+    add_executable(portal2_main
+        main.cpp
+    )
 
-        # HACK: use '.' to get it to live in wherever --prefix is set to
-        install(FILES "${CMAKE_CURRENT_BINARY_DIR}/portal2_osx" DESTINATION .)
+    if (NERVE_PLATFORM_WINDOWS)
+        target_sources(portal2_main PRIVATE launcher_main.rc)
+        set_target_properties(portal2_main PROPERTIES WIN32_EXECUTABLE TRUE)
+    endif()
+
+    if (NOT NERVE_PLATFORM_WIN32)
+        set_target_properties(portal2_main PROPERTIES OUTPUT_NAME portal2_${NERVE_PLATFORM_NAME})
+    else()
+        set_target_properties(portal2_main PROPERTIES OUTPUT_NAME portal2)
     endif()
 endif()
