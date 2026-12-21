@@ -519,9 +519,18 @@ void *_realloc_base( void *pMem, size_t nSize )
 	return ReallocUnattributed( pMem, nSize );
 }
 
+/// [samuelfzormeister]: unsure when this actually changed, but its after VS2015.
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1950 )
+void *_recalloc_base( void *pMem, size_t nCount, size_t nSize )
+#else
 void *_recalloc_base( void *pMem, size_t nSize )
+#endif
 {
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1950 )
+	void *pMemOut = ReallocUnattributed( pMem, nSize * nCount );
+#else
 	void *pMemOut = ReallocUnattributed( pMem, nSize );
+#endif
 	if (!pMem)
 	{
 		memset(pMemOut, 0, nSize);
@@ -566,7 +575,11 @@ void * __cdecl _realloc_crt(void *ptr, size_t size)
 
 void * __cdecl _recalloc_crt(void *ptr, size_t count, size_t size)
 {
+#if ( defined ( _MSC_VER ) && _MSC_VER >= 1950 )
+	return _recalloc_base( ptr, count, size );
+#else
 	return _recalloc_base( ptr, size * count );
+#endif
 }
 
 ALLOC_CALL void * __cdecl _recalloc ( void * memblock, size_t count, size_t size )

@@ -496,7 +496,7 @@
 typedef unsigned char				uint8;
 typedef signed char					int8;
 
-#if defined( COMPILER_MSVC ) && !defined ( COMPILER_CLANG )
+#if defined( COMPILER_MSVC )
 
 	typedef __int16					int16;
 	typedef unsigned __int16		uint16;

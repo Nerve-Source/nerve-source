@@ -1,4 +1,4 @@
-//========= Copyright © Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -20,8 +20,14 @@
 class D3DXMATRIX;
 class D3DXVECTOR3;
 #else
+
+#include "d3dx2directxmath.h"
+
+#if USE_D3DX
 struct D3DXMATRIX;
 struct D3DXVECTOR3;
+#endif
+
 #endif
 
 //-----------------------------------------------------------------------------

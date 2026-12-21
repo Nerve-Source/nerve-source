@@ -1,4 +1,4 @@
-//========= Copyright © Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -29,8 +29,10 @@
 class D3DXMATRIX  : public VMatrix{};
 class D3DXVECTOR3 : public Vector{};
 #elif !defined( _X360 )
+#if !USE_DIRECTXMATH
 struct D3DXMATRIX  : public VMatrix{};
 struct D3DXVECTOR3 : public Vector{};
+#endif
 #endif
 
 #endif // RUN_TEST_CODE

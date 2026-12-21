@@ -3985,6 +3985,7 @@ void CShaderAPIDx8::ResetRenderState( bool bFullReset )
 
 	// User clip override
 	m_DynamicState.m_bUserClipTransformOverride = false;
+
 	D3DXMatrixIdentity( &m_DynamicState.m_UserClipTransform );
 
 	// Viewport defaults to the window size
@@ -5921,10 +5922,17 @@ void CShaderAPIDx8::SetClipPlane( int index, const float *pPlane )
 	// NOTE: This is done because they assume Ax+By+Cz+Dw = 0 (where w = 1 in real space)
 	// while we use Ax+By+Cz=D
 	D3DXPLANE plane;
+#if USE_DIRECTXMATH
+	plane.x = pPlane[0];
+	plane.y = pPlane[1];
+	plane.z = pPlane[2];
+	plane.w = -pPlane[3];
+#else
 	plane.a = pPlane[0];
 	plane.b = pPlane[1];
 	plane.c = pPlane[2];
 	plane.d = -pPlane[3];
+#endif
 
 	if ( plane != m_DynamicState.m_UserClipPlaneWorld[index] )
 	{
@@ -6097,7 +6105,12 @@ void CShaderAPIDx8::CommitFastClipPlane( )
 		// OLD code path
 		D3DXPLANE plane;
 		D3DXPlaneNormalize( &plane, &m_DynamicState.m_FastClipPlane );
+#if USE_DIRECTXMATH
+		/// [samuelfzormeister]: no transparent converion from d3dxplane fields to xmfloat4
+		D3DXVECTOR4 clipPlane( plane.x, plane.y, plane.z, plane.w );
+#else
 		D3DXVECTOR4 clipPlane( plane.a, plane.b, plane.c, plane.d );
+#endif
 
 		// transform clip plane into view space
 		D3DXVec4Transform( &clipPlane, &clipPlane, &worldToViewInvTrans );
@@ -6147,7 +6160,13 @@ void CShaderAPIDx8::CommitFastClipPlane( )
 
 		D3DXPLANE plane;
 		D3DXPlaneNormalize( &plane, &m_DynamicState.m_FastClipPlane );
+
+#if USE_DIRECTXMATH
+		/// [samuelfzormeister]: no transparent converion from d3dxplane fields to xmfloat4
+		D3DXVECTOR4 clipPlane( plane.x, plane.y, plane.z, plane.w );
+#else
 		D3DXVECTOR4 clipPlane( plane.a, plane.b, plane.c, plane.d );
+#endif
 
 		// transform clip plane into view space
 		D3DXVec4Transform( &clipPlane, &clipPlane, &worldToViewInvTrans );
@@ -6176,10 +6195,20 @@ void CShaderAPIDx8::SetFastClipPlane( const float *pPlane )
 {	
 	LOCK_SHADERAPI();
 	D3DXPLANE plane;
+
+#if USE_DIRECTXMATH
+	/// [samuelfzormeister]: no transparent converion from d3dxplane fields to xmfloat4
+	plane.x = pPlane[0];
+	plane.y = pPlane[1];
+	plane.z = pPlane[2];
+	plane.w = -pPlane[3];
+#else
 	plane.a = pPlane[0];
 	plane.b = pPlane[1];
 	plane.c = pPlane[2];
 	plane.d = -pPlane[3];
+#endif
+
 	if ( plane != m_DynamicState.m_FastClipPlane )
 	{
 		UpdateVertexShaderFogParams();
@@ -10406,7 +10435,7 @@ void CShaderAPIDx8::CopyRenderTargetToTextureEx( ShaderAPITextureHandle_t textur
 	{
 		// From XDK Resolve() docs...
 		// Each coordinate of the rectangle must be a multiple of 8 (use GPU_RESOLVE_ALIGNMENT).
-		// The alignment requirement is relaxed for the lower right coordinate under one condition—if,
+		// The alignment requirement is relaxed for the lower right coordinate under one conditionï¿½if,
 		// in conjunction with pDestPoint, it results in a destination rectangle whose lower right corner matches
 		// the lower right corner of the destination.
 		if ( pResolveRect )

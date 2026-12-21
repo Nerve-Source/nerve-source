@@ -74,6 +74,19 @@ typedef int SOCKET;
 
 #endif
 
+#if defined ( USE_D3DCOMPILER )
+#include "d3dcompiler.h"
+
+#define ID3DXBuffer ID3DBlob
+typedef ID3DBlob * LPD3DXBUFFER;
+#define D3DXCompileShader(src, srclen, defines, includes, entry, model, flags, shader, errs, consttbl) \
+		D3DCompile((LPCVOID)src, srclen, NULL, defines, includes, entry, model, flags, 0, shader, errs)
+
+#define D3DXSHADER_AVOID_FLOW_CONTROL D3DCOMPILE_AVOID_FLOW_CONTROL
+
+#define D3DXSHADER_DEBUG (D3DCOMPILE_DEBUG_NAME_FOR_SOURCE | D3DCOMPILE_DEBUG_NAME_FOR_BINARY)
+#endif
+
 #if defined( DYNAMIC_SHADER_COMPILE ) && defined( _PS3 )
 // The CGC library is used to compile shaders at runtime.
 #include <cg/cgc.h>
@@ -319,7 +332,13 @@ static HardwareShader_t CreateD3DVertexShader( DWORD *pByteCode, int numBytes, c
 		if ( IsEmulatingGL() )
 		{
 			DWORD dwVersion;
+#if 0
 			dwVersion = D3DXGetShaderVersion( pByteCode );
+#else
+			/// [samuelfzormeister]: This is a bold assumption.
+			dwVersion = D3DSHADER_VERSION_MAJOR( *pByteCode );
+			Msg( "DIAGNOSTIC: d3dshader version major for %s is %d", pShaderName, dwVersion );
+#endif
 			Assert ( D3DSHADER_VERSION_MAJOR( dwVersion ) == 2 );
 		}
 
@@ -436,7 +455,13 @@ static HardwareShader_t CreateD3DPixelShader( DWORD *pByteCode, unsigned int nCe
 		if ( IsEmulatingGL() )
 		{
 			DWORD dwVersion;
+#if 0
 			dwVersion = D3DXGetShaderVersion( pByteCode );
+#else
+			/// [samuelfzormeister]: This is a bold assumption.
+			dwVersion = D3DSHADER_VERSION_MAJOR( *pByteCode );
+			Msg( "DIAGNOSTIC: d3dshader version major for %s is %d", pShaderName, dwVersion );
+#endif
 			Assert ( D3DSHADER_VERSION_MAJOR( dwVersion ) == 2 );
 		}
 #if defined(_X360) || !defined(DX_TO_GL_ABSTRACTION)
@@ -924,6 +949,15 @@ void CShaderManager::Init()
 #ifndef PLATFORM_PS3
 	if( !IsX360() )
 	{
+
+#if USE_D3DCOMPILER
+		m_pShaderCompiler30 = Sys_LoadModule( D3DCOMPILER_DLL_A );
+
+		if ( m_pShaderCompiler30 )
+		{
+			m_ShaderCompileFileFunc30 = (ShaderCompileFromFileFunc_t)GetProcAddress( (HMODULE)m_pShaderCompiler30, "D3DCompileFromFile" );
+		}
+#else
 #ifdef _DEBUG
 		m_pShaderCompiler30 = Sys_LoadModule( "d3dx9d_33.dll" );
 #endif
@@ -936,6 +970,7 @@ void CShaderManager::Init()
 		{
 			m_ShaderCompileFileFunc30 = (ShaderCompileFromFileFunc_t)GetProcAddress( (HMODULE)m_pShaderCompiler30, "D3DXCompileShaderFromFileA" );
 		}
+#endif
 
 #ifdef REMOTE_DYNAMIC_SHADER_COMPILE
 		InitRemoteShaderCompile();
