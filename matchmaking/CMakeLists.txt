@@ -29,6 +29,7 @@ add_library(matchmakingbase STATIC
     ds_searcher.cpp
     extkeyvalues.cpp
     leaderboards.cpp
+    main.cpp
     match_searcher.cpp
     matchmakingqos.cpp
     matchsystem.cpp
@@ -77,9 +78,19 @@ target_compile_definitions(matchmakingbase PRIVATE
     PROTECTED_THINGS_ENABLE
 )
 
+if (NERVE_PLATFORM_WINDOWS)
+    set(MATCHMAKING_REQUIRED_LIBS 
+        wsock32
+        ws2_32
+        wininet
+    )
+elseif (NERVE_PLATFORM_DARWIN)
+    set(MATCHMAKING_REQUIRED_LIBS iconv)
+endif()
+
 nerve_add_game_library(matchmaking SHARED
     USE_STEAMWORKS YES
-    LINK_LIBRARIES matchmakingbase tier2 tier3 mathlib
+    LINK_LIBRARIES matchmakingbase tier2 tier3 mathlib ${MATCHMAKING_REQUIRED_LIBS}
     INCLUDE_DIRECTORIES ${NERVE_SRCROOT}/gcsdk/steamextras ${NERVE_SRCROOT}/common/xlast_portal2
     PREPROCESSOR_DEFINITIONS MATCHMAKING_DLL
 )

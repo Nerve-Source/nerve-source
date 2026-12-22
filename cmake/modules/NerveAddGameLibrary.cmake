@@ -57,7 +57,7 @@ function(nerve_add_game_library target)
             target_link_libraries(${target}_${game} PRIVATE ${library})
         endforeach()
 
-        if (USE_STEAMWORKS AND NOT NERVE_NO_STEAM)
+        if (NAGL_USE_STEAMWORKS AND NOT NERVE_NO_STEAM)
             nerve_link_steamworks(${target}_${game})
         endif()
 

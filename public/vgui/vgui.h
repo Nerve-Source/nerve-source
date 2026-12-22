@@ -51,10 +51,12 @@ namespace vgui
 {
 // handle to an internal vgui panel
 // this is the only handle to a panel that is valid across dll boundaries
-#if ( __SIZEOF_POINTER__ == 8 ) || defined( _WIN64 )
-typedef unsigned long long VPANEL;
+#if (__SIZEOF_POINTER__ == 8) || __GNUC__
+	typedef unsigned long long VPANEL;
+#elif defined( _WIN64 )
+	typedef unsigned __int64 VPANEL;
 #else
-typedef unsigned int VPANEL;
+	typedef unsigned int VPANEL;
 #endif
 
 // handles to vgui objects
