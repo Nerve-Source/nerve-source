@@ -546,7 +546,12 @@ public:
 
 		if ( cubSize < 2048 )
 		{
+#if POSIX
+			/// [samuelfzormeister]: "error: instantiating erroneous template"
+			if ( g_TLSSendBuffer == (const void *)NULL )
+#else
 			if ( g_TLSSendBuffer == NULL )
+#endif
 				g_TLSSendBuffer = (uint8*)malloc( 2048 );
 
 			pubMsgBytes = g_TLSSendBuffer;
@@ -592,7 +597,7 @@ public:
 	virtual void SetJobIDSource( JobID_t jobId ) { Hdr().set_job_id_source( jobId ); }
 	virtual void SetSourceAppID( AppId_t appId ) { Hdr().set_source_app_id( appId ); }
 
-	virtual CSteamID GetClientSteamID() const { return ConstHdr().client_steam_id(); }
+	virtual CSteamID GetClientSteamID() const { return (uint64)ConstHdr().client_steam_id(); }
 private:
 
 	// Pointer to message hdr and whether we allocated it

@@ -36,6 +36,7 @@ set(GAME_REQUIRES_TARGETS
     stdshader_dx9
     studiorender
     soundemittersystem
+    tier0
     vbsp
     vrad_dll
     vvis_dll
@@ -53,12 +54,33 @@ add_custom_target(game ALL
     DEPENDS ${GAME_REQUIRES_TARGETS}
 )
 
+foreach(game IN LISTS NERVE_ENABLE_GAMES)
+    include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+    foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
+        add_dependencies(game ${library})
+    endforeach()
+endforeach()
+
+
 # Install our libraries to <GAMEROOT>/bin
 install(TARGETS
     ${GAME_REQUIRES_TARGETS}
 
     RUNTIME DESTINATION bin/${NERVE_PLATFORM_NAME}
+    LIBRARY DESTINATION bin/${NERVE_PLATFORM_NAME}
 )
+
+foreach(game IN LISTS NERVE_ENABLE_GAMES)
+    include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+    foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
+        install(TARGETS
+            ${library}
+
+            RUNTIME DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+            LIBRARY DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+        )
+    endforeach()
+endforeach()
 
 if (portal2 IN_LIST NERVE_ENABLE_GAMES)
     add_dependencies(game portal2_main)
@@ -73,6 +95,13 @@ install(TARGETS launcher_main DESTINATION .)
 if (NERVE_PLATFORM_WINDOWS)
     foreach(library IN LISTS GAME_REQUIRES_TARGETS)
         install(FILES $<TARGET_PDB_FILE:${library}> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+    endforeach()
+
+    foreach(game IN LISTS NERVE_ENABLE_GAMES)
+        include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+        foreach(library IN LISTS ${game}_REQUIRED_LIBRARIES)
+            install(FILES $<TARGET_PDB_FILE:${library}> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+        endforeach()
     endforeach()
 endif()
 

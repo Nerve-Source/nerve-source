@@ -384,6 +384,15 @@ bool Plat_IsInDebugSession()
 
 void Plat_ExitProcess( int nCode )
 {
+#if LINUX
+	///
+	/// [samuelfzormeister]: exit a little more gracefully, as for whatever reason-
+	///					     the toolset included will not properly display the error warnings when no
+	///						 GameInfo.txt is found.
+	///
+	fflush( stdout );
+	_exit( EXIT_FAILURE );
+#else
 	fflush( stdout );
 	if ( nCode != 0 )
 	{
@@ -393,6 +402,7 @@ void Plat_ExitProcess( int nCode )
 		*x = 1;
 	}
 	_exit( nCode );
+#endif
 }
 
 static int s_nWatchDogTimerTimeScale = 0;

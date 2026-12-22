@@ -42,6 +42,8 @@ endif()
 find_package(Freetype)
 find_package(Fontconfig)
 
+add_compile_options(-fPIC)
+
 function(nerve_platform_defaults target)
     get_target_property(type ${target} TYPE)
 

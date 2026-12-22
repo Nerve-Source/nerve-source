@@ -274,7 +274,7 @@ void CCmdLibStandardLoggingListener::Log( const LoggingContext_t *pContext, cons
 #endif
 
 	if ( !g_bSuppressPrintfOutput || pContext->m_Severity == LS_ERROR )
-		printf( "%s", pMessage );
+		fprintf(stdout, "%s", pMessage );
 
 #if defined(_WIN32)
 	OutputDebugString( pMessage );
@@ -282,7 +282,7 @@ void CCmdLibStandardLoggingListener::Log( const LoggingContext_t *pContext, cons
     
 	if ( pContext->m_Severity == LS_ERROR )
 	{
-		printf( "\n" );
+		fprintf(stdout, "\n" );
 #if defined(_WIN32)
 		OutputDebugString( "\n" );
 #endif

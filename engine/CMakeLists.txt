@@ -22,3 +22,9 @@
 
 include(NerveTargetDefaults)
 
+set(ENGINE_BASE_SOURCES
+    baseautocompletefilelist.cpp
+    baseclient.cpp
+    baseclientstate.cpp
+    baseserver.cpp
+)

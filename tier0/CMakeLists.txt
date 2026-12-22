@@ -50,6 +50,7 @@ add_library(tier0 SHARED
     tslist.cpp
     vatoms.cpp
     vprof.cpp
+    win32consoleio.cpp
 )
 
 target_include_directories(tier0 PRIVATE
@@ -88,7 +89,6 @@ elseif (NERVE_PLATFORM_WINDOWS)
     platform.cpp
     pme.cpp
     pmelib.cpp
-    win32consoleio.cpp
     dlmalloc/malloc.cpp
 
     #cpuid64.asm

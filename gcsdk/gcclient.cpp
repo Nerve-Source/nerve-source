@@ -372,7 +372,10 @@ public:
 	virtual bool BYieldingRunGCJob( GCSDK::IMsgNetPacket *pNetPacket )
 	{
 		CProtoBufMsg<CMsgSOSingleObject> msg( pNetPacket );
+		///
 		/// [samuelfzormeister]: google::protobuf::uint64 resolves to unsigned long. should i be worried?
+		///						 the ones in msgprotobuf.h are fine...? at least for clangd.
+		///
 		CGCClientSharedObjectCache *pSOCache = m_pGCClient->FindSOCache( (uint64)msg.Body().owner() );
 		if ( pSOCache )
 		{

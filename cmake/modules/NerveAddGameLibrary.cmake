@@ -21,11 +21,12 @@
 #######################################################################
 
 include(NerveTargetDefaults)
+include(NerveLinkSteamworks)
 
 function(nerve_add_game_library target)
     set(options STATIC SHARED)
-    set(single_value_args VERSION)  # stub
-    set(multiple_value_args SOURCES INCLUDE_DIRECTORIES LINK_LIBRARIES)
+    set(single_value_args USE_STEAMWORKS)  # stub
+    set(multiple_value_args SOURCES INCLUDE_DIRECTORIES LINK_LIBRARIES PREPROCESSOR_DEFINITIONS)
     cmake_parse_arguments(NAGL "${options}" "${single_value_args}" "${multiple_value_args}" ${ARGN})
 
     set(NAGL_TYPE)
@@ -37,7 +38,7 @@ function(nerve_add_game_library target)
 
     foreach(game IN LISTS NERVE_ENABLE_GAMES)
         message("Configuring ${target} for game ${game}")
-        include(${NERVE_SRCROOT}/${target}/${game}.cmake)
+        include(${NERVE_SRCROOT}/cmake/config/${target}/${game}.cmake)
 
         add_library(${target}_${game} ${NAGL_TYPE}
             ${NAGL_SOURCES}
@@ -50,6 +51,23 @@ function(nerve_add_game_library target)
         # This is a rehash of a trick I learned for NeoDarwin's corecrypto
         foreach(file IN LISTS ${target}_${game}_SOURCES)
             target_sources(${target}_${game} PRIVATE ${file})
+        endforeach()
+
+        foreach(library IN LISTS NAGL_LINK_LIBRARIES)
+            target_link_libraries(${target}_${game} PRIVATE ${library})
+        endforeach()
+
+        if (USE_STEAMWORKS AND NOT NERVE_NO_STEAM)
+            nerve_link_steamworks(${target}_${game})
+        endif()
+
+        foreach(definition IN LISTS NAGL_PREPROCESSOR_DEFINITIONS)
+            target_compile_definitions(${target}_${game} PRIVATE ${definition})
+        endforeach()
+
+        foreach(directory IN LISTS NAGL_INCLUDE_DIRECTORIES)
+            message("${target} including ${directory}")
+            target_include_directories(${target}_${game} PRIVATE ${directory})
         endforeach()
     endforeach()
 endfunction()
