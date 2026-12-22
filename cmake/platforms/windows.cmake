@@ -113,7 +113,9 @@ function(nerve_windows_defaults target)
         $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:wchar_t>
 		$<$<COMPILE_LANGUAGE:C,CXX>:/GR>
 		$<$<COMPILE_LANGUAGE:C,CXX>:/TP>
-		$<$<COMPILE_LANGUAGE:C,CXX>:/EHsc>
+        # the default for everyone is no exceptions
+		$<$<COMPILE_LANGUAGE:C,CXX>:/EHs->
+        $<$<COMPILE_LANGUAGE:C,CXX>:/EHc->
         /errorReport:prompt
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Debug>>:/Od>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/O2>

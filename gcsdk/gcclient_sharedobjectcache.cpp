@@ -1,4 +1,4 @@
-//====== Copyright ©, Valve Corporation, All rights reserved. =======
+//====== Copyright ï¿½, Valve Corporation, All rights reserved. =======
 //
 // Purpose: Extra functionality on top of CGCClientSharedObjectCache for GCClients
 //
@@ -8,6 +8,14 @@
 #include <time.h>
 #include "gcsdk/gcclient_sharedobjectcache.h"
 #include "gcsdk_gcmessages.pb.h"
+
+#ifdef _WIN32
+#if (_MSC_VER >= 1923)
+#include <typeinfo>
+#else
+#include <typeinfo.h>
+#endif
+#endif
 
 namespace GCSDK
 {
@@ -378,7 +386,7 @@ bool CGCClientSharedObjectCache::BUpdateFromMsg( int nTypeID, const void *pvData
 }
 
 // DEBUG!!!
-#ifdef _WIN32
+#if 0		/// [samuelfzormeister]: vcrt will not be happy if we're in the gcsdk namespace when including.
 #if (_MSC_VER >= 1923)
 #include <typeinfo>
 #else

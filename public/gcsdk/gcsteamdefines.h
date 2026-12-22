@@ -26,6 +26,7 @@
 #endif
 
 typedef uint64 JobID_t;
+typedef uint64 GID_t;
 const uint64 k_GIDNil = 0xffffffffffffffffull;
 
 // auto-lock class for read-write locks

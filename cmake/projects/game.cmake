@@ -37,59 +37,32 @@ set(GAME_REQUIRES_TARGETS
     studiorender
     soundemittersystem
     vbsp
-)
-
-add_custom_target(game ALL
-    DEPENDS bsppack
-            datacache
-            filesystem_stdio
-            inputsystem
-            launcher
-            launcher_main
-            localize
-            materialsystem
-            scenefilecache
-            shaderapidx9
-            stdshader_dx9
-            studiorender
-            soundemittersystem
-            vbsp
-            vrad_dll
-            vvis_dll
-            vgui2
-            vguimatsurface
-            vscript
-            vstdlib
-)
-
-# Install our libraries to <GAMEROOT>/bin
-install(TARGETS
-    bsppack
-    datacache
-    filesystem_stdio
-    inputsystem
-    launcher
-    localize
-    materialsystem
-    scenefilecache
-    shaderapidx9
-    stdshader_dx9
-    studiorender
-    soundemittersystem
-    tier0
-    vbsp
     vrad_dll
     vvis_dll
     vgui2
     vguimatsurface
     vscript
     vstdlib
+)
+
+if (NERVE_ENABLE_OPENGL)
+    list(APPEND GAME_REQUIRES_TARGETS togl)
+endif()
+
+add_custom_target(game ALL
+    DEPENDS ${GAME_REQUIRES_TARGETS}
+)
+
+# Install our libraries to <GAMEROOT>/bin
+install(TARGETS
+    ${GAME_REQUIRES_TARGETS}
 
     RUNTIME DESTINATION bin/${NERVE_PLATFORM_NAME}
 )
 
-if (NERVE_ENABLE_OPENGL)
-install(TARGETS togl DESTINATION bin/${NERVE_PLATFORM_NAME})
+if (portal2 IN_LIST NERVE_ENABLE_GAMES)
+    add_dependencies(game portal2_main)
+    install(TARGETS portal2_main DESTINATION .)
 endif()
 
 install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME})
@@ -98,12 +71,9 @@ install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME}
 install(TARGETS launcher_main DESTINATION .)
 
 if (NERVE_PLATFORM_WINDOWS)
-    install(FILES $<TARGET_PDB_FILE:tier0> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
-endif()
-
-if ("portal2" IN_LIST NERVE_ENABLE_GAMES)
-    add_dependencies(game portal2_main)
-    install(TARGETS portal2_main DESTINATION .)
+    foreach(library IN LISTS GAME_REQUIRES_TARGETS)
+        install(FILES $<TARGET_PDB_FILE:${library}> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+    endforeach()
 endif()
 
 

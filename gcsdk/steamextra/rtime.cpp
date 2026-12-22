@@ -330,7 +330,8 @@ const char* CRTime::Render( const RTime32 rTime32 )
 	// The return value string contains exactly 26 characters and has the form:	Wed Jan 02 02:03:55 1980\n\0
 	char pchTime[32];
 	struct tm tmStruct;
-	Plat_gmtime( rTime32, &tmStruct );
+	time_t time = rTime32;
+	Plat_gmtime( &time, &tmStruct );
 	Plat_GetTimeString( &tmStruct, pchTime, Q_ARRAYSIZE( pchTime ) );
 
 	// Remove '\n'
@@ -361,7 +362,7 @@ int CRTime::GetYear() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -380,7 +381,7 @@ int CRTime::GetMonth() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -399,7 +400,7 @@ int CRTime::GetDayOfYear() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -418,7 +419,7 @@ int CRTime::GetDayOfMonth() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -437,7 +438,7 @@ int CRTime::GetDayOfWeek() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -456,7 +457,7 @@ int CRTime::GetHour( ) const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -475,7 +476,7 @@ int CRTime::GetMinute( ) const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -494,7 +495,7 @@ int CRTime::GetSecond() const
 	struct tm tmStruct;
 	if ( m_bGMT )
 	{
-		Plat_gmtime( timeCur, &tmStruct );
+		Plat_gmtime( &timeCur, &tmStruct );
 	}
 	else
 	{
@@ -645,12 +646,19 @@ RTime32 CRTime::RTime32FromFmtString( const char *pchFmt, const char* pchValue )
 		// but that function isn't available in unix-land.
 		// SO, instead we will MANUALLY convert this tm back to local time
 
+#if _WIN64
+		// subtract timezone, which is in SECONDS. timezone is (UTC - local), so local = UTC - timezone
+		tm.tm_sec -= _timezone;
+		// timezone does NOT account for DST, so if we are in DST, we need to ADD an hour. 
+		// This is because the value of timezone we subtracted was one hour TOO LARGE
+		tm.tm_hour += _daylight ? 1 : 0;
+#else
 		// subtract timezone, which is in SECONDS. timezone is (UTC - local), so local = UTC - timezone
 		tm.tm_sec -= timezone;
 		// timezone does NOT account for DST, so if we are in DST, we need to ADD an hour. 
 		// This is because the value of timezone we subtracted was one hour TOO LARGE
 		tm.tm_hour += daylight ? 1 : 0;
-
+#endif
 	}
 
 	// We don't know if DST is in effect, let the CRT 
@@ -716,7 +724,7 @@ const char* CRTime::RTime32ToRFC3339UTCString( const RTime32 rTime32 )
 	char *pchTime = GetPchTempTextBuffer();
 	time_t tTime = rTime32; 
 	struct tm tmStruct;
-	Plat_gmtime( tTime, &tmStruct );
+	Plat_gmtime( &tTime, &tmStruct );
 
 	if ( rTime32 == k_RTime32Nil )
 		return "NIL";

@@ -75,6 +75,15 @@ if (NERVE_PLATFORM_WINDOWS)
     )
 
     target_link_libraries(tier1 PUBLIC Rpcrt4)
+
+    get_target_property(TIER1_COMPILE_OPTIONS tier1 COMPILE_OPTIONS)
+
+    # the VPC file allows for exceptions here explicitly.
+    if (TIER1_COMPILE_OPTIONS)
+        list(REMOVE_ITEM TIER1_COMPILE_OPTIONS $<$<COMPILE_LANGUAGE:C,CXX>:/EHs->)
+        list(REMOVE_ITEM TIER1_COMPILE_OPTIONS $<$<COMPILE_LANGUAGE:C,CXX>:/EHc->)
+        set_target_properties(tier1 PROPERTIES COMPILE_OPTIONS "${TIER1_COMPILE_OPTIONS}")
+    endif()
 elseif (NERVE_PLATFORM_POSIX)
     target_sources(tier1 PRIVATE
         processor_detect_linux.cpp
