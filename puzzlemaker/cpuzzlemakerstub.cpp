@@ -20,20 +20,47 @@
 //  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ////////////////////////////////////////////////////////////////////
 
-///
-/// [samuelfzormeister]: i'm wondering why the fuck QT is listed in PuzzleMaker.
-///                      did they actually use it for Puzzlemaker? did they overlay QT with fucking VGUI?
-///
-#define PORTAL2_PUZZLEMAKER 1
+#include "cpuzzlemaker.h"
 
-#include "cdll_int.h"
-#include "tier1/utlstring.h"
-#include "engine/ivmodelinfo.h"
-#include "puzzlemaker/puzzlemaker.h"
+static CPuzzleMaker s_CPuzzleMaker;
+IPuzzleMaker * g_pPuzzleMaker = &s_CPuzzleMaker;
 
-/// i'm going to be so honest i have no idea what the fuck puzzlemaker even does internally
+CPuzzleMaker::CPuzzleMaker()
+{
+    m_sPuzzleFileInfo = {
+        "executing crilex",
+        "vague description",
+        "sector13_epilogue",
+        "map_file_name",
+        "screenshot_file_name",
+        "steamid_path",
+        0,
+        0,
+        0,
+        false,  /// [samuelfzormeister]: how do i know if its even a co-op chamber? gui?
+      };
+}
 
-/// [samuelfzormeister]: stub puzzlemaker to Get This Fucking Thing Building.
-class CPuzzleMaker : public IPuzzleMaker {
-    
-};
+void CPuzzleMaker::Connect(IFileSystem *pFullFileSystem, 
+    IVEngineClient *pEngine, IMaterialSystem *pMaterials, 
+    CGlobalVarsBase *pGlobals, IMDLCache *pMDLCache, 
+    IVModelInfoClient *pModelInfo, IVModelRender *pModelRender, 
+    IStudioRender *pStudioRender, vgui::ISurface *pVGuiSurface, 
+    vgui::IInput *pVGuiInput, vgui::IVGUILocalize *pVGuiLocalize, 
+    IProcessUtils *pProcessUtils, ICvar *pCVar, 
+    IGameEventManager2 *pGameEventManager)
+{
+    Msg("CPuzzleMaker::Connect(%p) --- Welcome to the Aperture Science Computer Aided Enrichment Center.", this);
+    Msg("CPuzzleMaker::Connect(%p) --- We are currently experiencing technical difficulties, due to circumstances of potentially apocalyptic significance beyond our control.", this);
+
+    m_pFullFileSystem = pFullFileSystem;
+    m_pEngineClient = pEngine;
+    m_pMaterialSystem = pMaterials;
+    m_pGlobalVarsBase = pGlobals;
+    m_pMDLCache = pMDLCache;
+}
+
+void CPuzzleMaker::ApplySchemeSettings(vgui::IScheme *pScheme)
+{
+    /// [samuelfzormeister]: no idea what this does.
+}

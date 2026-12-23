@@ -20,6 +20,51 @@
 //  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ////////////////////////////////////////////////////////////////////
 
-#include "moviesystem/imoviesystem.h"
+#ifndef IVIDEOSYSTEM_H
+#define IVIDEOSYSTEM_H
 
+#include "appframework/iappsystem.h"
+#include "materialsystem/imaterial.h"
 
+///
+/// VIDEOSYSTEM:
+///     A replacement for the Bink and AVI layers to provide an abstract and nice interface for the future.
+///
+///     The reason that we have our own public folder is to keep everything nice and separate from Valve's
+///     original source code.
+///
+
+/// [samuelfzormeister]: should we prefix custom interfaces with Nerve?
+#define VIDEOSYSTEM_INTERFACE_VERSION "NerveVideoSystem001"
+
+/// [samuelfzormeister]: For now, let's only handle AVIs and BIKs.
+enum VideoFormat_t {
+    VIDEO_FORMAT_INVALID,
+    VIDEO_FORMAT_BIK,
+    VIDEO_FORMAT_AVI,
+};
+
+typedef uintp MovieMaterial_t;
+
+/// [samuelfzormeister]: To make porting legacy code easier, we export similar interfaces to IBik and IAvi
+abstract_class IVideoMaterial {
+
+};
+
+/// [samuelfzormeister]: a 'provider' is more or less an external dll.
+abstract_class IVideoSystemProvider {
+
+};
+
+abstract_class IVideoSystem : public IAppSystem {
+
+    /// [samuelfzormeister]: To make porting legacy code easier, we export similar interfaces to IBik and IAvi
+
+    virtual MovieMaterial_t CreateMaterial(const char *pMaterialName, const char *pFileName, const char *pPathID, int flags = 0) = 0;
+    virtual void DestroyMaterial(MovieMaterial_t hMaterial) = 0;
+
+    /// [samuelfzormeister]: get codec support lmao.
+    virtual bool IsFormatSupported(VideoFormat_t format) = 0;
+};
+
+#endif

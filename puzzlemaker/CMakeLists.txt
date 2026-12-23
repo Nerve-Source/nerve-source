@@ -22,10 +22,8 @@
 
 include(NerveTargetDefaults)
 
-add_library(moviesystem SHARED 
-    moviematerial.cpp
+add_library(puzzlemaker_dll SHARED
+    cpuzzlemakerstub.cpp
 )
 
-nerve_target_defaults(moviesystem)
-
-target_include_directories(moviesystem PUBLIC ${CMAKE_CURRENT_LIST_DIR}/public)
+nerve_target_defaults(puzzlemaker_dll)
