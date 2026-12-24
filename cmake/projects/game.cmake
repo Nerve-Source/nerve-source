@@ -25,6 +25,7 @@
 set(GAME_REQUIRES_TARGETS
     bsppack
     datacache
+    engine
     filesystem_stdio
     inputsystem
     launcher
