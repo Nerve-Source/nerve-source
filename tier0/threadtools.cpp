@@ -2478,7 +2478,7 @@ void TrapMutexTimings( uint32 probableBlocker, uint32 thisThread, volatile CThre
 
 #define THREAD_SPIN (8*1024)
 
-void CThreadFastMutex::Lock( const uint32 threadId, unsigned nSpinSleepTime ) volatile 
+void CThreadFastMutex::Lock( const uintp threadId, unsigned nSpinSleepTime ) volatile 
 {
 #ifdef THREAD_FAST_MUTEX_TIMINGS
 	CAverageCycleCounter sleepTimer;

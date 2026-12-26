@@ -497,6 +497,20 @@ inline bool ThreadInterlockedAssignIf( uint32 volatile *p, uint32 value, uint32 
 //inline int ThreadInterlockedCompareExchange( int volatile *p, int value, int comperand )	{ return ThreadInterlockedCompareExchange( (int32 volatile *)p, value, comperand ); }
 //inline bool ThreadInterlockedAssignIf( int volatile *p, int value, int comperand )	{ return ThreadInterlockedAssignIf( (int32 volatile *)p, value, comperand ); }
 
+//-----------------------------------------------------------------------------
+// [samuelfzormeister]: Platform defaults... by god...
+//-----------------------------------------------------------------------------
+#if PLATFORM_64BITS
+#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf64
+#define PlatformThreadInterlockedExchange ThreadInterlockedExchange64
+#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement64
+#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd64
+#else
+#define PlatformThreadInterlockedAssignIf ThreadInterlockedAssignIf
+#define PlatformThreadInterlockedExchange ThreadInterlockedExchange
+#define PlatformThreadInterlockedIncrement ThreadInterlockedIncrement
+#define PlatformThreadInterlockedExchangeAdd ThreadInterlockedExchangeAdd
+#endif
 
 #if defined( _WIN64 )
 typedef __m128i int128;
@@ -1055,9 +1069,9 @@ public:
 	}
 
 private:
-	FORCEINLINE bool TryLockInline( const uint32 threadId ) volatile
+	FORCEINLINE bool TryLockInline( const uintp threadId ) volatile
 	{
-		if ( threadId != m_ownerID && !ThreadInterlockedAssignIf( (volatile int32 *)&m_ownerID, (int32)threadId, 0 ) )
+		if ( threadId != m_ownerID && !PlatformThreadInterlockedAssignIf( (volatile intp *)&m_ownerID, (int32)threadId, 0 ) )
 			return false;
 
 		ThreadMemoryBarrier();
@@ -1065,12 +1079,12 @@ private:
 		return true;
 	}
 
-	bool TryLock( const uint32 threadId ) volatile
+	bool TryLock( const uintp threadId ) volatile
 	{
 		return TryLockInline( threadId );
 	}
 
-	PLATFORM_CLASS void Lock( const uint32 threadId, unsigned nSpinSleepTime ) volatile;
+	PLATFORM_CLASS void Lock( const uintp threadId, unsigned nSpinSleepTime ) volatile;
 
 public:
 	bool TryLock() volatile
@@ -1090,7 +1104,7 @@ public:
 #endif
 	void Lock( unsigned int nSpinSleepTime = 0 ) volatile
 	{
-		const uint32 threadId = ThreadGetCurrentId();
+		const uintp threadId = ThreadGetCurrentId();
 
 		if ( !TryLockInline( threadId ) )
 		{
@@ -1098,7 +1112,7 @@ public:
 			Lock( threadId, nSpinSleepTime );
 		}
 #ifdef _DEBUG
-		if ( m_ownerID != (int32)ThreadGetCurrentId() )
+		if ( m_ownerID != (uintp)ThreadGetCurrentId() )
 			DebuggerBreak();
 
 		if ( m_depth == INT_MAX )
@@ -1115,7 +1129,7 @@ public:
 	void Unlock() volatile
 	{
 #ifdef _DEBUG
-		if ( m_ownerID != (int32)ThreadGetCurrentId() )
+		if ( m_ownerID != (uintp)ThreadGetCurrentId() )
 			DebuggerBreak();
 
 		if ( m_depth <= 0 )
@@ -1126,7 +1140,7 @@ public:
 		if ( !m_depth )
 		{
 			ThreadMemoryBarrier();
-			ThreadInterlockedExchange( &m_ownerID, 0 );
+			PlatformThreadInterlockedExchange( (intp *)&m_ownerID, 0 );
 		}
 	}
 
@@ -1138,10 +1152,10 @@ public:
 	bool AssertOwnedByCurrentThread()	{ return true; }
 	void SetTrace( bool )				{}
 
-	uint32 GetOwnerId() const			{ return m_ownerID;	}
+	uintp GetOwnerId() const			{ return m_ownerID;	}
 	int	GetDepth() const				{ return m_depth; }
 private:
-	volatile uint32 m_ownerID;
+	volatile uintp  m_ownerID;
 	int				m_depth;
 };
 
