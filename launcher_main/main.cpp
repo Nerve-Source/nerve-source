@@ -131,7 +131,7 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 	int len = 
 #endif
 #if _WIN64
-	_snprintf( szBuffer, sizeof( szBuffer ), "PATH=%s\\bin\\x64\\;%s", pRootDir, pPath );
+	_snprintf( szBuffer, sizeof( szBuffer ), "PATH=%s\\bin\\win64\\;%s", pRootDir, pPath );
 #else
 	_snprintf( szBuffer, sizeof( szBuffer ), "PATH=%s\\bin\\;%s", pRootDir, pPath );
 #endif
@@ -211,7 +211,7 @@ int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdL
 #else
 	DWORD flags;
 #if defined (_WIN64)
-	flags = LOAD_LIBRARY_SEARCH_USER_DIRS;
+	flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
 #else
 	flags = LOAD_WITH_ALTERED_SEARCH_PATH;
 #endif
