@@ -28,4 +28,4 @@ add_library(bphysics SHARED
 
 nerve_target_defaults(bphysics)
 
-target_link_libraries(bphysics PRIVATE box3d::box3d)
+target_link_libraries(bphysics PRIVATE box3d)

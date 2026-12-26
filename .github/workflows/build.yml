@@ -1,0 +1,37 @@
+name: Nerve Obligatory Build
+
+on: [push, pull_request]
+
+jobs:
+    build-linux64:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Get Dependencies
+              run:
+                sudo apt update
+                sudo apt install -f -y libopenal-dev g++-multilib gcc-multilib libfreetype6-dev libfontconfig1-dev libcurl4-gnutls-dev libedit-dev libwayland-dev libgl-dev libvulkan-dev libxkbcommon-dev uuid-dev libxi-dev libxrandr-dev libxss-dev libxtst-dev libxcursor-dev libpipewire-0.3-dev
+            - name: Prepare Submodules
+              run:
+                git submodule init && git submodule update
+            - name: Build Nerve Source
+              run:
+                cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release
+                cmake --build ${{github.workspace}}/build --parallel --config Release
+            - name: Package Tarball
+              run:
+                cmake --install ${{github.workspace}}/build --prefix ${{github.workspace}}/distribution
+                cd ${{github.workspace}}
+                tar -cJvf ${{github.workspace}}/nerve-source-linux64.tar.xz -C ${{github.workspace}}/distribution *
+            - name: Upload Tarball
+              if: success()
+              uses: actions/upload-artifact@v4
+              with:
+                name: Nerve Source (linux64)
+                path: ${{github.workspace}}/nerve-source-linux64.tar.xz
+
+
+                
+
+
+

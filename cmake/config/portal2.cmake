@@ -23,4 +23,5 @@
 # As per nerve_add_game_library, this should be the targets required for a given game (portal2)
 set(portal2_REQUIRED_TARGETS
     matchmaking_portal2
+    #client_portal2
 )

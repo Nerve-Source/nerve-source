@@ -67,6 +67,11 @@ nerve_add_game_library(client SHARED
 
     DEPENDS do_client_vscript_gen
 
-    # Client base sources...
-    animatedentitytextureproxy.cpp
+    SOURCES
+        animatedentitytextureproxy.cpp
+        animatedoffsettextureproxy.cpp
+        animatedtextureproxy.cpp
+
+        ${NERVE_SRCROOT}/game/shared/activitylist.cpp
+
 )
