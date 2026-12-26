@@ -1,4 +1,4 @@
-//====== Copyright © 1996-2005, Valve Corporation, All rights reserved. =======
+//====== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
@@ -21,7 +21,13 @@ struct AudioState_t;
 
 namespace vgui
 {
+#if (__SIZEOF_POINTER__ == 8) || __GNUC__
+	typedef unsigned long long VPANEL;
+#elif defined( _WIN64 )
+	typedef unsigned __int64 VPANEL;
+#else
 	typedef unsigned int VPANEL;
+#endif
 }
 
 class CServerDemo;

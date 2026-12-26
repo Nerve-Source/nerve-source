@@ -59,6 +59,23 @@ foreach(game IN LISTS NERVE_ENABLE_GAMES)
     include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
     foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
         add_dependencies(game ${library})
+
+        target_compile_definitions(${library} PRIVATE
+            BINK_VIDEO
+        )
+    endforeach()
+endforeach()
+
+foreach(target IN LISTS GAME_REQUIRES_TARGETS)
+    target_compile_definitions(${target} PRIVATE
+        BINK_VIDEO
+    )
+endforeach()
+
+foreach(game IN LISTS NERVE_ENABLE_GAMES)
+    include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+    foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
+        add_dependencies(game ${library})
     endforeach()
 endforeach()
 

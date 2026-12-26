@@ -3,6 +3,7 @@
 // Purpose: 
 //
 //===========================================================================//
+#include "interfaces/interfaces.h"
 #if defined( USE_SDL )
 #undef PROTECTED_THINGS_ENABLE
 #include "SDL.h"
@@ -63,6 +64,10 @@
 #include "materialsystem/imaterial.h"
 #include "characterset.h"
 #include "server.h"
+
+#if NERVE_ENABLE_VIDEOSERVICES
+#include "video/ivideoservices.h"
+#endif
 
 #include <vgui/ilocalize.h>
 #include <vgui/isystem.h>
@@ -2134,6 +2139,12 @@ void CGame::PlayVideoAndWait( const char *filename, bool bNeedHealthWarning )
 	IBik *pVideoPlayer = g_pBIK;
 	BIKHandle_t	VideoHandle;
 	BIKHandle_t InvalidVideoHandle = BIKHANDLE_INVALID;
+#elif NERVE_ENABLE_VIDEOSERVICES
+	IVideoServices *pVideoPlayer = g_pVideoServices;
+	IVideoMaterial *VideoHandle;
+	IVideoMaterial *InvalidVideoHandle = NULL;
+
+	#define CreateMaterial CreateVideoMaterial
 #else
   #error "Need to have support for video playback enabled via source_video_base.vpc"
 #endif
@@ -2172,15 +2183,29 @@ void CGame::PlayVideoAndWait( const char *filename, bool bNeedHealthWarning )
 	float flU0 = 0.0f;
 	float flV0 = 0.0f;
 	float flU1, flV1;
-	pVideoPlayer->GetTexCoordRange( VideoHandle, &flU1, &flV1 );
 
+#if NERVE_ENABLE_VIDEOSERVICES
+	VideoHandle->GetVideoTexCoordRange( &flU1, &flV1 );
+#else
+	pVideoPlayer->GetTexCoordRange( VideoHandle, &flU1, &flV1 );
+#endif
+
+#if NERVE_ENABLE_VIDEOSERVICES
+	IMaterial *pMaterial = VideoHandle->GetMaterial();
+#else
 	IMaterial *pMaterial = pVideoPlayer->GetMaterial( VideoHandle );
+#endif
 
 	int nTexHeight = pMaterial->GetMappingHeight();
 	int nTexWidth = pMaterial->GetMappingWidth();
 
 	int nWidth, nHeight;
+
+#if NERVE_ENABLE_VIDEOSERVICES
+	VideoHandle->GetVideoImageSize( &nWidth, &nHeight );
+#else
 	pVideoPlayer->GetFrameSize( VideoHandle, &nWidth, &nHeight );
+#endif
 
 	const AspectRatioInfo_t &aspectRatioInfo = materials->GetAspectRatioInfo();
 
@@ -2282,8 +2307,13 @@ void CGame::PlayVideoAndWait( const char *filename, bool bNeedHealthWarning )
 		}
 
 		// Update our frame
+#if NERVE_ENABLE_VIDEOSERVICES
+		if ( VideoHandle->Update( ) == false )
+			break;
+#else
 		if ( pVideoPlayer->Update( VideoHandle ) == false )
 			break;
+#endif
 		
 		if( IsPS3QuitRequested() )
 			break;
@@ -2332,7 +2362,11 @@ void CGame::PlayVideoAndWait( const char *filename, bool bNeedHealthWarning )
 	// Clean up the Bink video
 	if ( VideoHandle != InvalidVideoHandle )
 	{
+#if NERVE_ENABLE_VIDEOSERVICES
+		pVideoPlayer->DestroyVideoMaterial( VideoHandle );
+#else
 		pVideoPlayer->DestroyMaterial( VideoHandle );
+#endif
 	}
 
 	// Clean up VGUI work

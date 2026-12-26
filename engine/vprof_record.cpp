@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -1074,7 +1074,7 @@ CON_COMMAND( vprof_to_csv, "Convert a recorded .vprof file to .csv." )
 	}
 
 	//Separate the filter tokens from the arguments
-	CUtlVector<char*, CUtlMemory<char*, int> > argsVector;
+	CUtlVector<char*, CUtlMemory<char*, intp> > argsVector;
 	CUtlMap<char*, int> tokenMap( DefLessFunc( char * ) );
 	V_SplitString( szArgs, "|", argsVector );
 

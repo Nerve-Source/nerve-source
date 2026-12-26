@@ -913,9 +913,9 @@ bool V_StrSubst( IN_Z const char *pIn, IN_Z const char *pMatch, IN_Z const char 
 // object you must call outStrings.PurgeAndDeleteElements between each call.
 // If you copy and retain pointers to any of the strings you must zero them before calling
 // PurgeAndDeleteElements to avoid having a pointer to freed memory.
-void V_SplitString( IN_Z const char *pString, IN_Z const char *pSeparator, CUtlVector<char*, CUtlMemory<char*, int> > &outStrings );
+void V_SplitString( IN_Z const char *pString, IN_Z const char *pSeparator, CUtlVector<char*, CUtlMemory<char*, intp> > &outStrings );
 
-void V_SplitString( const char *pString, const char *pSeparator, CUtlVector< CUtlString, CUtlMemory<CUtlString, int> > &outStrings, bool bIncludeEmptyStrings = false );
+void V_SplitString( const char *pString, const char *pSeparator, CUtlVector< CUtlString, CUtlMemory<CUtlString, intp> > &outStrings, bool bIncludeEmptyStrings = false );
 
 // Just like V_SplitString, but it can use multiple possible separators.
 void V_SplitString2( const char *pString, const char **pSeparators, int nSeparators, CUtlVector<char*, CUtlMemory<char*, int> > &outStrings );

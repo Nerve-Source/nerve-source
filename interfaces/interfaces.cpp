@@ -1,4 +1,4 @@
-//===== Copyright © 2005-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 2005-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: A higher level link library for general use in the game and tools.
 //
@@ -93,6 +93,7 @@ IPhysicsCollision *g_pPhysicsCollision = 0;
 ISoundEmitterSystemBase *g_pSoundEmitterSystem = 0;
 IWorldRendererMgr *g_pWorldRendererMgr = 0;
 IVGuiRenderSurface *g_pVGuiRenderSurface = 0;
+IVideoServices *g_pVideoServices = 0;
 
 
 //-----------------------------------------------------------------------------
@@ -165,6 +166,8 @@ static InterfaceGlobals_t g_pInterfaceGlobals[] =
 
 	{ MATCHFRAMEWORK_INTERFACE_VERSION, &g_pMatchFramework },
 	{ GAMEUISYSTEMMGR_INTERFACE_VERSION, &g_pGameUISystemMgr },
+
+	{ VIDEO_SERVICES_INTERFACE_VERSION, &g_pVideoServices },
 };
 
 

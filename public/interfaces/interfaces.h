@@ -1,4 +1,4 @@
-//===== Copyright © 2005-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 2005-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: A higher level link library for general use in the game and tools.
 //
@@ -89,6 +89,7 @@ class IMeshSystem;
 class IWorldRendererMgr;
 class ISceneSystem;
 class IVGuiRenderSurface;
+class IVideoServices;
 
 namespace vgui
 {
@@ -269,6 +270,9 @@ DECLARE_TIER3_INTERFACE( ISoundEmitterSystemBase, g_pSoundEmitterSystem );
 
 #define WORLD_RENDERER_MGR_INTERFACE_VERSION	"WorldRendererMgr001"
 DECLARE_TIER3_INTERFACE( IWorldRendererMgr, g_pWorldRendererMgr );
+
+#define VIDEO_SERVICES_INTERFACE_VERSION	"IVideoServices002"
+DECLARE_TIER3_INTERFACE( IVideoServices, g_pVideoServices);
 
 //-----------------------------------------------------------------------------
 // Fills out global DLL exported interface pointers

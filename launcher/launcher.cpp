@@ -745,6 +745,10 @@ bool CSourceAppSystemGroup::Create()
 		{ LAUNCHER_APPSYSTEM( "vgui2" ),				VGUI_IVGUI_INTERFACE_VERSION },
 		{ LAUNCHER_APPSYSTEM( "engine" ),				VENGINE_LAUNCHER_API_VERSION },
 
+#if NERVE_ENABLE_VIDEOSERVICES
+		{ LAUNCHER_APPSYSTEM( "video_services" ),		VIDEO_SERVICES_INTERFACE_VERSION },
+#endif
+
 		{ "", "" }					// Required to terminate the list
 	};
 

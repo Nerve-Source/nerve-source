@@ -22,24 +22,24 @@
 
 # Installation configuration for 'game_development'.
 
-# This target is basically just a playground for experimental features and random bullshit.
-
 set(GAME_REQUIRES_TARGETS
     bsppack
     datacache
+    engine
     filesystem_stdio
     inputsystem
     launcher
     launcher_main
     localize
     materialsystem
-    moviesystem
     scenefilecache
     shaderapidx9
     stdshader_dx9
     studiorender
     soundemittersystem
+    tier0
     vbsp
+    video_services
     vrad_dll
     vvis_dll
     vgui2
@@ -56,12 +56,44 @@ add_custom_target(game ALL
     DEPENDS ${GAME_REQUIRES_TARGETS}
 )
 
+foreach(game IN LISTS NERVE_ENABLE_GAMES)
+    include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+    foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
+        add_dependencies(game ${library})
+
+        target_compile_definitions(${library} PRIVATE
+            NERVE_ENABLE_VIDEOSERVICES
+        )
+    endforeach()
+endforeach()
+
+foreach(target IN LISTS GAME_REQUIRES_TARGETS)
+    # !!! DEVELOPMENT DEFINITIONS GO HERE !!!
+    target_compile_definitions(${target} PRIVATE
+        NERVE_ENABLE_VIDEOSERVICES
+    )
+endforeach()
+
+
 # Install our libraries to <GAMEROOT>/bin
 install(TARGETS
     ${GAME_REQUIRES_TARGETS}
 
     RUNTIME DESTINATION bin/${NERVE_PLATFORM_NAME}
+    LIBRARY DESTINATION bin/${NERVE_PLATFORM_NAME}
 )
+
+foreach(game IN LISTS NERVE_ENABLE_GAMES)
+    include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+    foreach(library IN LISTS ${game}_REQUIRED_TARGETS)
+        install(TARGETS
+            ${library}
+
+            RUNTIME DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+            LIBRARY DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+        )
+    endforeach()
+endforeach()
 
 if (portal2 IN_LIST NERVE_ENABLE_GAMES)
     add_dependencies(game portal2_main)
@@ -77,5 +109,13 @@ if (NERVE_PLATFORM_WINDOWS)
     foreach(library IN LISTS GAME_REQUIRES_TARGETS)
         install(FILES $<TARGET_PDB_FILE:${library}> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
     endforeach()
+
+    foreach(game IN LISTS NERVE_ENABLE_GAMES)
+        include(${NERVE_SRCROOT}/cmake/config/${game}.cmake)
+        foreach(library IN LISTS ${game}_REQUIRED_LIBRARIES)
+            install(FILES $<TARGET_PDB_FILE:${library}> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+        endforeach()
+    endforeach()
 endif()
+
 

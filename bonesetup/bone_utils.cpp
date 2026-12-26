@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -606,8 +606,8 @@ void SlerpBones(
 #endif
 
 	// Test for 16-byte alignment, and if present, use the speedy SIMD version.
-	if ( (reinterpret_cast<unsigned int>(q1) & 0x0F) == 0 && 
-		 (reinterpret_cast<unsigned int>(q2) & 0x0F) == 0 )
+	if ( (reinterpret_cast<uintp>(q1) & 0x0F) == 0 && 
+		 (reinterpret_cast<uintp>(q2) & 0x0F) == 0 )
 	{
 		// Msg("Aligned\n");
 		if ( cl_simdbones.GetBool() 
@@ -1598,7 +1598,7 @@ void BlendBones(
 	float s,
 	int boneMask )
 {
-	AlwaysAssert(0 == ((uint(q1)|uint(pos1)|uint(q2)|uint(pos2)) & 0xF));
+	AlwaysAssert(0 == ((uintp(q1)|uintp(pos1)|uintp(q2)|uintp(pos2)) & 0xF));
 	BONE_PROFILE_FUNC(); // in: x360: up to 1.67 ms
 	int			i, j;
 	Quaternion		q3;

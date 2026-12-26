@@ -182,7 +182,7 @@ public:
 
 	void EnsureCapacity( int num )
 	{
-		if ( CUtlMemory<T>::m_nAllocationCount >= num )
+		if ( BaseClass::m_nAllocationCount >= num )
 			return;
 
 		if ( this->IsExternallyAllocated() )

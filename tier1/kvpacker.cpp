@@ -252,7 +252,11 @@ bool KVPacker::ReadAsBinary( KeyValues *pNode, CUtlBuffer &buffer )
 			}
 		case PACKTYPE_PTR:
 			{
+#if PLATFORM_64BITS
+				dat->SetPtr( NULL, (void*)buffer.GetInt64() );
+#else
 				dat->SetPtr( NULL, (void*)buffer.GetUnsignedInt() );
+#endif
 				break;
 			}
 

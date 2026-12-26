@@ -172,7 +172,6 @@ set(ENGINE_BASE_SOURCES
     audio/private/snd_mp3_source.cpp
     audio/private/snd_wave_mixer_mp3.cpp
     audio/private/vbrheader.cpp
-    audio/private/voice_mixer_controls.cpp
     audio/private/voice_sound_engine_interface.cpp
     audio/private/voice_wavefile.cpp
     audio/private/voice.cpp
@@ -365,6 +364,7 @@ if (NERVE_PLATFORM_WINDOWS)
     list(APPEND ENGINE_BASE_SOURCES 
         audio/private/snd_dev_direct.cpp
         audio/private/snd_dev_wave.cpp
+        audio/private/voice_mixer_controls.cpp
         audio/private/voice_record_dsound.cpp
         audio/private/windows_audio.cpp
     )
@@ -411,6 +411,7 @@ target_compile_definitions(engine PRIVATE
     ENGINE_DLL
     PROTECTED_THINGS_ENABLE
     USE_BREAKPAD_HANDLER
+    VERSION_SAFE_STEAM_API_INTERFACES
 )
 
 target_include_directories(engine PRIVATE

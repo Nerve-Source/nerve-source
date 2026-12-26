@@ -20,50 +20,57 @@
 #  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #######################################################################
 
+set(SDK_REQUIRED_TARGETS
+    bitmap
+    blobulator
+    bonesetup
+    bsppack
+    choreoobjects
+    datacache
+    dmxloader
+    filesystem_stdio
+    game_controls
+    inputsystem
+    interfaces
+    launcher
+    localize
+    materialsystem
+    mathlib
+    matsys_controls
+    meshutils
+    particles
+    raytrace
+    scenefilecache
+    shaderapidx9
+    shaderapiempty
+    shaderlib
+    stdshader_dx9
+    studiorender
+    soundemittersystem
+    tier0
+    tier1
+    tier2
+    tier3
+    vbsp2lib
+    videocfg
+    vrad_dll
+    vvis_dll
+    vgui2
+    vgui_controls
+    vgui_surfacelib
+    vguimatsurface
+    vscript
+    vstdlib
+    vtf
+)
+
 add_custom_target(sdk ALL
-    DEPENDS bsppack
-            datacache
-            filesystem_stdio
-            inputsystem
-            launcher
-            launcher_main
-            localize
-            materialsystem
-            scenefilecache
-            shaderapidx9
-            stdshader_dx9
-            studiorender
-            soundemittersystem
-            vbsp
-            vrad_dll
-            vvis_dll
-            vgui2
-            vguimatsurface
-            vscript
-            vstdlib
+    DEPENDS ${SDK_REQUIRED_TARGETS}
 )
 
 # Install our libraries to <GAMEROOT>/lib/public
 install(TARGETS
-    bsppack
-    datacache
-    filesystem_stdio
-    inputsystem
-    launcher
-    localize
-    materialsystem
-    scenefilecache
-    shaderapidx9
-    stdshader_dx9
-    studiorender
-    soundemittersystem
-    vbsp
-    vrad_dll
-    vvis_dll
-    vgui2
-    vguimatsurface
-    vscript
-    vstdlib
+    ${SDK_REQUIRED_TARGETS}
 
     ARCHIVE DESTINATION lib/public/${NERVE_PLATFORM_NAME}
 )

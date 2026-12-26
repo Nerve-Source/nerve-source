@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -271,7 +271,7 @@ private:
 inline unsigned short CDataManagerBase::FromHandle( memhandle_t handle )
 {
 	uintp fullWord = (uintp)handle;
-	unsigned short serial = fullWord>>16;
+	size serial = fullWord>>16;
 	unsigned short index = fullWord & 0xFFFF;
 	index--;
 	if ( m_memoryLists.IsValidIndex(index) && m_memoryLists[index].serial == serial )

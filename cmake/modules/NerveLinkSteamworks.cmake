@@ -38,7 +38,7 @@ function(nerve_link_steamworks target)
         target_link_libraries(${target} PRIVATE steam_api)
     endif()
 
-    target_include_directories(${target} PRIVATE
-        ${NERVE_SRCROOT}/thirdparty/steamworks/public
-    )
+    #target_include_directories(${target} PRIVATE
+    #    ${NERVE_SRCROOT}/thirdparty/steamworks/public
+    #)
 endfunction()

@@ -541,6 +541,11 @@ typedef signed char					int8;
 		typedef unsigned int		uintp;
 	#endif
 
+	#if defined (__SIZE_TYPE__)
+		/// [samuelfzormeister]: ...
+		typedef __SIZE_TYPE__ size;
+	#endif
+
 	///
 	/// [samuelfzormeister]: on clang when building for windows, we skip the above snippet
 	///						 however, this has the affect of enabling all of the POSIX stubs,

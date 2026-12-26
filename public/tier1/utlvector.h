@@ -1223,7 +1223,7 @@ void CUtlVector<T, A>::Validate( CValidator &validator, char *pchName )
 
 // A vector class for storing pointers, so that the elements pointed to by the pointers are deleted
 // on exit.
-template<class T> class CUtlVectorAutoPurge : public CUtlVector< T, CUtlMemory< T, int> >
+template<class T> class CUtlVectorAutoPurge : public CUtlVector< T, CUtlMemory< T, intp> >
 {
 public:
 	~CUtlVectorAutoPurge( void )

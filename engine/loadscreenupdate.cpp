@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: To accomplish X360 TCR 22, we need to call present ever 66msec
 // at least during loading screens.	This amazing hack will do it
@@ -78,6 +78,8 @@ public:
 
 	virtual void *RegionAlloc( int region, size_t nSize );
 	virtual void *RegionAlloc( int region, size_t nSize, const char *pFileName, int nLine );
+
+	virtual void DumpStatsFileBase( char const *pchFileBase, DumpStatsFormat_t nFormat = FORMAT_TEXT ) {};
 
 	// Other public methods
 public:

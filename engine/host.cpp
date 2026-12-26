@@ -4704,7 +4704,7 @@ void Host_Init( bool bDedicated )
 	{
 		g_pDebugInputThread = new CDebugInputThread();
 		g_pDebugInputThread->SetName( "Debug Input" );
-		g_pDebugInputThread->Start( 0, CThread::PRIORITY_HIGH );
+		g_pDebugInputThread->Start( 0, TP_PRIORITY_HIGH );
 	}
 	
 #ifndef _CERT

@@ -25,6 +25,6 @@ function(nerve_base_defaults target)
         target_compile_definitions(${target} PRIVATE PLATFORM_64BITS=1)
     endif()
 
-    target_include_directories(${target} PRIVATE ${NERVE_SRCROOT}/thirdparty/steamworks/public)
+    #target_include_directories(${target} PRIVATE ${NERVE_SRCROOT}/thirdparty/steamworks/public)
 endfunction()
 
