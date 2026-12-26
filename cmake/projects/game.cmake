@@ -102,6 +102,7 @@ endforeach()
 if (portal2 IN_LIST NERVE_ENABLE_GAMES)
     add_dependencies(game portal2_main)
     install(TARGETS portal2_main DESTINATION .)
+    install(FILES $<TARGET_PDB_FILE:portal2_main> DESTINATION . OPTIONAL)
 endif()
 
 install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME})
@@ -109,6 +110,7 @@ install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME}
 # HACK: use '.' to get it to live in wherever --prefix is set to
 add_dependencies(game launcher_main)
 install(TARGETS launcher_main DESTINATION .)
+install(FILES $<TARGET_PDB_FILE:launcher_main> DESTINATION . OPTIONAL)
 
 if (NERVE_PLATFORM_WINDOWS)
     foreach(library IN LISTS GAME_REQUIRES_TARGETS)
