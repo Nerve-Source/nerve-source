@@ -38,15 +38,6 @@
 #include "vphysics/vehicles.h"
 #include "vphysics/virtualmesh.h"
 #include "vphysics_interface.h"
-
-class CBPhysicsObject : public IPhysicsObject
-{
-
-};
-
-class CBPhysicsPlayerController : public IPhysicsPlayerController
-{
-
-};
+#include "box3d/box3d.h"
 
 #endif // BPHYSICS_H
