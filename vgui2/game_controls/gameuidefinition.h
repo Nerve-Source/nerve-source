@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -18,12 +18,12 @@
 #include "tier1/utlobjectreference.h"
 #include "tier1/utldict.h"
 #include "gamestage.h"
-#include "tier1/UtlStringMap.h"
+#include "tier1/utlstringmap.h"
 
 
 class CGameLayer;
 class CGameUIScript;
-enum EScriptExecution;
+//enum EScriptExecution;
 struct GameUIEvent_t;
 
 struct GameGraphicMap_t 

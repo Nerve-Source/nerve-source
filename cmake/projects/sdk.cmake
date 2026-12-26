@@ -29,7 +29,8 @@ set(SDK_REQUIRED_TARGETS
     datacache
     dmxloader
     filesystem_stdio
-    game_controls
+    #game_controls
+    gcsdk_game
     inputsystem
     interfaces
     launcher
@@ -73,4 +74,6 @@ install(TARGETS
     ${SDK_REQUIRED_TARGETS}
 
     ARCHIVE DESTINATION lib/public/${NERVE_PLATFORM_NAME}
+    RUNTIME DESTINATION bin/${NERVE_PLATFORM_NAME}
+    LIBRARY DESTINATION bin/${NERVE_PLATFORM_NAME}
 )

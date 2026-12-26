@@ -76,6 +76,7 @@ target_compile_definitions(matchmakingbase PRIVATE
     strncpy=use_Q_strncpy_instead
     _snprintf=use_Q_snprintf_instead
     PROTECTED_THINGS_ENABLE
+    VERSION_SAFE_STEAM_API_INTERFACES
 )
 
 if (NERVE_PLATFORM_WINDOWS)
@@ -92,5 +93,5 @@ nerve_add_game_library(matchmaking SHARED
     USE_STEAMWORKS YES
     LINK_LIBRARIES matchmakingbase tier2 tier3 mathlib ${MATCHMAKING_REQUIRED_LIBS}
     INCLUDE_DIRECTORIES ${NERVE_SRCROOT}/gcsdk/steamextras ${NERVE_SRCROOT}/common/xlast_portal2
-    PREPROCESSOR_DEFINITIONS MATCHMAKING_DLL
+    PREPROCESSOR_DEFINITIONS MATCHMAKING_DLL VERSION_SAFE_STEAM_API_INTERFACES
 )

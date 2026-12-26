@@ -47,6 +47,11 @@ endif()
 
 target_link_libraries(inputsystem PRIVATE tier2)
 
+target_compile_definitions(inputsystem PRIVATE 
+    VERSION_SAFE_STEAM_API_INTERFACES
+    PROTECTED_THINGS_ENABLE
+)
+
 if (NERVE_PLATFORM_DARWIN)
     target_link_libraries(inputsystem PRIVATE
         $<LINK_LIBRARY:FRAMEWORK,CoreFoundation>

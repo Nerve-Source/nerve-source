@@ -1,4 +1,4 @@
-//=========== Copyright © Valve Corporation, All rights reserved. ============//
+//=========== Copyright ï¿½ Valve Corporation, All rights reserved. ============//
 //
 // Purpose: Mesh class operations.
 //
@@ -176,6 +176,7 @@ struct EdgeHash_t
 	int m_nTri1;
 };
 
+#if 0
 template <typename T>
 void Swap( T &a, T &b )
 {
@@ -183,6 +184,7 @@ void Swap( T &a, T &b )
 	a = b;
 	b = temp;
 }
+#endif
 
 // Fills in an adjacency array with the 3 edge adjacent triangles for each triangle in the array.
 // The input pAdjacencyOut must be at least 3 * nFaces => ( 3 * m_nIndexCount / 3 ) => m_nIndexCount in size.

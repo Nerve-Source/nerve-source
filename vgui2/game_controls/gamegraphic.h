@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose: 
 //
@@ -14,7 +14,7 @@
 
 #include "uigeometry.h"
 #include "tier1/utlvector.h"
-#include "inputsystem/ButtonCode.h"
+#include "inputsystem/buttoncode.h"
 #include "tier1/utlstring.h"
 //#include "gameuiscript.h"
 #include "filesystem.h"
@@ -25,7 +25,7 @@ class CGameUIScript;
 class CGameUIDefinition;
 class CAnimData;
 class CDmxElement;
-enum EScriptExecution;
+//enum EScriptExecution;
 
 
 struct StageRenderInfo_t
