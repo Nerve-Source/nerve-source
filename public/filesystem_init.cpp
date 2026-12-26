@@ -362,8 +362,39 @@ static bool Sys_GetExecutableName( char *out, int len )
 	return true;
 }
 
+/// [samuelfzormeister]: helper function
+static const char *Sys_GetPlatformDirectory( void )
+{
+#if PLATFORM_WINDOWS
+	#if defined (_WIN64)
+		return "\\win64";
+	#else
+		return NULL;
+	#endif
+#elif PLATFORM_LINUX
+	#if defined (PLATFORM_ARM64)
+		return "/linuxarm64";
+	#elif defined (__x86_64__)
+		return "/linux64";
+	#elif defined (__i386__)
+		return "/linux32";
+	#endif
+#elif PLATFORM_OSX
+	#if defined (PLATFORM_ARM64)
+		return "/osxarm64";
+	#elif defined (__x86_64__)
+		return "/osx64";
+	#elif defined (__i386__)
+		return "/osx32";
+	#endif
+#else
+	#error "filesystem_init: Platform directory unimplemented!"
+#endif
+}
+
 bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 {
+	const char *pPlatformName = Sys_GetPlatformDirectory();
 	exedir[0] = 0;
 
 	if ( s_bUseVProjectBinDir )
@@ -406,6 +437,9 @@ bool FileSystem_GetExecutableDir( char *exedir, int exeDirLen )
 	{
 		Q_strncat( exedir, CORRECT_PATH_SEPARATOR_S, exeDirLen, COPY_ALL_CHARACTERS );
 		Q_strncat( exedir, "bin", exeDirLen, COPY_ALL_CHARACTERS );
+		if (pPlatformName) {
+			Q_strncat( exedir, pPlatformName, exeDirLen, COPY_ALL_CHARACTERS );
+		}
 		Q_FixSlashes( exedir );
 	}
 	
