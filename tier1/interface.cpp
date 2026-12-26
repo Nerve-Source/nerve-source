@@ -196,7 +196,13 @@ static HMODULE InternalLoadLibrary( const char *pName )
 #if defined(_X360)
 	return LoadLibrary( pName );
 #else
-	return LoadLibraryEx( pName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
+	DWORD flags;
+#if defined (_WIN64)
+	flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
+#else
+	flags = LOAD_WITH_ALTERED_SEARCH_PATH;
+#endif
+	return LoadLibraryEx( pName, NULL, flags );
 #endif
 }
 uintp ThreadedLoadLibraryFunc( void *pParam )
@@ -384,6 +390,36 @@ static void DebugKernelMemoryObjectName( char *pszNameBuffer )
 }
 #endif
 
+/// [samuelfzormeister]: helper function
+static const char *Sys_GetPlatformName( void )
+{
+#if PLATFORM_WINDOWS
+	#if defined (_WIN64)
+		return "win64";
+	#else
+		return NULL;
+	#endif
+#elif PLATFORM_LINUX
+	#if defined (PLATFORM_ARM64)
+		return "linuxarm64";
+	#elif defined (__x86_64__)
+		return "linux64";
+	#elif defined (__i386__)
+		return "linux32";
+	#endif
+#elif PLATFORM_OSX
+	#if defined (PLATFORM_ARM64)
+		return "osxarm64";
+	#elif defined (__x86_64__)
+		return "osx64";
+	#elif defined (__i386__)
+		return "osx32";
+	#endif
+#else
+	#error "Platform Name unimplemented!"
+#endif
+}
+
 //-----------------------------------------------------------------------------
 // Purpose: Loads a DLL/component from disk and returns a handle to it
 // Input  : *pModuleName - filename of the component
@@ -395,6 +431,7 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 	// file in the depot (MFP) or a filesystem GetLocalCopy() call must be made
 	// prior to the call to this routine.
 	HMODULE hDLL = NULL;
+	const char *pPlatformName = Sys_GetPlatformName();
 
 	char alteredFilename[ MAX_PATH ];
 	if ( IsPS3() )
@@ -450,13 +487,22 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		if ( strstr( pModuleName, "bin/") == pModuleName || ( szCwd[ cCwd - 1 ] == 'n'  && szCwd[ cCwd - 2 ] == 'i' && szCwd[ cCwd - 3 ] == 'b' )  )
 		{
 			// don't make bin/bin path
-			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s", szCwd, pModuleName );
+			if (pPlatformName) {
+				/// [samuelfzormeister]: FIXME, this could be broken!
+				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s/%s", szCwd, pPlatformName, pModuleName );
+			} else {
+				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s", szCwd, pModuleName );
+			}
 		}
 		else
 		{
-			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
+			if (pPlatformName) {
+				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s/%s", szCwd, pPlatformName, pModuleName );
+			} else {
+				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
+			}
 		}
-		Msg( "Attempting to load module at: %s", szAbsoluteModuleName );
+		Warning( "Attempting to load module at: %s \n", szAbsoluteModuleName );
 		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
 #endif // _PS3
 	}
