@@ -2316,7 +2316,7 @@ void VRAD_Finish()
 	Msg( "Ready to Finish\n" ); 
 	fflush( stdout );
 
-	if ( verbose )
+	if ( c_verbose )
 	{
 		PrintBSPFileSizes();
 	}
@@ -2444,7 +2444,7 @@ int ParseCommandLine( int argc, char **argv, bool *onlydetail )
 		}
 		else if (!Q_stricmp(argv[i],"-verbose") || !Q_stricmp(argv[i],"-v"))
 		{
-			verbose = true;
+			c_verbose = true;
 		}
 		else if (!Q_stricmp(argv[i],"-threads"))
 		{
@@ -2906,7 +2906,7 @@ int RunVRAD( int argc, char **argv )
 
 	Msg("\n      Valve Radiosity Simulator     \n");
 
-	verbose = true;  // Originally FALSE
+	c_verbose = true;  // Originally FALSE
 
 	bool onlydetail;
 	int i = ParseCommandLine( argc, argv, &onlydetail );

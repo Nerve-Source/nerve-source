@@ -460,10 +460,10 @@ void ExpandWildcards (int *argc, char ***argv)
 
 
 // only printf if in verbose mode
-qboolean verbose = false;
+qboolean c_verbose = false;
 void qprintf (char *format, ...)
 {
-	if (!verbose)
+	if (!c_verbose)
 		return;
 
 	va_list argptr;

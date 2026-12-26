@@ -46,5 +46,5 @@ endif()
 
 nerve_target_defaults(bitmap)
 
-target_link_libraries(bitmap PUBLIC Compressonator)
+target_link_libraries(bitmap PUBLIC CMP_Compressonator)
 

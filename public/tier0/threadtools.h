@@ -1939,8 +1939,8 @@ protected:
 #ifdef PLATFORM_WINDOWS
 	const ThreadHandle_t GetThreadHandle() const { return (ThreadHandle_t)m_hThread; }
 
-	static unsigned long __stdcall ThreadProc( void * pv );
-	typedef unsigned long (__stdcall *ThreadProc_t)( void * );
+	static uintp __stdcall ThreadProc( void * pv );
+	typedef uintp (__stdcall *ThreadProc_t)( void * );
 #else
 	static void* ThreadProc( void * pv );
 	typedef void* (*ThreadProc_t)( void * pv );

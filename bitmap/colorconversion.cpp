@@ -969,7 +969,7 @@ bool ConvertToATIxN(  const uint8 *src, ImageFormat srcImageFormat,
 		pOptions = &tcOptions;
 	}
 
-	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );	// Convert it!
+	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL );	// Convert it!
 	
 	free( srcTexture.pData );																				// Free temporary buffers
 
@@ -1089,7 +1089,7 @@ bool ConvertToDXT(  const uint8 *src, ImageFormat srcImageFormat,
 		pOptions = &tcOptions;
 	}
 
-	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL, NULL, NULL );
+	CMP_ERROR errATI = CMP_ConvertTexture( &srcTexture, &destTexture, pOptions, NULL );
 	
 	free( srcTexture.pData );
 

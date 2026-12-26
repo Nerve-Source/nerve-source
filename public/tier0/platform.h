@@ -67,6 +67,10 @@
 #if defined (__clang__)
 	/// [samuelfzormeister]: clang is very finnicky, and can present... challenges.
 	#define COMPILER_CLANG 1
+
+	#if defined (_MSC_VER)
+		#define COMPILER_CLANG_CL 1
+	#endif
 #endif
 
 #if defined (__GNUC__)
@@ -496,7 +500,7 @@
 typedef unsigned char				uint8;
 typedef signed char					int8;
 
-#if defined( COMPILER_MSVC )
+#if defined( COMPILER_MSVC ) || defined (COMPILER_CLANG_CL)
 
 	typedef __int16					int16;
 	typedef unsigned __int16		uint16;
@@ -508,7 +512,13 @@ typedef signed char					int8;
 	// intp is an integer that can accomodate a pointer
 	// (ie, sizeof(intp) >= sizeof(int) && sizeof(intp) >= sizeof(void *)
 	typedef intptr_t				intp;		
-	typedef uintptr_t				uintp;		
+	typedef uintptr_t				uintp;	
+	
+	#if PLATFORM_64BITS
+		typedef unsigned __int64 size;
+	#else
+		typedef unsigned __int32 size;
+	#endif
 
 	#if defined( COMPILER_MSVCX360 )
 		#ifdef __m128

@@ -38,6 +38,7 @@ add_library(tier0 SHARED
     memvirt.cpp
     memvalidate.cpp
     minidump.cpp
+    miniprofiler.cpp
     platform_independent.cpp
     platwindow.cpp
     progressbar.cpp

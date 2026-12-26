@@ -34,6 +34,7 @@ add_library(jpeglib STATIC
     jcmarker.c
     jcmaster.c
     jcomapi.c
+    jcparam.c
     jcphuff.c
     jcprepct.c
     jcsample.c

@@ -648,7 +648,7 @@ BOOL CALLBACK EnumChildProc( HWND hwnd,  LPARAM lParam )
 			}
 		
 			// also tell it that it got focus
-			if ( ::PostMessage(hwnd, WM_SETFOCUS, reinterpret_cast<uint>(win->GetIEHWND()), lParam)==0) 
+			if ( ::PostMessage(hwnd, WM_SETFOCUS, reinterpret_cast<uintp>(win->GetIEHWND()), lParam)==0) 
 			{ 
 				//DWORD err= GetLastError();
 				DEBUG("msg2 not delivered");

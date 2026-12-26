@@ -164,7 +164,7 @@ void	SafeCreatePath( char *path );
 extern	qboolean		archive;
 extern	char			archivedir[1024];
 
-extern	qboolean verbose;
+extern	qboolean c_verbose;
 
 void qprintf( char *format, ... );
 

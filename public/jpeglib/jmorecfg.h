@@ -187,7 +187,7 @@ typedef unsigned int JDIMENSION;
 /* a function used only in its module: */
 #define LOCAL(type)		static type
 /* a function referenced thru EXTERNs: */
-#ifdef __cplusplus
+#if defined (__cplusplus) && defined (__GNUC__)
 #define GLOBAL(type)		extern "C" __attribute__ ((visibility("default"))) type
 #else
 #define GLOBAL(type)		type

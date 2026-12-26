@@ -23,7 +23,7 @@ enum MouseCodeState_t
 	BUTTON_DOUBLECLICKED,
 };
 
-typedef int HInputContext;
+typedef intp HInputContext;
 
 #define DEFAULT_INPUT_CONTEXT ((vgui::HInputContext)~0)
 

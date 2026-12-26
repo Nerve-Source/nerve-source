@@ -82,7 +82,7 @@ struct D3DXMATRIX : public XMFLOAT4X4 {
         return XMMatrixEqual(mat1, mat2);
     };
 
-    bool operator!=(const D3DXMATRIX &v) { return *this != v; }
+    bool operator!=(const D3DXMATRIX &v) { return !(*this == v); }
 };
 
 /// [samuelfzormeister]: would it be just easier to containerise.
@@ -102,6 +102,9 @@ struct D3DXPLANE : public XMFLOAT4 {
             case 3:
                 return w;
         }
+
+        /// [samuelfzormeister]: ILLEGAL
+        DebuggerBreak();
     }
 
     bool operator==(const D3DXPLANE &plane) {
@@ -115,7 +118,7 @@ struct D3DXPLANE : public XMFLOAT4 {
         }
     }
 
-    bool operator!=(const D3DXPLANE &plane) { return *this != plane; }
+    bool operator!=(const D3DXPLANE &plane) { return !(*this == plane); }
 
     operator float *() { return &x; }
     operator const float *() { return &x; }
@@ -132,6 +135,9 @@ struct D3DXVECTOR2 : public XMFLOAT2 {
             case 1:
                 return y;
         }
+
+        /// [samuelfzormeister]: ILLEGAL
+        DebuggerBreak();
     }
 
     bool operator==(const D3DXVECTOR2 &v) {
@@ -157,6 +163,9 @@ struct D3DXVECTOR3 : public XMFLOAT3 {
             case 2:
                 return z;
         }
+
+        /// [samuelfzormeister]: ILLEGAL
+        DebuggerBreak();
     }
 
     bool operator==(const D3DXVECTOR3 &v) {
@@ -188,6 +197,9 @@ struct D3DXVECTOR4 : public XMFLOAT4 {
             case 3:
                 return w;
         }
+
+        /// [samuelfzormeister]: ILLEGAL
+        DebuggerBreak();
     }
 
     bool operator==(const D3DXVECTOR4 &v) {

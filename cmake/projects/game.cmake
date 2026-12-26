@@ -29,7 +29,6 @@ set(GAME_REQUIRES_TARGETS
     filesystem_stdio
     inputsystem
     launcher
-    launcher_main
     localize
     materialsystem
     scenefilecache
@@ -108,6 +107,7 @@ endif()
 install(FILES ${NERVE_STEAMWORKS_LIBRARY} DESTINATION bin/${NERVE_PLATFORM_NAME})
 
 # HACK: use '.' to get it to live in wherever --prefix is set to
+add_dependencies(game launcher_main)
 install(TARGETS launcher_main DESTINATION .)
 
 if (NERVE_PLATFORM_WINDOWS)

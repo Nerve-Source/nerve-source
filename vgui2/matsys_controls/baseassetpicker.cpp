@@ -791,7 +791,7 @@ void CAssetCache::SetUsedAssetList( CUtlVector<AssetUsageInfo_t> &usedAssets )
 AssetList_t CAssetCache::FindAssetList( const char *pAssetType, const char *pSubDir, int nExtCount, const char **ppExt )
 {
 	CachedAssetList_t search( pSubDir, nExtCount, ppExt );
-	int nIndex = m_CachedAssets.Find( search );
+	intp nIndex = m_CachedAssets.Find( search );
 	if ( nIndex == m_CachedAssets.InvalidIndex() )
 	{
 		nIndex = m_CachedAssets.Insert( search );
@@ -810,20 +810,20 @@ CAssetTreeView* CAssetCache::GetFileTree( AssetList_t hList )
 {
 	if ( hList == ASSET_LIST_INVALID )
 		return NULL;
-	return m_CachedAssets[ (int)hList ].m_pFileTree;
+	return m_CachedAssets[ (intp)hList ].m_pFileTree;
 }
 
 int CAssetCache::GetAssetCount( AssetList_t hList ) const
 {
 	if ( hList == ASSET_LIST_INVALID )
 		return 0;
-	return m_CachedAssets[ (int)hList ].m_AssetList.Count();
+	return m_CachedAssets[ (intp)hList ].m_AssetList.Count();
 }
 
 const CachedAssetInfo_t& CAssetCache::GetAsset( AssetList_t hList, int nIndex ) const
 {
 	Assert( nIndex < GetAssetCount(hList) );
-	return m_CachedAssets[ (int)hList ].m_AssetList[ nIndex ];
+	return m_CachedAssets[ (intp)hList ].m_AssetList[ nIndex ];
 }
 
 

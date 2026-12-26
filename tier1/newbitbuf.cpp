@@ -38,7 +38,7 @@ void CBitWrite::StartWriting( void *pData, int nBytes, int iStartBit, int nBits 
 	// Make sure it's dword aligned and padded.
 	DEBUG_LINK_CHECK;
 	Assert( (nBytes % 4) == 0 );
-	Assert(((unsigned long)pData & 3) == 0);
+	Assert(((uintp)pData & 3) == 0);
 	Assert( iStartBit == 0 );
 	m_pData = (uint32 *) pData;
 	m_pDataOut = m_pData;
@@ -429,7 +429,7 @@ void CBitRead::StartReading( const void *pData, int nBytes, int iStartBit, int n
 {
 	DEBUG_LINK_CHECK;
 // Make sure it's dword aligned and padded.
-	Assert(((unsigned long)pData & 3) == 0);
+	Assert(((uintp)pData & 3) == 0);
 	m_pData = (uint32 *) pData;
 	m_pDataIn = m_pData;
 	m_nDataBytes = nBytes;

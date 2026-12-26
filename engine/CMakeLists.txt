@@ -49,6 +49,7 @@ set(ENGINE_BASE_SOURCES
     console.cpp
     common.cpp
     cvar.cpp
+    decal_clip.cpp
     decals.cpp
     demobuffer.cpp
     demofile.cpp
@@ -147,13 +148,18 @@ set(ENGINE_BASE_SOURCES
     sv_framesnapshot.cpp
     sv_ipratelimit.cpp
     sv_log.cpp
+    sv_main.cpp
     sv_master.cpp
     sv_master_legacy.cpp
     sv_packedentities.cpp
     sv_plugin.cpp
     sv_precache.cpp
+    sv_rcon.cpp
     sv_redirect.cpp
     sv_remoteaccess.cpp
+    sv_steamauth.cpp
+    sv_uploaddata.cpp
+    sv_uploadgamestats.cpp
     sys_dll.cpp
     sys_dll2.cpp
     sys_engine.cpp
@@ -165,11 +171,13 @@ set(ENGINE_BASE_SOURCES
     vprof_engine.cpp
     vprof_record.cpp
     xboxsystem.cpp
+    world.cpp
     zone.cpp
 
     audio/private/mpaheader.cpp
     audio/private/mpafile.cpp
     audio/private/snd_mp3_source.cpp
+    audio/private/snd_stubs.cpp
     audio/private/snd_wave_mixer_mp3.cpp
     audio/private/vbrheader.cpp
     audio/private/voice_sound_engine_interface.cpp
@@ -223,13 +231,17 @@ set(ENGINE_CLIENT_SOURCES
     cl_demoaction_types.cpp
     cl_demoactioneditors.cpp
     cl_demoactionmanager.cpp
+    cl_demoeditorpanel.cpp
+    cl_demosmootherpanel.cpp
     cl_demouipanel.cpp
     cl_entityreport.cpp
     cl_ents_parse.cpp
     cl_foguipanel.cpp
     cl_localnetworkbackdoor.cpp
+    cl_main.cpp
     cl_parse_event.cpp
     cl_pluginhelpers.cpp
+    cl_pred.cpp
     cl_splitscreen.cpp
     cl_steamauth.cpp
     cl_texturelistpanel.cpp
@@ -304,6 +316,7 @@ set(ENGINE_CLIENT_SOURCES
     audio/private/snd_wave_mixer.cpp
     audio/private/snd_wave_mixer_adpcm.cpp
     audio/private/snd_wave_source.cpp
+    audio/private/snd_wave_temp.cpp
     audio/private/snd_win.cpp
     audio/private/voice_gain.cpp
 
@@ -372,7 +385,7 @@ endif()
 
 
 set(ENGINE_DEDICATED_SOURCES
-    colorcorrectionpanel.cpp
+    cl_null.cpp
 )
 
 add_library(engine SHARED
@@ -394,10 +407,28 @@ target_link_libraries(engine PRIVATE
     vgui_controls
     bzip2
     jpeglib
+    mathlib
 )
+
+nerve_link_steamworks(engine)
 
 if (NERVE_ENABLE_SDL)
     target_link_libraries(engine PRIVATE SDL2)
+endif()
+
+if (NERVE_PLATFORM_WINDOWS)
+    target_link_libraries(engine PRIVATE
+        dinput8
+        dsound
+        dxguid
+        winmm
+        wsock32
+        ws2_32
+        wininet
+        vfw32
+        Rpcrt4
+        Iphlpapi
+    )
 endif()
 
 nerve_link_steamworks(engine)

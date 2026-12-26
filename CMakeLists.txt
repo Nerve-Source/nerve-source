@@ -61,20 +61,8 @@ if (CMAKE_SYSTEM_NAME STREQUAL Windows)
   endif()
 endif()
 
-if (NERVE_ENABLE_SDL2)
-  set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
-  add_subdirectory(thirdparty/SDL2 EXCLUDE_FROM_ALL)
-
-  install(TARGETS SDL2 DESTINATION bin/${NERVE_PLATFORM_NAME})
-else()
-  set(NERVE_ENABLE_SDL2 OFF)
-endif()
-
-add_subdirectory(thirdparty/half EXCLUDE_FROM_ALL)
-add_subdirectory(thirdparty/compressonator EXCLUDE_FROM_ALL)
-
-add_subdirectory(thirdparty/zlib EXCLUDE_FROM_ALL)
-add_subdirectory(thirdparty/protobuf)
+# get this out of the way
+add_subdirectory(thirdparty)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/modules")
 

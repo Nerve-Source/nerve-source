@@ -31,7 +31,7 @@ set(NERVE_PLATFORM_WINDOWS YES)
 if (CMAKE_SIZEOF_VOID_P EQUAL 8)
     set(NERVE_PLATFORM_NAME )
 else()
-    set(NERVE_PLATFORM_NAME x64)
+    set(NERVE_PLATFORM_NAME win64)
 endif()
 
 enable_language(ASM_MASM)
@@ -105,6 +105,7 @@ function(nerve_windows_defaults target)
         USE_VCRT
     )
 
+    # assuming clang-cl...
     target_compile_options(${target} PRIVATE
         $<$<COMPILE_LANGUAGE:C,CXX>:/GF>
 		$<$<COMPILE_LANGUAGE:C,CXX>:/Gy>
@@ -116,8 +117,12 @@ function(nerve_windows_defaults target)
         # the default for everyone is no exceptions
 		$<$<COMPILE_LANGUAGE:C,CXX>:/EHs->
         $<$<COMPILE_LANGUAGE:C,CXX>:/EHc->
+
+        # unfortunately necessary in order to get compressonator to play nice.
+        $<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/MT>
+        $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Debug>>:/MTd>
         /errorReport:prompt
-        $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Debug>>:/Od>
+        $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Debug>>:/Od>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/O2>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Ob2>
         $<$<AND:$<COMPILE_LANGUAGE:CXX>,$<CONFIG:Release>>:/Oi>

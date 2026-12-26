@@ -3717,7 +3717,7 @@ bool LoadMapFile( const char *pszFileName )
 				g_MainMap = g_LoadingMap;
 			}
 
-			if ( g_MainMap == g_LoadingMap || verbose )
+			if ( g_MainMap == g_LoadingMap || c_verbose )
 			{
 				Msg( "Loading %s\n", pszFileName );
 			}

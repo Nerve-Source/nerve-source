@@ -523,7 +523,7 @@ INLINE_ON_PS3 void CThread::ThreadProcRunWithMinidumpHandler( void *pv )
 }
 
 #ifdef PLATFORM_WINDOWS
-unsigned long STDCALL CThread::ThreadProc(LPVOID pv)
+uintp STDCALL CThread::ThreadProc(LPVOID pv)
 #else
 INLINE_ON_PS3 void* CThread::ThreadProc(LPVOID pv)
 #endif

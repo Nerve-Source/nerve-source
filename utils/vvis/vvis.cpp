@@ -934,7 +934,7 @@ int ParseCommandLine( int argc, char **argv )
 		else if (!Q_stricmp(argv[i], "-v") || !Q_stricmp(argv[i], "-verbose"))
 		{
 			Msg ("verbose = true\n");
-			verbose = true;
+			c_verbose = true;
 		}
 		else if( !Q_stricmp( argv[i], "-radius_override" ) )
 		{
@@ -1097,7 +1097,7 @@ int RunVVis( int argc, char **argv )
 
 	Msg( "Valve Software - vvis.exe (%s)\n", __DATE__ );
 
-	verbose = false;
+	c_verbose = false;
 
 	Q_StripExtension( argv[ argc - 1 ], source, sizeof( source ) );
 	CmdLib_InitFileSystem( argv[ argc - 1 ] );

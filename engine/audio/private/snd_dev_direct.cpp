@@ -8,7 +8,7 @@
 #include <dsound.h>
 #pragma warning(disable : 4201)		// nameless struct/union
 #include <ks.h>
-#if _MSC_VER >= 1600
+#if _MSC_VER >= 1600 && _MSC_VER < 1950
 #undef KSDATAFORMAT_SUBTYPE_WAVEFORMATEX
 #undef KSDATAFORMAT_SUBTYPE_PCM
 #undef KSDATAFORMAT_SUBTYPE_IEEE_FLOAT

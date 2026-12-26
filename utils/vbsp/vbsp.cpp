@@ -271,7 +271,7 @@ void ProcessWorldModel (void)
 		qprintf ("--------------------------------------------\n");
 
 		RunThreadsOnIndividual ((block_xh-block_xl+1)*(block_yh-block_yl+1),
-			!verbose, ProcessBlock_Thread);
+			!c_verbose, ProcessBlock_Thread);
 
 		//
 		// build the division tree
@@ -944,7 +944,7 @@ void ProcessModels (void)
 
 		if (!verboseentities)
 		{
-			verbose = false;	// don't bother printing submodels
+			c_verbose = false;	// don't bother printing submodels
 		}
 	}
 
@@ -1007,7 +1007,7 @@ int RunVBSP( int argc, char **argv )
 		else if ( !Q_stricmp(argv[i], "-v") || !Q_stricmp(argv[i], "-verbose") )
 		{
 			Msg("verbose = true\n");
-			verbose = true;
+			c_verbose = true;
 		}
 		else if (!Q_stricmp(argv[i], "-noweld"))
 		{
@@ -1280,7 +1280,7 @@ int RunVBSP( int argc, char **argv )
 			"  -game <directory>     : Same as -vproject.\n"
 			"\n" );
 
-		if ( verbose )
+		if ( c_verbose )
 		{
 			Warning(
 				"Other options  :\n"
