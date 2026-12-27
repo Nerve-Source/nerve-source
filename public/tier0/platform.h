@@ -10,8 +10,36 @@
 #define PLATFORM_H
 
 #if defined(__x86_64__) || defined(_WIN64) || 		\
-	defined (__arm64__) || defined (__aarch64__)	
+	defined (__arm64__) || defined (__aarch64__) ||	\
+	defined (_M_ARM64)
+/// [samuelfzormeister]: Author's note: Use this for AA64 specific code.
 #define PLATFORM_64BITS 1
+#endif
+
+#if defined (__arm64__) || defined(__aarch64__) || \
+	defined(_M_ARM64)
+#define PLATFORM_ARM64 1
+#endif
+
+#if defined (__arm__) || defined(_M_ARM)
+/// [samuelfzormeister]: Author's note: Use this for ARMv7/ARMv6 specific code.
+#define PLATFORM_ARM32 1
+#endif
+
+#if defined (PLATFORM_ARM32) || defined (PLATFORM_ARM64)
+/// [samuelfzormeister]: Use this for platform-independent ARM code. AKA: any general bullshit like NEON.
+#define PLATFORM_ARM 1
+#endif
+
+/// [samuelfzormeister]: Not porting it any time soon, but if someone crazier than I so wishes, here are your macros.
+#if defined (__riscv)
+	#if ( __riscv_xlen == 32 )
+		#define PLATFORM_RISCV32 1
+	#elif ( __riscv_xlen == 64 )
+		#define PLATFORM_RISCV64 1
+	#endif
+
+	#define PLATFORM_RISCV 1
 #endif
 
 #if defined( LINUX ) && ((__GNUC__ * 100) + __GNUC_MINOR__) >= 406
