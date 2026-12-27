@@ -43,7 +43,6 @@ endif()
 option(NERVE_NO_STEAM OFF)
 option(NERVE_NOFPO OFF)
 
-# Do our POSIX define here,
 if (CMAKE_SYSTEM_NAME STREQUAL Darwin)
   include(cmake/platforms/darwin.cmake)
 endif()
@@ -53,10 +52,12 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
 endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL Windows)
-  # [samuelfzormeister]: I'm not sure how VPC distinguishes the two.
-  if (CMAKE_SYSTEM_PROCESSOR STREQUAL x86)
+  # We have to use CMAKE_SIZEOF_VOID_P or else it will explode :(
+  if (CMAKE_SIZEOF_VOID_P EQUAL 4)
+    # Windows on ARM?
     include(cmake/platforms/win32.cmake)
-  elseif (CMAKE_SYSTEM_PROCESSOR STREQUAL AMD64)
+  elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
+    # Windows on ARM64?
     include(cmake/platforms/win64.cmake)
   endif()
 endif()
