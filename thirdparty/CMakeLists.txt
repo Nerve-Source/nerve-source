@@ -62,4 +62,5 @@ if (NERVE_PLATFORM_LINUX OR NERVE_PLATFORM_DARWIN)
 endif()
 
 add_subdirectory(zlib EXCLUDE_FROM_ALL)
-add_subdirectory(protobuf)
+add_subdirectory(protobuf EXCLUDE_FROM_ALL)
+add_subdirectory(box3d EXCLUDE_FROM_ALL)
