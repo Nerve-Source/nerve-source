@@ -22,7 +22,7 @@ jobs:
             - name: Build Nerve Source
               run: |
                 cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release
-                cmake --build ${{github.workspace}}/build --parallel --config Release
+                cmake --build ${{github.workspace}}/build --config Release
             - name: Package Tarball
               run: |
                 cmake --install ${{github.workspace}}/build --prefix ${{github.workspace}}/distribution
