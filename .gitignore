@@ -18,3 +18,4 @@
 build
 clangbuild
 ninjabuild
+win32build
