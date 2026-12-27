@@ -26,7 +26,7 @@
 #include "mathlib/math_pfns.h"
 #endif
 
-#if !defined(PLATFORM_PPC) && !defined(PLATFORM_ARM64) // we want our linux with xmm support
+#if !defined(PLATFORM_PPC) && !defined(PLATFORM_ARM) // we want our linux with xmm support
 // For MMX intrinsics
 #include <xmmintrin.h>
 #endif

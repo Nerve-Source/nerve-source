@@ -389,7 +389,7 @@ void inline SinCos( float radians, float * RESTRICT sine, float * RESTRICT cosin
 		fstp DWORD PTR [edx]
 		fstp DWORD PTR [eax]
 	}
-#elif defined( GNUC ) && !defined (PLATFORM_ARM64)
+#elif defined( GNUC ) && !defined (PLATFORM_ARM)
 	double __cosr, __sinr;
  	__asm __volatile__ ("fsincos" : "=t" (__cosr), "=u" (__sinr) : "0" (double(radians)));
 
@@ -1262,7 +1262,7 @@ FORCEINLINE int RoundFloatToInt(float f)
 		fld f
 		fistp nResult
 	}
-#elif GNUC && !defined (PLATFORM_ARM64)
+#elif GNUC && !defined (PLATFORM_ARM)
 	__asm __volatile__ (
 		"fistpl %0;": "=m" (nResult): "t" (f) : "st"
 	);
@@ -1305,7 +1305,7 @@ FORCEINLINE unsigned char RoundFloatToByte(float f)
 		fld f
 		fistp nResult
 	}
-#elif GNUC && !PLATFORM_ARM64
+#elif GNUC && !PLATFORM_ARM
 	__asm __volatile__ (
 		"fistpl %0;": "=m" (nResult): "t" (f) : "st"
 	);

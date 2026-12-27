@@ -15,7 +15,11 @@
 			#define _mm_set_ps1 ReplicateSIMD
 		#endif
 	#else
-		#include <xmmintrin.h>		
+		#if PLATFORM_ARM64 || PLATFORM_ARM
+			#include <xmmintrin.h>		
+		#else
+			#include "sse2neon.h"
+		#endif
 	#endif
 #else
 	#define BLR_USE_SSE2 0

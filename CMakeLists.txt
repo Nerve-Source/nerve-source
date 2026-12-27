@@ -52,13 +52,26 @@ if (CMAKE_SYSTEM_NAME STREQUAL Linux)
 endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL Windows)
-  # We have to use CMAKE_SIZEOF_VOID_P or else it will explode :(
-  if (CMAKE_SIZEOF_VOID_P EQUAL 4)
-    # Windows on ARM?
-    include(cmake/platforms/win32.cmake)
-  elseif (CMAKE_SIZEOF_VOID_P EQUAL 8)
-    # Windows on ARM64?
-    include(cmake/platforms/win64.cmake)
+  #
+  # !!! DO NOT CHANGE THE ORDER !!!
+  #
+  # CMake sets CMAKE_GENERATOR_PLATFORM when the -A argument is used, which is what we do for win32.
+  # The change in architecture is not reflected in CMAKE_SYSTEM_PROCESSOR for whatever reason.
+  #
+  if (CMAKE_GENERATOR_PLATFORM)
+    message(STATUS "Using CMAKE_GENERATOR_PLATFORM to determine Windows platform.")
+    if (CMAKE_GENERATOR_PLATFORM STREQUAL Win32)
+      include(cmake/platforms/win32.cmake)
+    elseif(CMAKE_GENERATOR_PLATFORM STREQUAL x64)
+      include(cmake/platforms/win64.cmake)
+    endif()
+  elseif(CMAKE_SYSTEM_PROCESSOR)
+    message(STATUS "Using CMAKE_SYSTEM_PROCESSOR to determine Windows platform.")
+    if (CMAKE_SYSTEM_PROCESSOR STREQUAL x86)
+      include(cmake/platforms/win32.cmake)
+    elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL AMD64)
+      include(cmake/platforms/win64.cmake)
+    endif()
   endif()
 endif()
 
