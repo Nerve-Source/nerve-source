@@ -23,17 +23,37 @@ jobs:
               run: |
                 cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release
                 cmake --build ${{github.workspace}}/build --config Release
-            - name: Package Tarball
+            - name: Package Archive
               run: |
                 cmake --install ${{github.workspace}}/build --prefix ${{github.workspace}}/distribution
-                cd ${{github.workspace}}
-                tar -cJvf ${{github.workspace}}/nerve-source-linux64.tar.xz -C ${{github.workspace}}/distribution .
-            - name: Upload Tarball
+                tar -cJvf ${{github.workspace}}/nerve-game-linux64.tar.xz -C ${{github.workspace}}/distribution .
+            - name: Upload Archive
               if: success()
               uses: actions/upload-artifact@v4
               with:
-                name: Nerve Source (linux64)
-                path: ${{github.workspace}}/nerve-source-linux64.tar.xz
+                path: ${{github.workspace}}/nerve-game-linux64.tar.xz
+                archive: false
+    build-win64:
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Prepare Submodules
+              run: |
+                git submodule init && git submodule update
+            - name: Build Nerve Source
+              run: |
+                cmake -S . -B ${{github.workspace}}\build -DCMAKE_BUILD_TYPE=Release
+                cmake --build ${{github.workspace}}\build --config Release
+            - name: Package Archive
+              run: |
+                cmake --install ${{github.workspace}}\build --prefix ${{github.workspace}}\distribution
+                Compress-Archive -Path "${{github.workspace}}\distribution\*" -DestinationPath "${{github.workspace}}\nerve-game-win64.zip"
+            - name: Upload Archive
+              if: success()
+              uses: actions/upload-artifact@v4
+              with:
+                path: ${{github.workspace}}\nerve-game-win64.zip
+                archive: false
 
 
                 
