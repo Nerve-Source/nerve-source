@@ -54,8 +54,8 @@ endif()
 
 if (CMAKE_SYSTEM_NAME STREQUAL Windows)
   # [samuelfzormeister]: I'm not sure how VPC distinguishes the two.
-  if (CMAKE_SYSTEM_PROCESSOR STREQUAL X86)
-    message(ERROR, "my bad g")
+  if (CMAKE_SYSTEM_PROCESSOR STREQUAL x86)
+    include(cmake/platforms/win32.cmake)
   elseif (CMAKE_SYSTEM_PROCESSOR STREQUAL AMD64)
     include(cmake/platforms/win64.cmake)
   endif()

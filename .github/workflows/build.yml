@@ -120,20 +120,65 @@ jobs:
               with:
                 path: ${{github.workspace}}\nerve-game-debug-win64.zip
                 archive: false
-            - name: Package Archives
+
+    build-win32:
+        runs-on: windows-latest
+        steps:
+            - uses: actions/checkout@v4
+            - name: Prepare Submodules
               run: |
-                Compress-Archive -Path "${{github.workspace}}\distribution-release\*" -DestinationPath "${{github.workspace}}\nerve-game-release-win64.zip"
-            - name: Upload Archive
+                git submodule init && git submodule update
+            - name: Print Toolset Version
+              shell: pwsh
+              run: |
+                $vsPath = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+                Import-Module (Join-Path $vsPath "Common7\Tools\Microsoft.VisualStudio.DevShell.dll")
+                Enter-VsDevShell -VsInstallPath $vsPath -SkipAutomaticLocation -DevCmdArguments "-arch=x86 -host_arch=x64"
+                cl.exe
+                link.exe
+                msbuild /version
+            - name: Build Release
+              run: |
+                cmake -S . -B ${{github.workspace}}\build -A Win32
+                cmake --build ${{github.workspace}}\build --config Release
+            - name: Package Release Archive
+              run: |
+                cmake --install ${{github.workspace}}\build --config Release --prefix ${{github.workspace}}\distribution-release
+                Compress-Archive -Path "${{github.workspace}}\distribution-release\*" -DestinationPath "${{github.workspace}}\nerve-game-release-win32.zip"
+            - name: Upload Release Archive
               if: success()
               uses: actions/upload-artifact@v7
               with:
-                path: |
-                    ${{github.workspace}}\nerve-game-release-win64.zip
-                    ${{github.workspace}}\nerve-game-relwithdebinfo-win64.zip
-                    ${{github.workspace}}\nerve-game-debug-win64.zip
+                path: ${{github.workspace}}\nerve-game-release-win32.zip
                 archive: false
-
-
+            - name: Build RelWithDebInfo
+              run: |
+                cmake -S . -B ${{github.workspace}}\build -A Win32
+                cmake --build ${{github.workspace}}\build --config RelWithDebInfo
+            - name: Package RelWithDebInfo Archive
+              run: |
+                cmake --install ${{github.workspace}}\build --config RelWithDebInfo --prefix ${{github.workspace}}\distribution-relwithdebinfo
+                Compress-Archive -Path "${{github.workspace}}\distribution-relwithdebinfo\*" -DestinationPath "${{github.workspace}}\nerve-game-relwithdebinfo-win32.zip"
+            - name: Upload RelWithDebInfo Archive
+              if: success()
+              uses: actions/upload-artifact@v7
+              with:
+                path: ${{github.workspace}}\nerve-game-relwithdebinfo-win32.zip
+                archive: false
+            - name: Build Debug
+              run: |
+                cmake -S . -B ${{github.workspace}}\build -A Win32
+                cmake --build ${{github.workspace}}\build --config Debug
+            - name: Package Debug Archive
+              run: |
+                cmake --install ${{github.workspace}}\build --config Debug --prefix ${{github.workspace}}\distribution-debug
+                Compress-Archive -Path "${{github.workspace}}\distribution-debug\*" -DestinationPath "${{github.workspace}}\nerve-game-debug-win32.zip"
+            - name: Upload Debug Archive
+              if: success()
+              uses: actions/upload-artifact@v7
+              with:
+                path: ${{github.workspace}}\nerve-game-debug-win32.zip
+                archive: false
                 
 
 
