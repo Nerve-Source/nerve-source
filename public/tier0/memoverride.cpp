@@ -1526,6 +1526,11 @@ size_t __cdecl _CrtSetDebugFillThreshold( size_t _NewDebugFillThreshold)
 
 #if (_MSC_VER < 1900) || !defined( _DEBUG )
 
+/// [samuelfzormeister]: problem: on win32 release, this is bugged.
+#if defined (_strdup)
+	#undef _strdup
+#endif
+
 char * __cdecl _strdup ( const char * string )
 {
 	int nSize = strlen(string) + 1;

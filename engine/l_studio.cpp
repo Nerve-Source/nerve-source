@@ -40,7 +40,11 @@
 #include "materialsystem/materialsystem_config.h"
 #include "ihammer.h"
 #if defined( _WIN32 ) && !defined( _X360 )
-#include <xmmintrin.h>
+#if PLATFORM_ARM
+	#include "sse2neon.h"		
+#else
+	#include <xmmintrin.h>
+#endif
 #endif
 #include "staticpropmgr.h"
 #include "materialsystem/hardwareverts.h"

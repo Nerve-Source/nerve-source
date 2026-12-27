@@ -416,7 +416,7 @@ static const char *Sys_GetPlatformName( void )
 		return "osx32";
 	#endif
 #else
-	#error "Platform Name unimplemented!"
+	#error "tier1: Platform Name unimplemented!"
 #endif
 }
 
