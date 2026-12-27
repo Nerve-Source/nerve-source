@@ -19,19 +19,34 @@ jobs:
                 gcc -v
                 ld -v
                 make -v
-            - name: Build Nerve Source
+            - name: Build Release
               run: |
                 cmake -S . -B ${{github.workspace}}/build -DCMAKE_BUILD_TYPE=Release
                 cmake --build ${{github.workspace}}/build --config Release
+                cmake --install ${{github.workspace}}/build --prefix ${{github.workspace}}/distribution-release
+            - name: Build RelWithDebInfo
+              run: |
+                cmake -S . -B ${{github.workspace}}/build-relwithdebinfo -DCMAKE_BUILD_TYPE=RelWithDebInfo
+                cmake --build ${{github.workspace}}/build-relwithdebinfo
+                cmake --install ${{github.workspace}}/build-relwithdebinfo --prefix ${{github.workspace}}/distribution-relwithdebinfo
+            - name: Build Debug
+              run: |
+                cmake -S . -B ${{github.workspace}}/build-debug -DCMAKE_BUILD_TYPE=Debug
+                cmake --build ${{github.workspace}}/build-debug
+                cmake --install ${{github.workspace}}/build-debug --prefix ${{github.workspace}}/distribution-debug
             - name: Package Archive
               run: |
-                cmake --install ${{github.workspace}}/build --prefix ${{github.workspace}}/distribution
-                tar -cJvf ${{github.workspace}}/nerve-game-linux64.tar.xz -C ${{github.workspace}}/distribution .
+                tar -cJvf ${{github.workspace}}/nerve-game-release-linux64.tar.xz -C ${{github.workspace}}/distribution-release .
+                tar -cJvf ${{github.workspace}}/nerve-game-relwithdebinfo-linux64.tar.xz -C ${{github.workspace}}/distribution-relwithdebinfo .
+                tar -cJvf ${{github.workspace}}/nerve-game-debug-linux64.tar.xz -C ${{github.workspace}}/distribution-debug .
             - name: Upload Archive
               if: success()
               uses: actions/upload-artifact@v7
               with:
-                path: ${{github.workspace}}/nerve-game-linux64.tar.xz
+                path: |
+                    ${{github.workspace}}/nerve-game-release-linux64.tar.xz
+                    ${{github.workspace}}/nerve-game-relwithdebinfo-linux64.tar.xz
+                    ${{github.workspace}}/nerve-game-debug-linux64.tar.xz
                 archive: false
     build-win64:
         runs-on: windows-latest
@@ -40,19 +55,34 @@ jobs:
             - name: Prepare Submodules
               run: |
                 git submodule init && git submodule update
-            - name: Build Nerve Source
+            - name: Build Release
               run: |
-                cmake -S . -B ${{github.workspace}}\build -DCMAKE_BUILD_TYPE=Release
+                cmake -S . -B ${{github.workspace}}\build
                 cmake --build ${{github.workspace}}\build --config Release
-            - name: Package Archive
+                cmake --install ${{github.workspace}}\build --prefix ${{github.workspace}}\distribution-release
+            - name: Build RelWithDebInfo
               run: |
-                cmake --install ${{github.workspace}}\build --prefix ${{github.workspace}}\distribution
-                Compress-Archive -Path "${{github.workspace}}\distribution\*" -DestinationPath "${{github.workspace}}\nerve-game-win64.zip"
+                cmake -S . -B ${{github.workspace}}\build
+                cmake --build ${{github.workspace}}\build --config RelWithDebInfo
+                cmake --install ${{github.workspace}}\build --prefix ${{github.workspace}}\distribution-relwithdebinfo
+            - name: Build Debug
+              run: |
+                cmake -S . -B ${{github.workspace}}\build
+                cmake --build ${{github.workspace}}\build --config Debug
+                cmake --install ${{github.workspace}}\build --prefix ${{github.workspace}}\distribution-debug
+            - name: Package Archives
+              run: |
+                Compress-Archive -Path "${{github.workspace}}\distribution-release\*" -DestinationPath "${{github.workspace}}\nerve-game-release-win64.zip"
+                Compress-Archive -Path "${{github.workspace}}\distribution-relwithdebinfo\*" -DestinationPath "${{github.workspace}}\nerve-game-relwithdebinfo-win64.zip"
+                Compress-Archive -Path "${{github.workspace}}\distribution-debug\*" -DestinationPath "${{github.workspace}}\nerve-game-debug-win64.zip"
             - name: Upload Archive
               if: success()
               uses: actions/upload-artifact@v7
               with:
-                path: ${{github.workspace}}\nerve-game-win64.zip
+                path: |
+                    ${{github.workspace}}\nerve-game-release-win64.zip
+                    ${{github.workspace}}\nerve-game-relwithdebinfo-win64.zip
+                    ${{github.workspace}}\nerve-game-debug-win64.zip
                 archive: false
 
 
