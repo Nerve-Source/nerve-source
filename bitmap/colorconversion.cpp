@@ -36,7 +36,7 @@
 ///						 I'm not sure if any other Source derivates (ex: Strata) also make use of this library
 ///						 or if they use the proprietary blobs. I'd assume otherwise.
 ///
-#include "Compressonator.h"
+#include "compressonator.h"
 #include "bitmap/floatbitmap.h"
 
 // Should be last include

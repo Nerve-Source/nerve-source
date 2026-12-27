@@ -41,7 +41,7 @@ set(OPTION_BUILD_BROTLIG OFF CACHE BOOL "" FORCE)
 set(OPTION_BUILD_KTX2 OFF CACHE BOOL "" FORCE)
 set(OPTION_CMP_DIRECTX OFF CACHE BOOL "" FORCE)
 add_subdirectory(compressonator EXCLUDE_FROM_ALL)
-# ^ bastard of a submodule oveerides configs
+# ^ bastard of a submodule overrides configs
 set(CMAKE_CONFIGURATION_TYPES "Debug;Release;RelWithDebInfo" CACHE STRING "Supported configuration options" FORCE)
 
 nerve_platform_defaults(CMP_Compressonator)
@@ -49,6 +49,17 @@ nerve_platform_defaults(CMP_Core)
 nerve_platform_defaults(CMP_Core_SSE)
 nerve_platform_defaults(CMP_Core_AVX)
 nerve_platform_defaults(CMP_Core_AVX512)
+
+#
+# GNU COMPILER WORKAROUND: we have to manually inject these so GCC doesn't yell at us. 
+#
+# Observed on: 
+#   gcc version 16.2.1 20261029 (Red Hat 16.2.1-3) (GCC)
+#
+if (NERVE_PLATFORM_LINUX OR NERVE_PLATFORM_DARWIN)
+  target_compile_options(CMP_Core_AVX512 PRIVATE -mavx512f)
+  target_compile_options(CMP_Core_AVX PRIVATE -mavx)
+endif()
 
 add_subdirectory(zlib EXCLUDE_FROM_ALL)
 add_subdirectory(protobuf)
