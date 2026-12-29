@@ -22,6 +22,8 @@
 
 include(NerveTargetDefaults)
 
+################################### shaderapidx9 ###################################
+
 add_library(shaderapidx9 SHARED
     cmatrixstack.cpp
     colorformatdx8.cpp
@@ -108,4 +110,58 @@ if (NERVE_PLATFORM_WINDOWS AND NOT NERVE_ENABLE_OPENGL)
     endif()
 endif()
 
-install(TARGETS shaderapidx9 DESTINATION bin/${NERVE_PLATFORM_NAME})
+################################### shaderapidx10 ###################################
+
+# [samuelfzormeister]: for obvious reasons we should only use this on windows.
+if (NERVE_PLATFORM_WINDOWS)
+    add_library(shaderapidx10 SHARED
+        cmatrixstack.cpp
+        colorformatdx8.cpp
+        cvballoctracker.cpp
+        d3d_async.cpp
+        dx9asmtogl2.cpp
+        hardwareconfig.cpp
+        inputlayoutdx10.cpp
+        meshbase.cpp
+        meshdx8.cpp
+        recording.cpp
+        shaderapibase.cpp
+        shaderapidx8.cpp
+        shaderapidx10.cpp
+        shaderdevicebase.cpp
+        shaderdevicedx8.cpp
+        shaderdevicedx10.cpp
+        shadershadowdx8.cpp
+        texturedx8.cpp
+        transitiontable.cpp
+        vertexdecl.cpp
+        vertexshaderdx8.cpp
+        wmi.cpp
+
+        ${NERVE_PUBLICROOT}/filesystem_helpers.cpp
+    )
+
+    target_link_libraries(shaderapidx10 PRIVATE
+        bitmap
+        mathlib
+        tier2
+        vtf
+        videocfg
+        bzip2
+    )
+
+    target_compile_definitions(shaderapidx10 PRIVATE
+        SHADERAPIDX10
+        SHADER_DLL_EXPORT
+        PROTECTED_THINGS_ENABLE
+        strncpy=use_Q_strncpy_instead
+        _snprintf=use_Q_snprintf_instead
+        USE_ACTUAL_DX
+    )
+
+    target_link_libraries(shaderapidx10 PRIVATE d3d10)
+
+    nerve_target_defaults(shaderapidx10)
+
+    target_include_directories(shaderapidx10 PRIVATE ${NERVE_SRCROOT}/materialsystem)
+endif()

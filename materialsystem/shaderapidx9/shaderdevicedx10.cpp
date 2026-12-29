@@ -7,7 +7,7 @@
 //===========================================================================//
 
 #include <d3d10.h>
-#include <d3dx10.h>
+//#include <d3dx10.h>
 
 #include "shaderdevicedx10.h"
 #include "shaderdevicedx8.h"

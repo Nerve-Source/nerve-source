@@ -648,7 +648,7 @@ CMeshDx10::~CMeshDx10()
 	delete[] m_pVertexMemory;
 }
 
-void CMeshDx10::LockMesh( int numVerts, int numIndices, MeshDesc_t& desc )
+void CMeshDx10::LockMesh( int numVerts, int numIndices, MeshDesc_t& desc, MeshBuffersAllocationSettings_t *pSettings )
 {
 	// Who cares about the data?
 	desc.m_pPosition = (float*)m_pVertexMemory;

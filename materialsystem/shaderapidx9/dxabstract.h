@@ -34,8 +34,10 @@
 #include "d3dx9.h"
 #else
 #include <windows.h>
-#include "../../dx9sdk/include/d3d9.h"
-#include "../../dx9sdk/include/d3dx9.h"
+#include "d3d9.h"
+#if NERVE_ENABLE_LEGACY_DIRECTX
+#include "d3dx9.h"
+#endif
 #endif
 typedef HWND VD3DHWND;
 

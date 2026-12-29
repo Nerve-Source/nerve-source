@@ -197,8 +197,8 @@ public:
 	virtual void BeginCastBuffer( VertexFormat_t format ) { Assert(0); }
 	virtual void EndCastBuffer( ) { Assert(0); }
 
-	void LockMesh( int numVerts, int numIndices, MeshDesc_t& desc );
-	void UnlockMesh( int numVerts, int numIndices, MeshDesc_t& desc );
+	virtual void LockMesh( int numVerts, int numIndices, MeshDesc_t& desc, MeshBuffersAllocationSettings_t *pSettings = 0 );
+	virtual void UnlockMesh( int numVerts, int numIndices, MeshDesc_t& desc );
 
 	void ModifyBeginEx( bool bReadOnly, int firstVertex, int numVerts, int firstIndex, int numIndices, MeshDesc_t& desc );
 	void ModifyBegin( int firstVertex, int numVerts, int firstIndex, int numIndices, MeshDesc_t& desc );
@@ -275,6 +275,12 @@ public:
 	{
 		return this;
 	}
+
+	///
+	/// [samuelfzormeister]: I'm not sure what this is supposed to represent just yet.
+	///						 Just use VERTEX_BUFFER_SIZE for now and hope for the best...
+	///
+	virtual unsigned int ComputeMemoryUsed(void) override { return (1024 * 1024); }
 
 private:
 	enum

@@ -129,4 +129,12 @@ if (NERVE_PLATFORM_WINDOWS)
     endforeach()
 endif()
 
-
+# I don't reccomend this, DX10 is broken af.
+if (NERVE_ENABLE_DIRECTX10)
+    add_dependencies(game shaderapidx10)
+    install(TARGETS shaderapidx10
+            RUNTIME DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+            LIBRARY DESTINATION ${game}/bin/${NERVE_PLATFORM_NAME}
+        )
+    install(FILES $<TARGET_PDB_FILE:shaderapidx10> DESTINATION bin/${NERVE_PLATFORM_NAME} OPTIONAL)
+endif()
