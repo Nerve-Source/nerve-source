@@ -18,10 +18,13 @@
 	url = https://github.com/Nerve-Source/nerve-protobuf.git
 [submodule "thirdparty/libbinkdec"]
 	path = thirdparty/libbinkdec
-	url = https://github.com/StrataSource/libbinkdec.git
+	url = https://github.com/Nerve-Source/nerve-libbinkdec.git
 [submodule "thirdparty/zlib"]
 	path = thirdparty/zlib
 	url = https://github.com/madler/zlib
 [submodule "thirdparty/box3d"]
 	path = thirdparty/box3d
 	url = https://github.com/erincatto/box3d.git
+[submodule "thirdparty/SDL_mixer"]
+	path = thirdparty/SDL_mixer
+	url = https://github.com/Nerve-Source/nerve-SDL_mixer.git

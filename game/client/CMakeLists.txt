@@ -71,6 +71,7 @@ nerve_add_game_library(client SHARED
         animatedentitytextureproxy.cpp
         animatedoffsettextureproxy.cpp
         animatedtextureproxy.cpp
+        animatespecifictextureproxy.cpp
 
         ${NERVE_SRCROOT}/game/shared/activitylist.cpp
 
