@@ -92,6 +92,7 @@ message("NERVE_ENABLE_SDL2               | ${NERVE_ENABLE_SDL2}")
 message("==========================================================================================")
 
 add_subdirectory(appframework EXCLUDE_FROM_ALL)
+add_subdirectory(avi EXCLUDE_FROM_ALL)
 add_subdirectory(bitmap EXCLUDE_FROM_ALL)
 add_subdirectory(blobulator EXCLUDE_FROM_ALL)
 add_subdirectory(bonesetup EXCLUDE_FROM_ALL)

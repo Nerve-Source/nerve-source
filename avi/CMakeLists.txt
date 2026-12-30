@@ -43,7 +43,6 @@ endif()
 nerve_target_defaults(valve_avi)
 
 target_link_libraries(valve_avi PRIVATE
-    SDL_mixer
     binkdec
     tier2
     tier3

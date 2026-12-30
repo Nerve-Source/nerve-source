@@ -30,8 +30,18 @@
 #include "snd_dev_xaudio.h"
 #endif
 #if defined( LINUX )
-#include "SDL_mixer.h"
+//#include "SDL_mixer.h"
 #endif
+
+///
+/// [samuelfzormeister]: we need to manually do our fucking audio.
+///
+
+#if defined (LINUX)
+#include "SDL_audio.h"
+#endif
+
+#include "binkdec_interface.h"
 
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
@@ -283,7 +293,12 @@ private:
 	CTextureReference m_TextureCr;
 	CTextureReference m_TextureCb;
 
-	bdec_decoder_t *m_Decoder;
+	bdec_decoder_t *m_pDecoder;
+	bdec_video_plane m_VideoPlanes[4];
+
+#if defined (LINUX)
+	SDL_AudioSpec m_AudioSpec;
+#endif
 
 	int m_nBinkFlags;
 
@@ -347,8 +362,14 @@ void CBIKMaterialYTextureRegenerator::RegenerateTextureBits( ITexture *pTexture,
 		goto BIKMaterialError;
 	}
 
+#if 0
 	pYData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].YPlane.Buffer;
 	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].YPlane.BufferPitch;
+#else
+	/// [samuelfzormeister]: WHAT THE FUCK DOES THE ABOVE EVEN DO?
+	pYData = m_pBIKMaterial->m_VideoPlanes[0].data;
+	nBufferPitch = m_pBIKMaterial->m_VideoPlanes[0].pitch;
+#endif
 
 	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
 	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
@@ -465,8 +486,14 @@ void CBIKMaterialCrTextureRegenerator::RegenerateTextureBits( ITexture *pTexture
 		goto BIKMaterialError;
 	}
 
+#if 0
 	pCrData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cRPlane.Buffer;
 	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cRPlane.BufferPitch;
+#else
+	/// [samuelfzormeister]: WHAT THE FUCK DOES THE ABOVE EVEN DO?
+	pCrData = m_pBIKMaterial->m_VideoPlanes[1].data;
+	nBufferPitch = m_pBIKMaterial->m_VideoPlanes[1].pitch;
+#endif
 
 	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
 	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
@@ -518,8 +545,14 @@ void CBIKMaterialCbTextureRegenerator::RegenerateTextureBits( ITexture *pTexture
 		goto BIKMaterialError;
 	}
 
+#if 0
 	pCbData = (unsigned char *)m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cBPlane.Buffer;
 	nBufferPitch = m_pBIKMaterial->m_buffers.Frames[ m_pBIKMaterial->m_buffers.FrameNum ].cBPlane.BufferPitch;
+#else
+	/// [samuelfzormeister]: WHAT THE FUCK DOES THE ABOVE EVEN DO?
+	pCbData = m_pBIKMaterial->m_VideoPlanes[2].data;
+	nBufferPitch = m_pBIKMaterial->m_VideoPlanes[2].pitch;
+#endif
 
 	Assert( pVTFTexture->Format() == BINK_SHADER_IMAGE_FORMAT );
 	Assert( pVTFTexture->RowSizeInBytes( 0 ) == pVTFTexture->Width() );
@@ -559,8 +592,13 @@ void CBIKMaterialCbTextureRegenerator::Release()
 //-----------------------------------------------------------------------------
 CBIKMaterial::CBIKMaterial()
 {
+#if 0
 	m_pHBINK = NULL;
 	Q_memset( &m_buffers, 0, sizeof( m_buffers ) );
+#else
+	m_pDecoder = NULL;
+	Q_memset( &m_VideoPlanes, 0, sizeof(m_VideoPlanes) );
+#endif
 	m_bLoops = false;
 	m_nQueuedUpdateCount = 0;
 	m_bShutdown = false;
@@ -592,17 +630,17 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 	
 	//Msg( "BinkOpen( %s )\n", pFullBIKFileName );
 
-	U32 binkFlags = BINKNOFRAMEBUFFERS | BINKSNDTRACK;
+	//U32 binkFlags = BINKNOFRAMEBUFFERS | BINKSNDTRACK;
 
 	if ( flags & BIK_PRELOAD )
 	{
-		binkFlags |= BINKPRELOADALL;
+		//binkFlags |= BINKPRELOADALL;
 	}
 
 	if ( ( flags & BIK_NO_AUDIO ) != 0 )
 	{
 		// No audio
-		BinkSetSoundTrack( 0, 0 );
+		//BinkSetSoundTrack( 0, 0 );
 	}
 	else
 	{
@@ -616,8 +654,8 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 		U32 TrackIDsToPlay[ 5 ] = { 0, 1, 2, 3, 4 };
 		BinkSetSoundTrack( 5, TrackIDsToPlay );
 #elif defined(LINUX)
-		U32 TrackIDsToPlay[ 2 ] = { 0, 1 };
-		BinkSetSoundTrack( 2, TrackIDsToPlay );
+		//U32 TrackIDsToPlay[ 2 ] = { 0, 1 };
+		//BinkSetSoundTrack( 2, TrackIDsToPlay );
 #else
 		// Setting 8 channels may not seem to make the X360 implementation of Bink happy. Use 4 tracks for the 6 channels.
 		U32 TrackIDsToPlay[ 4 ] = { 0, 1, 2, 3 };
@@ -629,8 +667,8 @@ bool CBIKMaterial::Init( const char *pMaterialName, const char *pFileName, const
 	void *pBinkInMemory = g_pBIK->GetPrecachedMovie( pFullBIKFileName );
 	if ( pBinkInMemory )
 	{
-		binkFlags &= ~BINKPRELOADALL;
-		binkFlags |= BINKFROMMEMORY;
+		//binkFlags &= ~BINKPRELOADALL;
+		//binkFlags |= BINKFROMMEMORY;
 	}
 
 #if IsPlatformPS3()
@@ -1497,7 +1535,7 @@ public:
 	virtual bool HookXAudio( void );
 #endif
 #elif defined( LINUX )
-	virtual bool SetSDLDevice( int frequency, Uint16 format, int nchannels );
+	virtual bool SetSDLDevice( int frequency, uint16 format, int nchannels );
 	virtual bool SDLMixerAudioCallback( void *stream, int len );
 #endif
 
@@ -1522,8 +1560,12 @@ public:
 	virtual bool IsMovieResidentInMemory( BIKMaterial_t hMaterial );
 
 private:
+#if 0
 	static void * RADLINK BinkMemAlloc( U32 bytes ) { return malloc( bytes ); };
 	static void RADLINK BinkMemFree( void PTR4* ptr ) { free( ptr ); };
+#else
+	static void * bdec_mem_alloc(size_t bytes) { return malloc(bytes); }
+#endif
 	
 	// NOTE: Have to use pointers here since BIKMaterials inherit from ITextureRegenerator
 	// The realloc screws up the pointers held to ITextureRegenerators in the material system.
@@ -1594,7 +1636,11 @@ void *CBik::QueryInterface( const char *pInterfaceName )
 //-----------------------------------------------------------------------------
 InitReturnVal_t CBik::Init()
 {	
+#if 0
 	BinkSetMemory( BinkMemAlloc, BinkMemFree );
+#else
+	bdec_set_memory_funcs(bdec_alloc_fn alloc, bdec_release_fn release);
+#endif
 
 	return INIT_OK;
 }
