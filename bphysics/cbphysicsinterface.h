@@ -23,10 +23,39 @@
 #ifndef CBPHYSICSOBJECT_H
 #define CBPHYSICSOBJECT_H
 
+#include "appframework/iappsystem.h"
 #include "bphysics.h"
 
-class CBPhysicsInterface : public IPhysics {
+class CBPhysicsInterface : public CTier1AppSystem<IPhysics> {
+    typedef CTier1AppSystem<IPhysics> BaseClass;
 
+public:
+    IPhysicsEnvironment *CreateEnvironment() override;
+
+    void DestroyEnvironment(IPhysicsEnvironment *) override;
+
+    IPhysicsEnvironment *GetActiveEnvironmentByIndex(int index) override;
+
+    IPhysicsObjectPairHash *CreateObjectPairHash() override;
+
+    void DestroyObjectPairHash(IPhysicsObjectPairHash *pHash) override;
+
+    IPhysicsCollisionSet *FindOrCreateCollisionSet(unsigned int id,
+                                                 int maxElementCount) override;
+
+    IPhysicsCollisionSet *FindCollisionSet(unsigned int id) override;
+
+    void DestroyAllCollisionSets() override;
+
+    void *QueryInterface(const char *pInterfaceName) override;
+    InitReturnVal_t Init() override;
+
+    static void B3Log(const char *fmt);
+    static void *B3Alloc(size_t bytes, int32_t align);
+    static void B3Free(void *mem, size_t bytes);
+    static int B3Assert(const char *condition, const char *fileName, int lineNumber);
 };
+
+#define BPHYSICS_IXMSG(...) BPHSYICS_FMSG(CBPhysicsInterface, __VA_ARGS__)
 
 #endif 

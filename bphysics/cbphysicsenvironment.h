@@ -25,8 +25,17 @@
 
 #include "bphysics.h"
 #include "cbphysicsobject.h"
+#include "tier0/threadtools.h"
+
+/// [samuelfzormeister]: should subclass CThread to provide multi-threaded sim.
+
+/// [samuelfzormeister]
+class CBPhysicsSolverThread : public CThread {
+    /// [samuelfzormeister]: todo: this.
+};
 
 class CBPhysicsEnvironment : public IPhysicsEnvironment {
+    CBPhysicsEnvironment();
 
 public:
 
@@ -244,6 +253,10 @@ public:
 
 private:
     CUtlVector<CBPhysicsObject> m_Objects;
+
+    b3WorldId m_b3World;
+
+    bool m_bConstraintNotify;
 };
 
 #endif 

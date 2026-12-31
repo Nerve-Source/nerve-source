@@ -28,6 +28,7 @@
 ///       for now though, i suppose one could nab a vphysics.dll from a game to test.
 ///
 
+#include "mathlib/mathlib.h"
 #include "vphysics/collision_set.h"
 #include "vphysics/constraints.h"
 #include "vphysics/friction.h"
@@ -39,5 +40,30 @@
 #include "vphysics/virtualmesh.h"
 #include "vphysics_interface.h"
 #include "box3d/box3d.h"
+
+#define BPHYSICS_MSG(...) Msg("[bphysics]: " __VA_ARGS__ )
+#define BPHSYICS_FMSG(cls, ...) Msg("[bphysics][%s" #cls "::%s]: ", __func__, __VA_ARGS__ )
+
+///
+/// [samuelfzormeister]: As box3d uses MKS units, we need to convert all Hammer Units to B3D Units.
+///
+/// As per VDC:
+/// Objects in the Source engine are scaled based on Hammer units. 1 Hammer unit (HU) ≈ 1 inch (or 2.54 centimeters).
+///
+FORCEINLINE float HammerUnit2B3DUnit(float hu)
+{
+    return (hu * METERS_PER_INCH);
+}
+
+FORCEINLINE float B3DUnit2HammerUnit(float b3u)
+{
+    float inv = 1.0f / METERS_PER_INCH;
+    return b3u * inv;
+}
+
+FORCEINLINE float Degrees2Radians(float deg)
+{
+    return DEG2RAD(deg);
+}
 
 #endif // BPHYSICS_H
