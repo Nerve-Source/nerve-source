@@ -1129,9 +1129,9 @@ void CThreadPool::Distribute( bool bDistribute, int *pAffinityTable )
 				for ( int i = 0; i < m_Threads.Count(); i++ )
 				{
 					iProc += nHwThreadsPer;
-					if ( iProc >= ci.m_nLogicalProcessors )
+					if ( iProc >= ci->m_nLogicalProcessors )
 					{
-						iProc %= ci.m_nLogicalProcessors;
+						iProc %= ci->m_nLogicalProcessors;
 						if ( nHwThreadsPer > 1 )
 						{
 							iProc = ( iProc + 1 ) % nHwThreadsPer;
