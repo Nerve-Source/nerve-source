@@ -55,6 +55,11 @@ if (NERVE_PLATFORM_LINUX OR NERVE_PLATFORM_DARWIN OR (NERVE_PLATFORM_WINDOWS AND
   target_compile_options(CMP_Core_AVX512 PRIVATE -mavx512f)
   target_compile_options(CMP_Core_AVX PRIVATE -mavx)
   target_compile_options(CMP_Core_SSE PRIVATE -msse4.1)
+
+  if (CMAKE_CXX_COMPILER_ID STREQUAL GNU)
+    # It will use Knights Landing if we don't override it with Skylake AVX512 here.
+    target_compile_options(CMP_Core_AVX512 PRIVATE -march=skylake-avx512)
+  endif()
 endif()
 
 # This fucking library vomits errors under clang-cl. I wouldn't be too concerned, but it's... rather annoying.
@@ -85,7 +90,9 @@ if (CMAKE_CXX_COMPILER_ID STREQUAL Clang)
   
     -msse4.1
   )
+endif()
 
+if (NERVE_PLATFORM_WINDOWS)
   nerve_platform_defaults(CMP_Compressonator)
   nerve_platform_defaults(CMP_Framework)
   nerve_platform_defaults(CMP_Core)
