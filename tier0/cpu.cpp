@@ -760,7 +760,7 @@ const CPUInformation *GetCPUInformation()
 		{
 			if ( !strncasecmp( rgchLine, "processor", strlen( "processor" ) ) )
 			{
-				pi.m_nLogicalProcessors++;
+				pi->m_nLogicalProcessors++;
 			}
 			if ( !strncasecmp( rgchLine, "core id", strlen( "core id" ) ) )
 			{
