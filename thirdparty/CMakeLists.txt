@@ -44,21 +44,54 @@ add_subdirectory(compressonator EXCLUDE_FROM_ALL)
 # ^ bastard of a submodule overrides configs
 set(CMAKE_CONFIGURATION_TYPES "Debug;Release;RelWithDebInfo" CACHE STRING "Supported configuration options" FORCE)
 
-nerve_platform_defaults(CMP_Compressonator)
-nerve_platform_defaults(CMP_Core)
-nerve_platform_defaults(CMP_Core_SSE)
-nerve_platform_defaults(CMP_Core_AVX)
-nerve_platform_defaults(CMP_Core_AVX512)
-
 #
-# GNU COMPILER WORKAROUND: we have to manually inject these so GCC doesn't yell at us. 
+# GNU-style COMPILER WORKAROUND: we have to manually inject these so GCC doesn't yell at us. 
 #
 # Observed on: 
 #   gcc version 16.2.1 20261029 (Red Hat 16.2.1-3) (GCC)
+#   clang version 22.1.3 (https://github.com/llvm/llvm-project e9846648fd6183ee6d8cbdb4502213fcf902a211)
 #
-if (NERVE_PLATFORM_LINUX OR NERVE_PLATFORM_DARWIN)
+if (NERVE_PLATFORM_LINUX OR NERVE_PLATFORM_DARWIN OR (NERVE_PLATFORM_WINDOWS AND CMAKE_CXX_COMPILER_ID STREQUAL Clang))
   target_compile_options(CMP_Core_AVX512 PRIVATE -mavx512f)
   target_compile_options(CMP_Core_AVX PRIVATE -mavx)
+  target_compile_options(CMP_Core_SSE PRIVATE -msse4.1)
+endif()
+
+# This fucking library vomits errors under clang-cl. I wouldn't be too concerned, but it's... rather annoying.
+if (CMAKE_CXX_COMPILER_ID STREQUAL Clang)
+  # C:\SWE\nerve-source\thirdparty\compressonator\cmp_compressonatorlib\bc6h\codec_bc6h.cpp(371,13): error: cannot use 'try' with exceptions disabled
+
+  target_compile_options(CMP_Compressonator PRIVATE
+    -Wno-implicit-const-int-float-conversion  # This is done quite frequently, so I doubt it's a bug.
+    -Wno-overloaded-virtual                   # eughhhh
+    -Wno-unused-function
+    -Wno-ignored-qualifiers
+    -Wno-switch
+    -Wno-char-subscripts
+    -Wno-unused-value
+    -Wno-deprecated-copy-with-user-provided-copy
+
+    -msse4.1
+  )
+
+  target_compile_options(CMP_Core PRIVATE
+    -Wno-implicit-const-int-float-conversion  # This is done quite frequently, so I doubt it's a bug.
+    -Wno-overloaded-virtual                   # eughhhh
+    -Wno-unused-function
+    -Wno-ignored-qualifiers
+    -Wno-switch
+    -Wno-char-subscripts
+    -Wno-unused-value
+  
+    -msse4.1
+  )
+
+  nerve_platform_defaults(CMP_Compressonator)
+  nerve_platform_defaults(CMP_Framework)
+  nerve_platform_defaults(CMP_Core)
+  nerve_platform_defaults(CMP_Core_AVX512)
+  nerve_platform_defaults(CMP_Core_AVX)
+  nerve_platform_defaults(CMP_Core_SSE)
 endif()
 
 add_subdirectory(zlib EXCLUDE_FROM_ALL)
