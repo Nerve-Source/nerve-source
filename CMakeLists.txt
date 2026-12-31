@@ -75,6 +75,18 @@ if (CMAKE_SYSTEM_NAME STREQUAL Windows)
   endif()
 endif()
 
+if (NOT NERVE_ENABLE_DIRECTX10)
+  set(NERVE_ENABLE_DIRECTX10 NO)
+endif()
+
+if (NOT NERVE_ENABLE_OPENGL)
+  set(NERVE_ENABLE_OPENGL NO)
+endif()
+
+if (NOT NERVE_ENABLE_SDL2)
+  set(NERVE_ENABLE_SDL2 NO)
+endif()
+
 # get this out of the way
 add_subdirectory(thirdparty)
 
@@ -86,9 +98,11 @@ message("NERVE_PLATFORM_POSIX            | ${NERVE_PLATFORM_POSIX}")
 message("NERVE_PLATFORM_LINUX            | ${NERVE_PLATFORM_LINUX}")
 message("NERVE_PLATFORM_WINDOWS          | ${NERVE_PLATFORM_WINDOWS}")
 message("NERVE_PLATFORM_WIN32            | ${NERVE_PLATFORM_WIN32}")
+message("NERVE_PLATFORM_WIN64            | ${NERVE_PLATFORM_WIN64}")
 message("================================= FEATURE CONFIGURATION  =================================")
 message("NERVE_ENABLE_OPENGL             | ${NERVE_ENABLE_OPENGL}")
 message("NERVE_ENABLE_SDL2               | ${NERVE_ENABLE_SDL2}")
+message("NERVE_ENABLE_DIRECTX10          | ${NERVE_ENABLE_DIRECTX10}")
 message("==========================================================================================")
 
 add_subdirectory(appframework EXCLUDE_FROM_ALL)

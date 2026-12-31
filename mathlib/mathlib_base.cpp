@@ -3550,9 +3550,9 @@ void MathLib_Init( float gamma, float texGamma, float brightness, int overbright
 
 #if !defined( _GAMECONSOLE )
 	// Grab the processor information:
-	const CPUInformation& pi = GetCPUInformation();
+	const CPUInformation *pi = GetCPUInformation();
 
-	if ( ! ( pi.m_bSSE && pi.m_bSSE2 ) )
+	if ( ! ( pi->m_bSSE && pi->m_bSSE2 ) )
 	{
 		Assert( 0 );
 		Error( "SSE and SSE2 are required." );

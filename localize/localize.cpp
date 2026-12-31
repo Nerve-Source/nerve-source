@@ -280,35 +280,35 @@ class CLocalize : public CTier2AppSystem< ILocalize >
 
 	// Methods of IAppSystem
 public:
-	virtual InitReturnVal_t Init();
+	virtual InitReturnVal_t Init() OVERRIDE;
 
 	// ILocalize overrides
 public:
-	virtual bool AddFile( const char *fileName, const char *pPathID, bool bIncludeFallbackSearchPaths );
-	virtual void RemoveAll();
-	virtual wchar_t *Find(const char *pName);
-	virtual const wchar_t *FindSafe(const char *tokenName);
+	virtual bool AddFile( const char *fileName, const char *pPathID, bool bIncludeFallbackSearchPaths ) OVERRIDE;
+	virtual void RemoveAll() OVERRIDE;
+	virtual wchar_t *Find(const char *pName) OVERRIDE;
+	virtual const wchar_t *FindSafe(const char *tokenName) OVERRIDE;
 	virtual const wchar_t *FindSubLanguage( const char *pToken ) OVERRIDE;
 	virtual const wchar_t *FindSubLanguageSafe( const char *pToken ) OVERRIDE;
-	virtual int ConvertANSIToUnicode(const char *ansi, wchar_t *unicode, int unicodeBufferSizeInBytes);
-	virtual int ConvertUnicodeToANSI(const wchar_t *unicode, char *ansi, int ansiBufferSize);
-	virtual LocalizeStringIndex_t FindIndex(const char *pName);
-	virtual const char *GetNameByIndex(LocalizeStringIndex_t index);
-	virtual wchar_t *GetValueByIndex(LocalizeStringIndex_t index);
+	virtual int ConvertANSIToUnicode(const char *ansi, wchar_t *unicode, int unicodeBufferSizeInBytes) OVERRIDE;
+	virtual int ConvertUnicodeToANSI(const wchar_t *unicode, char *ansi, int ansiBufferSize) OVERRIDE;
+	virtual LocalizeStringIndex_t FindIndex(const char *pName) OVERRIDE;
+	virtual const char *GetNameByIndex(LocalizeStringIndex_t index) OVERRIDE;
+	virtual wchar_t *GetValueByIndex(LocalizeStringIndex_t index) OVERRIDE;
 	virtual const char *GetCurrentSubLanguage() OVERRIDE;
 	virtual void SetCurrentSubLanguage( const char *pSubLang ) OVERRIDE;
 	virtual const char *SetCurrentSubLanguageFromSystem() OVERRIDE;
-	virtual LocalizeStringIndex_t GetFirstStringIndex();
-	virtual LocalizeStringIndex_t GetNextStringIndex(LocalizeStringIndex_t index);
-	virtual void AddString(const char *tokenName, wchar_t *unicodeString, const char *fileName);
-	virtual void SetValueByIndex(LocalizeStringIndex_t index, wchar_t *newValue);
-	virtual bool SaveToFile( const char *fileName );
-	virtual int GetLocalizationFileCount();
-	virtual const char *GetLocalizationFileName(int index);
-	virtual const char *GetFileNameByIndex(LocalizeStringIndex_t index);
-	virtual void ReloadLocalizationFiles( );
-	virtual void ConstructString(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const char *tokenName, KeyValues *dialogVariables);
-	virtual void ConstructString(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, LocalizeStringIndex_t unlocalizedTextSymbol, KeyValues *dialogVariables);
+	virtual LocalizeStringIndex_t GetFirstStringIndex() OVERRIDE;
+	virtual LocalizeStringIndex_t GetNextStringIndex(LocalizeStringIndex_t index) OVERRIDE;
+	virtual void AddString(const char *tokenName, wchar_t *unicodeString, const char *fileName) OVERRIDE;
+	virtual void SetValueByIndex(LocalizeStringIndex_t index, wchar_t *newValue) OVERRIDE;
+	virtual bool SaveToFile( const char *fileName ) OVERRIDE;
+	virtual int GetLocalizationFileCount() OVERRIDE;
+	virtual const char *GetLocalizationFileName(int index) OVERRIDE;
+	virtual const char *GetFileNameByIndex(LocalizeStringIndex_t index) OVERRIDE;
+	virtual void ReloadLocalizationFiles( ) OVERRIDE;
+	virtual void ConstructString(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const char *tokenName, KeyValues *dialogVariables) OVERRIDE;
+	virtual void ConstructString(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, LocalizeStringIndex_t unlocalizedTextSymbol, KeyValues *dialogVariables) OVERRIDE;
 
 	virtual const char *ConstructDateString( char *pUTF8Out, int nOutSizeInBytes, LOC_DATE_FORMAT format, struct tm *pTime, bool bAppend = false ) OVERRIDE;
 	virtual const char *ConstructDateString( char *pUTF8Out, int nOutSizeInBytes, LOC_DATE_FORMAT format, uint64 nTime, bool bAppend = false ) OVERRIDE;
@@ -320,19 +320,19 @@ public:
 	virtual const char *ConstructOrdinalString( char *pUTF8Out, int nOutSizeInBytes, LOC_ORDINAL_FORMAT format, uint32 nValue, bool bAppend = false ) OVERRIDE;
 	virtual const char *ConstructMoneyString( char *pUTF8Out, int nOutSizeInBytes, uint32 nValue, ECurrency eCurrency, int nOverridePrecision = -1, bool bAppend = false ) OVERRIDE;
 
-	virtual void SetTextQuery( ILocalizeTextQuery *pQuery );
-	virtual void InstallChangeCallback( ILocalizationChangeCallback *pCallback );
-	virtual void RemoveChangeCallback( ILocalizationChangeCallback *pCallback );
-	virtual const char *FindAsUTF8( const char *pchTokenName );
-	virtual wchar_t* GetAsianFrequencySequence( const char * pLanguage );
+	virtual void SetTextQuery( ILocalizeTextQuery *pQuery ) OVERRIDE;
+	virtual void InstallChangeCallback( ILocalizationChangeCallback *pCallback ) OVERRIDE;
+	virtual void RemoveChangeCallback( ILocalizationChangeCallback *pCallback ) OVERRIDE;
+	virtual const char *FindAsUTF8( const char *pchTokenName ) OVERRIDE;
+	virtual wchar_t* GetAsianFrequencySequence( const char * pLanguage ) OVERRIDE;
 
 protected:
 	// internal "interface"
-	virtual void ConstructStringVArgsInternal(char *unicodeOutput, int unicodeBufferSizeInBytes, const char *formatString, int numFormatParameters, va_list argList);
-	virtual void ConstructStringVArgsInternal(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const wchar_t *formatString, int numFormatParameters, va_list argList);
+	virtual void ConstructStringVArgsInternal(char *unicodeOutput, int unicodeBufferSizeInBytes, const char *formatString, int numFormatParameters, va_list argList) OVERRIDE;
+	virtual void ConstructStringVArgsInternal(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const wchar_t *formatString, int numFormatParameters, va_list argList) OVERRIDE;
 
-	virtual void ConstructStringKeyValuesInternal(char *unicodeOutput, int unicodeBufferSizeInBytes, const char *formatString, KeyValues *localizationVariables);
-	virtual void ConstructStringKeyValuesInternal(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const wchar_t *formatString, KeyValues *localizationVariables);
+	virtual void ConstructStringKeyValuesInternal(char *unicodeOutput, int unicodeBufferSizeInBytes, const char *formatString, KeyValues *localizationVariables) OVERRIDE;
+	virtual void ConstructStringKeyValuesInternal(wchar_t *unicodeOutput, int unicodeBufferSizeInBytes, const wchar_t *formatString, KeyValues *localizationVariables) OVERRIDE;
 
 	// Other public methods
 public:

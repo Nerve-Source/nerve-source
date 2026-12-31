@@ -415,6 +415,11 @@ bool CShaderSystem::LoadShaderDLL( const char *pFullPath )
 	return LoadShaderDLL( pFullPath, NULL, false );
 }
 
+#if defined( _WIN32 ) && !defined( _X360 )
+#define WIN32_LEAN_AND_MEAN 1
+#include "windows.h"
+#endif
+
 // HACKHACK: remove me when VAC2 is online.
 #if defined( _WIN32 ) && !defined( _X360 )
 // Instead of including windows.h

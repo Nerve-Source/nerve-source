@@ -78,7 +78,13 @@ void OutputF( FILE *f, char const *szFmt, ... )
 //
 //////////////////////////////////////////////////////////////////////////
 
+#if (_MSC_VER >= 1951) || !defined (_MSC_VER)
+#include <unordered_map>
+#define stdext std
+#define hash_map unordered_map
+#else
 #include <hash_map>
+#endif
 #include <map>
 #include <set>
 #include <vector>

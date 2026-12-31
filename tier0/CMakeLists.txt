@@ -71,7 +71,7 @@ if (NERVE_ENABLE_SDL2)
   target_include_directories(tier0 PRIVATE ${NERVE_SRCROOT}/thirdparty/SDL2/include)
 endif()
 
-target_precompile_headers(tier0 PRIVATE pch_tier0.h)
+#target_precompile_headers(tier0 PRIVATE pch_tier0.h)
 
 target_compile_definitions(tier0 PRIVATE
   TIER0_DLL_EXPORT

@@ -225,8 +225,8 @@ void CopySettingKeysUsingVideoWhitelist( KeyValues *pModKeys, KeyValues *pConfig
 void AddCPULevelKeys( KeyValues *pModKeys, KeyValues *pVideoConfigKeys )
 {
 	// Get the number of physical processors in the machine.
-	const CPUInformation &cpuInfo = GetCPUInformation();
-	int nProcessorCount = cpuInfo.m_nPhysicalProcessors;
+	const CPUInformation *cpuInfo = GetCPUInformation();
+	int nProcessorCount = cpuInfo->m_nPhysicalProcessors;
 
 	// Test all "cpu_level_*" blocks to determine the correct block to copy data from.
 	for( KeyValues *pModKey = pModKeys->GetFirstSubKey(); pModKey; pModKey = pModKey->GetNextKey() )

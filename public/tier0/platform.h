@@ -1966,7 +1966,7 @@ inline uint64 Plat_Rdtsc()
 	public:												\
 		_classname &operator=( const _classname &src )	\
 		{												\
-			memcpy( this, &src, sizeof(_classname) );	\
+			memcpy( (void *)this, &src, sizeof(_classname) );	\
 			return *this;								\
 		}
 	
@@ -2012,7 +2012,7 @@ struct CPUInformation
 	CPUInformation(): m_Size(0){}
 };
 
-PLATFORM_INTERFACE const CPUInformation& GetCPUInformation();
+PLATFORM_INTERFACE const CPUInformation *GetCPUInformation();
 
 PLATFORM_INTERFACE void GetCurrentDate( int *pDay, int *pMonth, int *pYear );
 PLATFORM_INTERFACE void GetCurrentDayOfTheWeek( int *pDay );  // 0 = Sunday
@@ -2146,11 +2146,20 @@ public:
 	CUUIDString() { szString[0] = 0; }
 	CUUIDString( const V_uuid_t &id ) { Plat_UUIDToString( &id, szString, sizeof( szString ) ); }
 	CUUIDString( const V_uuid_t *id ) { Plat_UUIDToString( id, szString, sizeof( szString ) ); }
-	CUUIDString( const CUUIDString &from ) { memcpy( this, &from, sizeof( *this ) ); }
+
+	CUUIDString( const CUUIDString &from ) { 
+		/// [samuelfzormeister]: do the responsible thing and memcpy the szString buffer.
+		memcpy(&this->szString[0], &from.szString[0], sizeof( szString ) );
+	}
 
 	CUUIDString( const char *pszFrom, bool bValidate = true ) { FromString( pszFrom, bValidate ); }
 
-	CUUIDString &operator=( const CUUIDString &from ) { memcpy( this, &from, sizeof( *this ) ); return *this; }
+	CUUIDString &operator=( const CUUIDString &from ) { 
+		/// [samuelfzormeister]: do the responsible thing and memcpy the szString buffer.
+		memcpy(&this->szString[0], &from.szString[0], sizeof( szString ) );
+		return *this;
+	}
+
 	CUUIDString &operator=( const V_uuid_t &id ) { Plat_UUIDToString( &id, szString, sizeof( szString ) ); return *this; }
 
 	const char *Get() const { return ( *szString ) ? szString : "00000000-0000-0000-0000-000000000000"; }
@@ -2374,7 +2383,7 @@ inline void Destruct( T* pMemory )
 	pMemory->~T();
 
 #ifdef _DEBUG
-	memset( pMemory, 0xDD, sizeof(T) );
+	memset( (void *)pMemory, 0xDD, sizeof(T) );
 #endif
 }
 
@@ -2386,7 +2395,7 @@ template <>
 inline void Destruct( float __attribute__((__vector_size__(16)))* pMemory )
 {
 #ifdef _DEBUG
-	memset( pMemory, 0xDD, sizeof( float __attribute__((__vector_size__(16))) ) );
+	memset( (void *)pMemory, 0xDD, sizeof( float __attribute__((__vector_size__(16))) ) );
 #endif
 }
 

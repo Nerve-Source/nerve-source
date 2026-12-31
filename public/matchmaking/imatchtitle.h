@@ -37,8 +37,8 @@ struct TitleDataFieldsDescription_t
 	DataType_t m_eDataType;
 	union
 	{
-		int m_numBytesOffset;
-		int m_nUserDataValue0;
+		size m_numBytesOffset;
+		size m_nUserDataValue0;
 	};
 };
 

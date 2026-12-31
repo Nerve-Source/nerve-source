@@ -1282,9 +1282,9 @@ unsigned LightingPreviewThreadFN( void * thread_start_arg )
 	ThreadSetPriority( -2 );								// low
 	s_pThreadPool = CreateNewThreadPool();
 	
-	CPUInformation pCPUInfo = GetCPUInformation();
+	CPUInformation *pCPUInfo = GetCPUInformation();
 	ThreadPoolStartParams_t startParams;
-	startParams.nThreads = pCPUInfo.m_nPhysicalProcessors - 1;
+	startParams.nThreads = pCPUInfo->m_nPhysicalProcessors - 1;
 	s_nNumThreads = startParams.nThreads;
 	startParams.nStackSize = 1024*1024;
 	startParams.fDistribute = TRS_TRUE;

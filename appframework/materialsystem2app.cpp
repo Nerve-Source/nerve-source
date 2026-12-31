@@ -127,8 +127,8 @@ bool CMaterialSystem2App::Create()
 	}
 	else
 	{
-		const CPUInformation &cpuInfo = GetCPUInformation();
-		m_nThreadCount = cpuInfo.m_nLogicalProcessors - 1;		// one core for main thread
+		const CPUInformation *cpuInfo = GetCPUInformation();
+		m_nThreadCount = cpuInfo->m_nLogicalProcessors - 1;		// one core for main thread
 	}
 
 	if ( m_nThreadCount > 0 )

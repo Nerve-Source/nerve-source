@@ -61,7 +61,7 @@ target_compile_definitions(materialsystem PRIVATE
     PROTECTED_THINGS_ENABLE
 )
 
-target_precompile_headers(materialsystem PRIVATE pch_materialsystem.h)
+#target_precompile_headers(materialsystem PRIVATE pch_materialsystem.h)
 
 target_link_libraries(materialsystem PRIVATE 
     bitmap

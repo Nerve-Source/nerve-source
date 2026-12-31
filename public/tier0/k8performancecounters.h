@@ -13,6 +13,14 @@
  *
  */
 
+#ifdef COMPILER_CLANG_CL
+
+#include <x86intrin.h>
+
+#define __readpmc __rdpmc
+
+#else
+
 #ifdef COMPILER_MSVC64
 extern "C"
 {
@@ -20,6 +28,8 @@ extern "C"
 }
 
 #pragma intrinsic(__readpmc)
+#endif
+
 #endif
 
 
@@ -2036,5 +2046,9 @@ public:
 //
 //}EVENT_MASK(  k8_lock_accesses);
 //
+
+#ifdef COMPILER_CLANG_CL
+#undef __readpmc
+#endif
 
 #endif // K8PERFORMANCECOUNTERS_H

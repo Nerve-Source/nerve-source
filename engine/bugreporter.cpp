@@ -2183,15 +2183,15 @@ void CBugUIPanel::OnSubmit()
 	m_pBugReporter->SetExeName( "hl2.exe" );
 	m_pBugReporter->SetGameDirectory( com_gamedir );
 
-	const CPUInformation& pi = GetCPUInformation();
+	const CPUInformation *pi = GetCPUInformation();
 
 	m_pBugReporter->SetRAM( GetRam() );
 
-	double fFrequency = pi.m_Speed / 1000000.0;
+	double fFrequency = pi->m_Speed / 1000000.0;
 
 	m_pBugReporter->SetCPU( (int)fFrequency );
 
-	m_pBugReporter->SetProcessor( pi.m_szProcessorID );
+	m_pBugReporter->SetProcessor( pi->m_szProcessorID );
 
 	int nDxLevel = g_pMaterialSystemHardwareConfig->GetDXSupportLevel();
 	int vHigh = nDxLevel / 10;
@@ -2228,7 +2228,7 @@ void CBugUIPanel::OnSubmit()
 		buginfo.Printf( "GameDirectory:  %s\n", gd );
 		buginfo.Printf( "Ram:  %i\n", GetRam() );
 		buginfo.Printf( "CPU:  %i\n", (int)fFrequency );
-		buginfo.Printf( "Processor:  %s\n", pi.m_szProcessorID );
+		buginfo.Printf( "Processor:  %s\n", pi->m_szProcessorID );
 		buginfo.Printf( "DXLevel:  %d\n", nDxLevel );
 		buginfo.Printf( "OSVersion:  %s\n", osversion );
 		// Terminate it

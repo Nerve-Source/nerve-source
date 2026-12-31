@@ -289,7 +289,7 @@ void VMPI_ExceptionFilter( unsigned long uCode, void *pvExceptionInfo )
 
 	//DWORD code = ExceptionInfo->ExceptionRecord->ExceptionCode;
 
-	#define ERR_RECORD( name ) { name, #name }
+	#define ERR_RECORD( name ) { (int)name, #name }
 	struct
 	{
 		int code;

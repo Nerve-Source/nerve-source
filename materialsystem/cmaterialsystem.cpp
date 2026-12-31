@@ -1179,7 +1179,7 @@ bool CMaterialSystem::AllowThreading( bool bAllow, int nServiceThread )
 	}
 	else
 	{
-		if ( GetCPUInformation().m_nPhysicalProcessors >= 2 || mat_queue_mode_force_allow.GetBool() )
+		if ( GetCPUInformation()->m_nPhysicalProcessors >= 2 || mat_queue_mode_force_allow.GetBool() )
 		{
 			m_bAllowQueuedRendering = bAllow;
 			bool bQueued = m_IdealThreadMode != MATERIAL_SINGLE_THREADED;

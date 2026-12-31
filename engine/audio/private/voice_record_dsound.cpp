@@ -154,8 +154,8 @@ bool VoiceRecord_DSound::Init(int sampleRate)
 	{
 		WAVE_FORMAT_PCM,		// wFormatTag
 		1,						// nChannels
-		sampleRate,				// nSamplesPerSec
-		sampleRate*2,			// nAvgBytesPerSec
+		(DWORD)sampleRate,				// nSamplesPerSec
+		(DWORD)(sampleRate*2),			// nAvgBytesPerSec
 		2,						// nBlockAlign
 		16,						// wBitsPerSample
 		sizeof(WAVEFORMATEX)	// cbSize

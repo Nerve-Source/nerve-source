@@ -300,7 +300,7 @@ DLL_EXPORT void PublishAllMiniProfilers(int nHistoryMax)
 				int nFrequency = 49875; // ticks per millisecond
 #else
 				// even though this is not correct on older computers, I think most modern computers have the multimedia clock that has the same frequency as the CPU
-				int64 nActualFrequency = GetCPUInformation().m_Speed;
+				int64 nActualFrequency = GetCPUInformation()->m_Speed;
 				int nFrequency = int((nActualFrequency+500) / 1000);
 #endif
 				fwrite(&nFrequency, 4, 1, g_pPurgeFile);

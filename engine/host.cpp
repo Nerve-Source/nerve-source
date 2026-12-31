@@ -4402,11 +4402,11 @@ void Host_CheckGore( void )
 //-----------------------------------------------------------------------------
 void Host_InitProcessor( void )
 {
-	const CPUInformation& pi = GetCPUInformation();
+	const CPUInformation *pi = GetCPUInformation();
 
 	// Compute Frequency in Mhz: 
-	char* szFrequencyDenomination = "Mhz";
-	double fFrequency = pi.m_Speed / 1000000.0;
+	const char* szFrequencyDenomination = "Mhz";
+	double fFrequency = pi->m_Speed / 1000000.0;
 
 	// Adjust to Ghz if nessecary:
 	if( fFrequency > 1000.0 )
@@ -4416,36 +4416,36 @@ void Host_InitProcessor( void )
 	}
 
 	char szFeatureString[256];
-	Q_strncpy( szFeatureString, pi.m_szProcessorID, sizeof( szFeatureString ) );
+	Q_strncpy( szFeatureString, pi->m_szProcessorID, sizeof( szFeatureString ) );
 	Q_strncat( szFeatureString, " ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 
-	if( pi.m_bSSE )
+	if( pi->m_bSSE )
 	{
 		if( MathLib_SSEEnabled() ) Q_strncat(szFeatureString, "SSE ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 		else					   Q_strncat(szFeatureString, "(SSE) ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 	}
 
-	if( pi.m_bSSE2 )
+	if( pi->m_bSSE2 )
 	{
 		if( MathLib_SSE2Enabled() ) Q_strncat(szFeatureString, "SSE2 ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 		else					   Q_strncat(szFeatureString, "(SSE2) ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 	}
 
-	if( pi.m_bMMX )
+	if( pi->m_bMMX )
 	{
 		if( MathLib_MMXEnabled() ) Q_strncat(szFeatureString, "MMX ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 		else					   Q_strncat(szFeatureString, "(MMX) ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 	}
 
-	if( pi.m_bRDTSC )	Q_strncat(szFeatureString, "RDTSC ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
-	if( pi.m_bCMOV )	Q_strncat(szFeatureString, "CMOV ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
-	if( pi.m_bFCMOV )	Q_strncat(szFeatureString, "FCMOV ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
+	if( pi->m_bRDTSC )	Q_strncat(szFeatureString, "RDTSC ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
+	if( pi->m_bCMOV )	Q_strncat(szFeatureString, "CMOV ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
+	if( pi->m_bFCMOV )	Q_strncat(szFeatureString, "FCMOV ", sizeof( szFeatureString ), COPY_ALL_CHARACTERS );
 
 	// Remove the trailing space.  There will always be one.
 	szFeatureString[Q_strlen(szFeatureString)-1] = '\0';
 
 	// Dump CPU information:
-	if( pi.m_nLogicalProcessors == 1 )
+	if( pi->m_nLogicalProcessors == 1 )
 	{
 		ConDMsg( "1 CPU, Frequency: %.01f %s,  Features: %s\n", 
 			fFrequency,
@@ -4456,13 +4456,13 @@ void Host_InitProcessor( void )
 	else
 	{
 		char buffer[256] = "";
-		if( pi.m_nPhysicalProcessors != pi.m_nLogicalProcessors )
+		if( pi->m_nPhysicalProcessors != pi->m_nLogicalProcessors )
 		{
-			Q_snprintf(buffer, sizeof( buffer ), " (%i physical)", (int) pi.m_nPhysicalProcessors );
+			Q_snprintf(buffer, sizeof( buffer ), " (%i physical)", (int) pi->m_nPhysicalProcessors );
 		}
 
 		ConDMsg( "%i CPUs%s, Frequency: %.01f %s,  Features: %s\n", 
-			(int)pi.m_nLogicalProcessors,
+			(int)pi->m_nLogicalProcessors,
 			buffer,
 			fFrequency,
 			szFrequencyDenomination,

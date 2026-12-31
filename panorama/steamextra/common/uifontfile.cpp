@@ -56,7 +56,7 @@ static bool BDecryptAESUsingOpenSSL( const uint8 *pubEncryptedData, uint32 cubEn
 #ifdef ENABLE_AESNI_INSTRINSIC_PATH
 	// 4-at-a-time AESNI instructions loop is 10-20x faster than software AES decryption
 	uint32 roundKeysAsU32[ 15 * 4 ];
-	if ( GetCPUInformation().m_bAES && cubEncryptedData >= 80 && BExtractAES256RoundKeys( key, true, roundKeysAsU32 ) )
+	if ( GetCPUInformation()->m_bAES && cubEncryptedData >= 80 && BExtractAES256RoundKeys( key, true, roundKeysAsU32 ) )
 	{
 		COMPILE_TIME_ASSERT( k_nSymmetricBlockSize * 4 == 64 );
 		while ( nDecrypted + 63 < cubEncryptedData - k_nSymmetricBlockSize )

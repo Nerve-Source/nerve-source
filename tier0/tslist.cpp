@@ -1,4 +1,4 @@
-//========== Copyright © 2007, Valve Corporation, All rights reserved. ========
+//========== Copyright ï¿½ 2007, Valve Corporation, All rights reserved. ========
 //
 // Purpose:
 //
@@ -488,8 +488,8 @@ void RunSharedTests( int nTests )
 {
 	using namespace TSListTests;
 	TestThreads();
-	const CPUInformation &pi = GetCPUInformation();
-	NUM_PROCESSORS = pi.m_nLogicalProcessors;
+	const CPUInformation *pi = GetCPUInformation();
+	NUM_PROCESSORS = pi->m_nLogicalProcessors;
 	MAX_THREADS = NUM_PROCESSORS * 2;
 	g_pTestBuckets = new int[NUM_TEST];
 	while ( nTests-- )

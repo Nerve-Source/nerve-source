@@ -58,7 +58,7 @@ extern "C" void __cdecl _wassert(
 
 	V_WStringToUTF8( _Message, Msg8, sizeof(Msg8) );
 	V_WStringToUTF8( _File, File8, sizeof(File8) );
-	AssertMsg( false, "CRT assertion failed: %s(%u): %s",
+	AssertMsg3( false, "CRT assertion failed: %s(%u): %s",
 			   File8, _Line, Msg8 );
 }
 

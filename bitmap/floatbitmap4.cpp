@@ -291,7 +291,7 @@ FloatBitMap_t * FloatBitMap_t::ComputeSelfShadowedBumpmapFromHeightInAlphaChanne
 	ctxs[0].min_y = 0;
 	ctxs[0].max_y = NumRows() - 1;
 	ctxs[0].m_nOptionFlags = nOptionFlags;
-	int nthreads = MIN( 32, GetCPUInformation().m_nPhysicalProcessors );
+	int nthreads = MIN( 32, GetCPUInformation()->m_nPhysicalProcessors );
 
 	ThreadHandle_t waithandles[32];
 	int starty = 0;

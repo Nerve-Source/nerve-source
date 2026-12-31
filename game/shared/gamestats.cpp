@@ -1272,11 +1272,11 @@ void CBaseGameStats_Driver::ResetData()
 	pKV->SetString( "srcid", s_szPseudoUniqueID );
 
 #ifdef CLIENT_DLL
-	const CPUInformation &cpu = GetCPUInformation();
-	OverWriteCharsWeHate( cpu.m_szProcessorID );
-	pKV->SetString( "CPUID", cpu.m_szProcessorID );
-	pKV->SetFloat( "CPUGhz", cpu.m_Speed * ( 1.0 / 1.0e9 ) );
-	pKV->SetInt( "NumCores", cpu.m_nPhysicalProcessors );
+	const CPUInformation *cpu = GetCPUInformation();
+	OverWriteCharsWeHate( cpu->m_szProcessorID );
+	pKV->SetString( "CPUID", cpu->m_szProcessorID );
+	pKV->SetFloat( "CPUGhz", cpu->m_Speed * ( 1.0 / 1.0e9 ) );
+	pKV->SetInt( "NumCores", cpu->m_nPhysicalProcessors );
 
 	MaterialAdapterInfo_t gpu;
 	materials->GetDisplayAdapterInfo( materials->GetCurrentAdapter(), gpu );

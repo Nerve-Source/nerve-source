@@ -1868,16 +1868,16 @@ protected:
 void Worker_ProcessCommandRange_Singleton::Startup( void )
 {
 	bool bInitializedThreadPool = false;
-	CPUInformation const &cpu = GetCPUInformation();
+	CPUInformation const *cpu = GetCPUInformation();
 
-	if ( cpu.m_nLogicalProcessors > 1 )
+	if ( cpu->m_nLogicalProcessors > 1 )
 	{
 		// Attempt to initialize thread pool
 		m_MT.pThreadPool = CommandLine()->FindParm("-singlethreaded") ? NULL : g_pThreadPool;
 		if ( m_MT.pThreadPool )
 		{
 			m_MT.tpsp.bIOThreads = false;
-			m_MT.tpsp.nThreads = cpu.m_nLogicalProcessors - 1;
+			m_MT.tpsp.nThreads = cpu->m_nLogicalProcessors - 1;
 
 			if ( m_MT.pThreadPool->Start( m_MT.tpsp ) )
 			{

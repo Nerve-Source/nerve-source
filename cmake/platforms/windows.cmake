@@ -113,11 +113,6 @@ function(nerve_windows_defaults target)
 		$<$<COMPILE_LANGUAGE:C,CXX>:/Zc:forScope>
         $<$<COMPILE_LANGUAGE:C,CXX>:/Zc:wchar_t>
 		$<$<COMPILE_LANGUAGE:C,CXX>:/GR>
-		$<$<COMPILE_LANGUAGE:C,CXX>:/TP>
-        # the default for everyone is no exceptions
-		$<$<COMPILE_LANGUAGE:C,CXX>:/EHs->
-        $<$<COMPILE_LANGUAGE:C,CXX>:/EHc->
-
         # unfortunately necessary in order to get compressonator to play nice.
         $<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/MT>
         $<$<AND:$<COMPILE_LANGUAGE:C,CXX>,$<CONFIG:Debug>>:/MTd>
@@ -135,6 +130,13 @@ function(nerve_windows_defaults target)
 	    $<$<OR:$<CONFIG:Release>,$<CONFIG:RelWithDebInfo>>:/INCREMENTAL>
 	    /LARGEADDRESSAWARE
     )
+
+    if (CMAKE_CXX_COMPILER_ID STREQUAL Clang)
+        target_compile_options(${target} PRIVATE 
+            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-writable-strings>
+            $<$<COMPILE_LANGUAGE:C,CXX>:-fms-extensions>
+        )
+    endif()
 
     if (NERVE_DO_YOU_REALLY_WANT_TO_USE_OLD_SOFTWARE)
         target_include_directories(${target} PRIVATE

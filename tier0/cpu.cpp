@@ -685,34 +685,34 @@ static void InterpretIntelCacheDescriptors( uint32 nPackedDesc )
 }
 
 
-const CPUInformation& GetCPUInformation()
+const CPUInformation *GetCPUInformation()
 {
-	CPUInformation &pi = s_cpuInformation;
+	CPUInformation *pi = &s_cpuInformation;
 	// Has the structure already been initialized and filled out?
-	if ( pi.m_Size == sizeof(pi) )
+	if ( pi->m_Size == sizeof(*pi) )
 		return pi;
 
 	// Redundant, but just in case the user somehow messes with the size.
-	memset(&pi, 0x0, sizeof(pi));
+	memset(pi, 0x0, sizeof(*pi));
 
 	// Fill out the structure, and return it: 
-	pi.m_Size = sizeof(pi);
+	pi->m_Size = sizeof(*pi);
 
 	// Grab the processor frequency:
-	pi.m_Speed = CalculateClockSpeed();
+	pi->m_Speed = CalculateClockSpeed();
 	
 	// Get the logical and physical processor counts:
-	pi.m_nLogicalProcessors = LogicalProcessorsPerPackage();
+	pi->m_nLogicalProcessors = LogicalProcessorsPerPackage();
 
 	bool bAuthenticAMD = ( 0 == V_tier0_stricmp( GetProcessorVendorId(), "AuthenticAMD" ) );
 	bool bGenuineIntel = !bAuthenticAMD && ( 0 == V_tier0_stricmp( GetProcessorVendorId(), "GenuineIntel" ) );
 
 #if defined( _X360 )
-	pi.m_nPhysicalProcessors = 3;
-	pi.m_nLogicalProcessors  = 6;
+	pi->m_nPhysicalProcessors = 3;
+	pi->m_nLogicalProcessors  = 6;
 #elif defined( _PS3 )
-	pi.m_nPhysicalProcessors = 1;
-	pi.m_nLogicalProcessors  = 2;
+	pi->m_nPhysicalProcessors = 1;
+	pi->m_nLogicalProcessors  = 2;
 #elif defined(_WIN32) && !defined( _X360 )
 	SYSTEM_INFO si;
 	ZeroMemory( &si, sizeof(si) );
@@ -722,31 +722,31 @@ const CPUInformation& GetCPUInformation()
 	// Sergiy: fixing: si.dwNumberOfProcessors is the number of logical processors according to experiments on i7, P4 and a DirectX sample (Aug'09)
 	//         this is contrary to MSDN documentation on GetSystemInfo()
 	// 
-	pi.m_nLogicalProcessors = si.dwNumberOfProcessors;
+	pi->m_nLogicalProcessors = si.dwNumberOfProcessors;
 
 	if ( bAuthenticAMD )
 	{
 		// quick fix for AMD Phenom: it reports 3 logical cores and 4 physical cores;
 		// no AMD CPUs by the end of 2009 have HT, so we'll override HT detection here
-		pi.m_nPhysicalProcessors = pi.m_nLogicalProcessors;
+		pi->m_nPhysicalProcessors = pi->m_nLogicalProcessors;
 	}
 	else
 	{
 		CpuTopology topo;
-		pi.m_nPhysicalProcessors = topo.NumberOfSystemCores();
+		pi->m_nPhysicalProcessors = topo.NumberOfSystemCores();
 	}
 
 	// Make sure I always report at least one, when running WinXP with the /ONECPU switch, 
 	// it likes to report 0 processors for some reason.
-	if ( pi.m_nPhysicalProcessors == 0 && pi.m_nLogicalProcessors == 0 )
+	if ( pi->m_nPhysicalProcessors == 0 && pi->m_nLogicalProcessors == 0 )
 	{
 		Assert( !"Sergiy: apparently I didn't fix some CPU detection code completely. Let me know and I'll do my best to fix it soon." );
-		pi.m_nPhysicalProcessors = 1;
-		pi.m_nLogicalProcessors  = 1;
+		pi->m_nPhysicalProcessors = 1;
+		pi->m_nLogicalProcessors  = 1;
 	}
 #elif defined(LINUX)
-	pi.m_nLogicalProcessors = 0;
-	pi.m_nPhysicalProcessors = 0;
+	pi->m_nLogicalProcessors = 0;
+	pi->m_nPhysicalProcessors = 0;
 	const int k_cMaxProcessors = 256;
 	bool rgbProcessors[k_cMaxProcessors];
 	memset( rgbProcessors, 0, sizeof( rgbProcessors ) );
@@ -789,13 +789,13 @@ const CPUInformation& GetCPUInformation()
 		fclose( fpCpuInfo );
 		for ( int i = 0; i < k_cMaxProcessors; i++ )
 			if ( rgbProcessors[i] )
-				pi.m_nPhysicalProcessors++;
-		pi.m_nPhysicalProcessors *= ( cMaxCoreId + 1 );
+				pi->m_nPhysicalProcessors++;
+		pi->m_nPhysicalProcessors *= ( cMaxCoreId + 1 );
 	}
 	else
 	{
-		pi.m_nLogicalProcessors = 1;
-		pi.m_nPhysicalProcessors = 1;
+		pi->m_nLogicalProcessors = 1;
+		pi->m_nPhysicalProcessors = 1;
 		Assert( !"couldn't read cpu information from /proc/cpuinfo" );
 	}
 
@@ -805,8 +805,8 @@ const CPUInformation& GetCPUInformation()
 	size_t len = sizeof(num_phys_cpu);
 	sysctlbyname( "hw.physicalcpu", &num_phys_cpu, &len, NULL, 0 );
 	sysctlbyname( "hw.logicalcpu", &num_log_cpu, &len, NULL, 0 );
-	pi.m_nPhysicalProcessors = num_phys_cpu;
-	pi.m_nLogicalProcessors  = num_log_cpu;
+	pi->m_nPhysicalProcessors = num_phys_cpu;
+	pi->m_nLogicalProcessors  = num_log_cpu;
 
 #endif
 
@@ -816,30 +816,31 @@ const CPUInformation& GetCPUInformation()
 		CpuIdResult_t cpuid1 = cpuid( 1 );
 		uint bFPU = cpuid1.edx & 1; // this should always be on on anything we support
 		// Determine Processor Features:
-		pi.m_bRDTSC = ( cpuid1.edx >> 4 ) & 1;
-		pi.m_bCMOV = ( cpuid1.edx >> 15 ) & 1;
-		pi.m_bFCMOV = ( pi.m_bCMOV && bFPU ) ? 1 : 0;
-		pi.m_bMMX = ( cpuid1.edx >> 23 ) & 1;
-		pi.m_bSSE = ( cpuid1.edx >> 25 ) & 1;
-		pi.m_bSSE2 = ( cpuid1.edx >> 26 ) & 1;
-		pi.m_bSSE3 = cpuid1.ecx & 1;
-		pi.m_bSSSE3 = ( cpuid1.ecx >> 9 ) & 1;;
-		pi.m_bSSE4a = CheckSSE4aTechnology();
+		pi->m_bRDTSC = ( cpuid1.edx >> 4 ) & 1;
+		pi->m_bCMOV = ( cpuid1.edx >> 15 ) & 1;
+		pi->m_bFCMOV = ( pi->m_bCMOV && bFPU ) ? 1 : 0;
+		pi->m_bMMX = ( cpuid1.edx >> 23 ) & 1;
+		pi->m_bSSE = ( cpuid1.edx >> 25 ) & 1;
+		pi->m_bSSE2 = ( cpuid1.edx >> 26 ) & 1;
+		pi->m_bSSE3 = cpuid1.ecx & 1;
+		pi->m_bSSSE3 = ( cpuid1.ecx >> 9 ) & 1;;
+		pi->m_bSSE4a = CheckSSE4aTechnology();
 		if ( bGenuineIntel ) // only Intel CPUs (with cpuid[0] function >= 1) with bits 19, 20 of cpuid[1] function set have SSE4.1, SSE4.2
 		{
-			pi.m_bSSE41 = ( cpuid1.ecx >> 19 ) & 1;
-			pi.m_bSSE42 = ( cpuid1.ecx >> 20 ) & 1;
-			pi.m_bAVX = ( cpuid1.ecx >> 28 ) & 1;
+			/// [samuelfzormeister]: ^ are you sure about that?
+			pi->m_bSSE41 = ( cpuid1.ecx >> 19 ) & 1;
+			pi->m_bSSE42 = ( cpuid1.ecx >> 20 ) & 1;
+			pi->m_bAVX = ( cpuid1.ecx >> 28 ) & 1;
 		}
-		pi.m_b3DNow = Check3DNowTechnology();
-		pi.m_szProcessorID = ( tchar* )GetProcessorVendorId();
-		pi.m_szProcessorBrand = ( tchar* )GetProcessorBrand();
-		pi.m_bHT = ( pi.m_nPhysicalProcessors < pi.m_nLogicalProcessors ); //HTSupported();
+		pi->m_b3DNow = Check3DNowTechnology();
+		pi->m_szProcessorID = ( tchar* )GetProcessorVendorId();
+		pi->m_szProcessorBrand = ( tchar* )GetProcessorBrand();
+		pi->m_bHT = ( pi->m_nPhysicalProcessors < pi->m_nLogicalProcessors ); //HTSupported();
 
-		pi.m_nModel			= cpuid1.eax; // full CPU model info
-		pi.m_nFeatures[ 0 ] = cpuid1.edx; // x87+ features
-		pi.m_nFeatures[ 1 ] = cpuid1.ecx; // sse3+ features
-		pi.m_nFeatures[ 2 ] = cpuid1.ebx; // some additional features
+		pi->m_nModel			= cpuid1.eax; // full CPU model info
+		pi->m_nFeatures[ 0 ] = cpuid1.edx; // x87+ features
+		pi->m_nFeatures[ 1 ] = cpuid1.ecx; // sse3+ features
+		pi->m_nFeatures[ 2 ] = cpuid1.ebx; // some additional features
 
 		if ( bGenuineIntel )
 		{
@@ -877,9 +878,9 @@ const CPUInformation& GetCPUInformation()
 					}
 				}
 
-				pi.m_nL1CacheSizeKb = nCacheSizeKiB[ 1 ];
-				pi.m_nL2CacheSizeKb = nCacheSizeKiB[ 2 ];
-				pi.m_nL3CacheSizeKb = nCacheSizeKiB[ 3 ];
+				pi->m_nL1CacheSizeKb = nCacheSizeKiB[ 1 ];
+				pi->m_nL2CacheSizeKb = nCacheSizeKiB[ 2 ];
+				pi->m_nL3CacheSizeKb = nCacheSizeKiB[ 3 ];
 			}
 			else if ( cpuid0.eax >= 2 )
 			{
@@ -903,16 +904,16 @@ const CPUInformation& GetCPUInformation()
 		if ( cpuid0ex.eax >= 0x80000005 )
 		{
 			CpuIdResult_t cpuid5ex = cpuid( 0x80000005 );
-			pi.m_nL1CacheSizeKb = cpuid5ex.ecx >> 24;
-			pi.m_nL1CacheDesc = cpuid5ex.ecx & 0xFFFFFF;
+			pi->m_nL1CacheSizeKb = cpuid5ex.ecx >> 24;
+			pi->m_nL1CacheDesc = cpuid5ex.ecx & 0xFFFFFF;
 		}
 		if ( cpuid0ex.eax >= 0x80000006 )
 		{
 			CpuIdResult_t cpuid6ex = cpuid( 0x80000006 );
-			pi.m_nL2CacheSizeKb = cpuid6ex.ecx >> 16;
-			pi.m_nL2CacheDesc = cpuid6ex.ecx & 0xFFFF;
-			pi.m_nL3CacheSizeKb = ( cpuid6ex.edx >> 18 ) * 512;
-			pi.m_nL3CacheDesc = cpuid6ex.edx & 0xFFFF;
+			pi->m_nL2CacheSizeKb = cpuid6ex.ecx >> 16;
+			pi->m_nL2CacheDesc = cpuid6ex.ecx & 0xFFFF;
+			pi->m_nL3CacheSizeKb = ( cpuid6ex.edx >> 18 ) * 512;
+			pi->m_nL3CacheDesc = cpuid6ex.edx & 0xFFFF;
 		}
 	}
 	else if ( bGenuineIntel )
@@ -920,7 +921,7 @@ const CPUInformation& GetCPUInformation()
 		if ( cpuid0ex.eax >= 0x80000006 )
 		{
 			// make sure we got the L2 cache info right
-			pi.m_nL2CacheSizeKb = ( cpuid( 0x80000006 ).ecx >> 16 );
+			pi->m_nL2CacheSizeKb = ( cpuid( 0x80000006 ).ecx >> 16 );
 		}
 	}
 	return pi;
