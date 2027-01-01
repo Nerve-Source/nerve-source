@@ -14,6 +14,7 @@
 #include "movieobjects/dmerig.h"
 #include "datamodel/dmelementfactoryhelper.h"
 #include "tier1/fmtstr.h"
+#include "bone_constraints.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -49,7 +50,6 @@ void CDmeConstraintTarget::OnConstruction()
 //-----------------------------------------------------------------------------
 void CDmeConstraintTarget::OnDestruction()
 {
-
 }
 
 
@@ -523,7 +523,7 @@ float CDmeRigBaseConstraintOperator::ComputeTargetOrientation( Quaternion &wsTar
 		pTargetDag->GetAbsOrientation( targetOrientation );
 		QuaternionMult( targetOrientation, pTarget->m_qOffset, wsTargetOrientation );
 
-		return MIN( 1.0f, pTarget->m_flWeight );
+		return MIN( 1.0f, pTarget->m_flWeight.Get() );
 	}
 
 	int nAllocCount = MAX( nTargets, 1 );
@@ -1059,6 +1059,7 @@ void CDmeRigAimConstraintOperator::OnConstruction()
 	m_AimOffset.InitAndSet( this, "aimOffset", quat_identity );
 	m_UpVector.InitAndSet( this, "upVector", Vector( 0, 0, 1 ) );
 	m_UpSpaceTarget.Init( this, "upSpaceTarget" );
+	m_UpType.InitAndSet( this, "upType", CConstraintBones::AC_UP_TYPE_OBJECT_ROTATION );
 }
 
 void CDmeRigAimConstraintOperator::OnDestruction()
@@ -1095,6 +1096,22 @@ void CDmeRigAimConstraintOperator::SetUpVector( const Vector &upVector, bool bPr
 	m_UpVector = upVector.Normalized();
 	m_UpSpaceTarget = pUpSpaceTarget;
 	UpdateOffset( bPreserveOffset );
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Set the up vector to be used when calculating the orientation from 
+// the target position. The up vector may be in world space or in the space of
+// a specified dag node.
+//-----------------------------------------------------------------------------
+void CDmeRigAimConstraintOperator::SetUpType( int nUpType )
+{
+	if ( nUpType < CConstraintBones::AC_UP_TYPE_FIRST || nUpType > CConstraintBones::AC_UP_TYPE_LAST )
+	{
+		nUpType = CConstraintBones::AC_UP_TYPE_OBJECT_ROTATION;
+	}
+
+	m_UpType = CConstraintBones::AC_UP_TYPE_OBJECT_ROTATION;
 }
 
 
@@ -1163,17 +1180,52 @@ float CDmeRigAimConstraintOperator::CalculateOrientation( Quaternion &targetOrie
 	MatrixInvert( parentToWorld, worldToParent );
 
 	// If the up vector is in world space, convert it into local space
-	Vector worldUp = m_UpVector;
+	Vector worldUp;
 	Vector localUp;
 
 	const CDmeDag *pUpSpaceDag = m_UpSpaceTarget;
 
-	if ( pUpSpaceDag )
+	switch ( m_UpType )
 	{
-		matrix3x4_t localToWorld;
-		pUpSpaceDag->GetAbsTransform( localToWorld );
-		VectorRotate( m_UpVector, localToWorld, worldUp );
+	case CConstraintBones::AC_UP_TYPE_VECTOR:
+		VectorCopy( m_UpVector, worldUp );
+		break;
+	case CConstraintBones::AC_UP_TYPE_OBJECT:
+		if ( pUpSpaceDag )
+		{
+			matrix3x4_t localToWorld;
+			pUpSpaceDag->GetAbsTransform( localToWorld );
+
+			Vector vUpObjectWorldPos;
+			MatrixPosition( localToWorld, vUpObjectWorldPos );
+			Vector vSlaveWorldPos;
+			VectorTransform( pTransform->GetPosition(), parentToWorld, vSlaveWorldPos );
+			VectorSubtract( vUpObjectWorldPos, vSlaveWorldPos, worldUp );
+			VectorNormalize( worldUp );
+		}
+		else
+		{
+			VectorCopy( m_UpVector, worldUp );
+		}
+		break;
+	case CConstraintBones::AC_UP_TYPE_PARENT_ROTATION:
+		VectorRotate( m_UpVector, parentToWorld, worldUp );
+		break;
+	default:
+	case CConstraintBones::AC_UP_TYPE_OBJECT_ROTATION:
+		if ( pUpSpaceDag )
+		{
+			matrix3x4_t localToWorld;
+			pUpSpaceDag->GetAbsTransform( localToWorld );
+			VectorRotate( m_UpVector, localToWorld, worldUp );
+		}
+		else
+		{
+			VectorCopy( m_UpVector, worldUp );
+		}
+		break;
 	}
+
 	VectorRotate( worldUp, worldToParent, localUp );
 	
 	// Convert the target's world space position into the local space of the slave.
@@ -1187,6 +1239,22 @@ float CDmeRigAimConstraintOperator::CalculateOrientation( Quaternion &targetOrie
 
 	// Compute the orientation 
 	AimAt( forward, localUp, targetOrientation );	
+
+	{
+		Quaternion qAim;
+		matrix3x4_t mUpToWorld;
+		if ( pUpSpaceDag )
+		{
+			pUpSpaceDag->GetAbsTransform( mUpToWorld );
+		}
+		else
+		{
+			SetIdentityMatrix( mUpToWorld );
+		}
+		CConstraintBones::ComputeAimConstraint( qAim, wsTargetPos, parentToWorld, m_UpVector.Get(), slavePos, &mUpToWorld, static_cast< CConstraintBones::AimConstraintUpType_t >( m_UpType.Get() ) );
+		Assert( QuaternionsAreEqual( qAim, targetOrientation, 1.0e-5 ) );
+	}
+
 	
 	return weight;
 }
@@ -1485,7 +1553,7 @@ float CDmeRigParentConstraintOperator::ComputeTargetPositionOrientation( Vector 
 		matrix3x4_t offset;
 		Vector vOffset = pTarget->GetPositionOfffset();
 		Quaternion qOffset = pTarget->GetOrientationOffset();
-		AngleMatrix( qOffset, vOffset, offset );
+		AngleMatrix( RadianEuler( qOffset ), vOffset, offset );
 
 		matrix3x4_t absTxForm;
 		ConcatTransforms( handleM, offset, absTxForm );
@@ -1542,7 +1610,7 @@ void CDmeRigParentConstraintOperator::Operate()
 	}
 
 	matrix3x4_t finalTransform;
-	AngleMatrix( finalOrientation, finalPosition, finalTransform );
+	AngleMatrix( RadianEuler( finalOrientation ), finalPosition, finalTransform );
 	pSlaveDag->SetAbsTransform( finalTransform );
 }
 

@@ -31,7 +31,8 @@ static char *g_pStandardFieldNames[] =
 	"balance",
 	"speed",
 	"wrinkle",
-	"weight"
+	"weight",
+	"cloth_enable",
 };
 
 static DmAttributeType_t g_pStandardFieldTypes[] =
@@ -46,7 +47,8 @@ static DmAttributeType_t g_pStandardFieldTypes[] =
 	AT_FLOAT_ARRAY,
 	AT_FLOAT_ARRAY,
 	AT_FLOAT_ARRAY,
-	AT_FLOAT_ARRAY
+	AT_FLOAT_ARRAY,
+	AT_FLOAT_ARRAY,
 };
 
 
@@ -85,7 +87,7 @@ void CDmeVertexDataBase::UpdateStandardFieldInfo( int nFieldIndex, const char *p
 
 	for ( int i = 0; i < STANDARD_FIELD_COUNT; ++i )
 	{
-		if ( !Q_stricmp( pFieldName, g_pStandardFieldNames[i] ) )
+		if ( !V_stricmp( pFieldName, g_pStandardFieldNames[i] ) )
 		{
 			if ( attrType != g_pStandardFieldTypes[i] )
 			{
@@ -95,6 +97,11 @@ void CDmeVertexDataBase::UpdateStandardFieldInfo( int nFieldIndex, const char *p
 			m_pStandardFieldIndex[i] = nFieldIndex;
 			break;
 		}
+	}
+
+	if ( m_pStandardFieldIndex[ FIELD_CLOTH_ENABLE ] < 0 && !V_stricmp( pFieldName, "cloth_enable" ) && attrType == g_pStandardFieldTypes[ FIELD_CLOTH_ENABLE ] )
+	{
+		m_pStandardFieldIndex[ FIELD_CLOTH_ENABLE ] = nFieldIndex;
 	}
 }
 
@@ -790,6 +797,18 @@ bool CDmeVertexDataBase::HasSkinningData() const
 }
 
 
+bool CDmeVertexDataBase::HasClothData()
+{
+	Resolve();
+
+	FieldIndex_t nClothEnableIndex = m_pStandardFieldIndex[ FIELD_CLOTH_ENABLE ];
+	if ( nClothEnableIndex < 0 )
+		return false;
+	CDmrArrayConst< float > weightData = GetVertexData( nClothEnableIndex );
+	CDmrArrayConst< int > indexData = GetIndexData( nClothEnableIndex );
+	return weightData.Count() > 0 && indexData.Count() > 0;
+}
+
 //-----------------------------------------------------------------------------
 // Do we need tangent data? (Utility method for applications to know if they should call ComputeDefaultTangentData)
 //-----------------------------------------------------------------------------
@@ -813,7 +832,7 @@ int CDmeVertexDataBase::FieldCount() const
 
 
 //-----------------------------------------------------------------------------
-//
+// Returns the full fieldname (semanticname$index)
 //-----------------------------------------------------------------------------
 const char *CDmeVertexDataBase::FieldName( int i ) const
 {

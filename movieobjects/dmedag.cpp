@@ -873,12 +873,6 @@ void CDmeDag::GetBoundingBox( Vector &min, Vector &max, const matrix3x4_t &pMat 
 	}
 }
 
-Vector VectorTransform( const Vector &vec, const matrix3x4_t &mat )
-{
-	Vector result;
-	VectorTransform( vec, mat, result );
-	return result;
-}
 
 Quaternion QuaternionTransform( const Quaternion &quat, const matrix3x4_t &mat )
 {

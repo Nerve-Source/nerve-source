@@ -334,7 +334,7 @@ bool CDmeGameModel::GetBoneDefaultPosition( int nBoneIndex, Vector &position ) c
 	if ( ( nBoneIndex < 0 ) || ( nBoneIndex >= pStudioHdr->numbones ) )
 		return false;
 		
-	mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
+	const mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
 	if ( pBone == NULL )
 		return false;
 
@@ -355,7 +355,7 @@ bool CDmeGameModel::GetBoneDefaultOrientation( int nBoneIndex, Quaternion &orien
 	if ( ( nBoneIndex < 0 ) || ( nBoneIndex >= pStudioHdr->numbones ) )
 		return false;
 
-	mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
+	const mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
 	if ( pBone == NULL )
 		return false;
 
@@ -373,7 +373,7 @@ bool CDmeGameModel::IsRootTransform( int nBoneIndex ) const
 	if ( pStudioHdr->numbones <= nBoneIndex )
 		return true;
 
-	mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
+	const mstudiobone_t *pBone = pStudioHdr->pBone( nBoneIndex );
 	return pBone->parent == -1;
 }
 
@@ -629,7 +629,7 @@ void CDmeGameModel::AddBones( studiohdr_t *pStudioHdr, int nFirstBone, int nCoun
 		int bi = i + nFirstBone;
 
 		// get parent
-		mstudiobone_t *pBone = pStudioHdr->pBone( bi );
+		const mstudiobone_t *pBone = pStudioHdr->pBone( bi );
 		int parentIndex = pBone->parent;
 		Assert( parentIndex < nDagCount );
 

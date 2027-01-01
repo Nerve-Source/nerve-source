@@ -189,23 +189,23 @@ bool CDmeFlexRuleExpression::SetExpression( const char *pszExpression )
 	if ( pathStrings.Count() == 2 )
 	{
 		char *pszLhs = pathStrings[0];
-		while ( isspace( *pszLhs ) )
+		while ( V_isspace( *pszLhs ) )
 		{
 			++pszLhs;
 		}
 
-		for ( char *pszChar = pszLhs + V_strlen( pszLhs ) - 1; isspace( *pszChar ) && pszChar >= pszLhs; --pszChar )
+		for ( char *pszChar = pszLhs + V_strlen( pszLhs ) - 1; V_isspace( *pszChar ) && pszChar >= pszLhs; --pszChar )
 		{
 			*pszChar = '\0';
 		}
 
 		char *pszRhs = pathStrings[1];
-		while ( isspace( *pszRhs ) )
+		while ( V_isspace( *pszRhs ) )
 		{
 			++pszRhs;
 		}
 
-		for ( char *pszChar = pszRhs + V_strlen( pszRhs ) - 1; isspace( *pszChar ) && pszChar >= pszRhs; --pszChar )
+		for ( char *pszChar = pszRhs + V_strlen( pszRhs ) - 1; V_isspace( *pszChar ) && pszChar >= pszRhs; --pszChar )
 		{
 			*pszChar = '\0';
 		}

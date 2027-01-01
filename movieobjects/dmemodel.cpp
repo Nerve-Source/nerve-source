@@ -12,6 +12,8 @@
 #include "studio.h"
 #include "materialsystem/imaterialsystemhardwareconfig.h"
 #include "movieobjects/dmemesh.h"
+#include "movieobjects/dmechannel.h"
+#include "movieobjects/dmelog.h"
 
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
@@ -38,6 +40,7 @@ void CDmeModel::OnConstruction()
 	m_JointList.Init( this, "jointList" );
 	m_BaseStates.Init( this, "baseStates" );
 	m_UpAxis.InitAndSet( this, "upAxis", "Y" );
+	m_eAxisSystem.InitAndCreate( this, "axisSystem" );	// Defaults to Y up
 }
 
 void CDmeModel::OnDestruction()
@@ -96,7 +99,9 @@ int CDmeModel::GetJointIndex( CDmeDag *pJoint ) const
 	for ( int i = 0; i < nJointCount; ++i )
 	{
 		if ( pJoint == m_JointList[ i ] )
+		{
 			return i;
+		}
 	}
 
 	return -1;
@@ -111,13 +116,31 @@ int CDmeModel::GetJointIndex( const char *pJointName ) const
 	const int nJointCount = m_JointList.Count();
 	for ( int i = 0; i < nJointCount; ++i )
 	{
-		if ( !Q_strcmp( pJointName, m_JointList[ i ]->GetName() ) )
+		if ( !V_strcmp( pJointName, m_JointList[ i ]->GetName() ) )
+		{
 			return i;
+		}
 	}
 
 	return -1;
 }
 
+//-----------------------------------------------------------------------------
+// Determines joint transform index	given a joint name hash
+//-----------------------------------------------------------------------------
+int CDmeModel::GetJointIndex( CUtlStringToken nJointNameHash ) const
+{
+	const int nJointCount = m_JointList.Count();
+	for ( int i = 0; i < nJointCount; ++i )
+	{
+		if ( MakeStringToken( m_JointList[ i ]->GetName() ) == nJointNameHash )
+		{
+			return i;
+		}
+	}
+
+	return -1;
+}
 
 //-----------------------------------------------------------------------------
 // Returns the DmeDag for the specified joint index
@@ -157,7 +180,7 @@ CDmeTransformList *CDmeModel::FindBaseState( const char *pBaseStateName )
 	int nCount = m_BaseStates.Count();
 	for ( int i = 0; i < nCount; ++i )
 	{
-		if ( !Q_stricmp( m_BaseStates[i]->GetName(), pBaseStateName ) )
+		if ( !V_stricmp( m_BaseStates[i]->GetName(), pBaseStateName ) )
 			return m_BaseStates[i];
 	}
 	return NULL;
@@ -219,6 +242,33 @@ void CDmeModel::CaptureJointsToBaseState( const char *pBaseStateName )
 
 		pDmeTransform->GetTransform( mat );
 		pTransformList->SetTransform( i, mat );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Sets the joint transforms to the values in the specified base state, if it exists
+//-----------------------------------------------------------------------------
+void CDmeModel::PushBaseStateToJoints( const char *pBaseStateName )
+{
+	CDmeTransformList *pTransformList = FindBaseState( pBaseStateName );
+	if ( !pTransformList )
+		return;
+
+	for ( int ii = 0; ii < pTransformList->GetTransformCount(); ++ii )
+	{
+		CDmeTransform *pSrcDmeTransform = pTransformList->GetTransform( ii );
+		CDmeDag *pDmeJoint = GetJoint( ii );
+
+		if ( !pSrcDmeTransform || !pDmeJoint )
+			continue;
+
+		CDmeTransform *pDstDmeTransform = pDmeJoint->GetTransform();
+		if ( !pDstDmeTransform )
+			continue;
+
+		pDstDmeTransform->SetPosition( pSrcDmeTransform->GetPosition() );
+		pDstDmeTransform->SetOrientation( pSrcDmeTransform->GetOrientation() );
 	}
 }
 
@@ -364,21 +414,16 @@ void CDmeModel::Draw( CDmeDrawSettings *pDrawSettings /* = NULL */ )
 //-----------------------------------------------------------------------------
 void CDmeModel::ZUp( bool bZUp )
 {
-	m_UpAxis.Set( bZUp ? "Z" : "Y" );
+	if ( bZUp )
+	{
+		// Z up is technically ambiguous, but only Maya created SMD Z Up files, everything else assumes Z up is Valve engine Z up
+		SetAxisSystem( CDmeAxisSystem::AS_VALVE_ENGINE );
+	}
+	else
+	{
+		SetAxisSystem( CDmeAxisSystem::AS_MAYA_YUP );
+	}
 }
-
-
-//-----------------------------------------------------------------------------
-// Returns true if the DmeModel is Z Up.
-// NOTE: Since Y & Z are the only supported modes and Y is the default
-//       because that's how DmeModel data was originally defined,
-//       assume Y is up if the m_UpAxis attribute is not "Z"
-//-----------------------------------------------------------------------------
-bool CDmeModel::IsZUp() const
-{
-	return StringHasPrefix( m_UpAxis.Get(), "Z" );
-}
-
 
 //-----------------------------------------------------------------------------
 // Returns the matrix that moves DmeModel data to engine space
@@ -395,6 +440,25 @@ void CDmeModel::GetModelToEngineMat( matrix3x4_t &modelToEngineMat )
 void CDmeModel::GetEngineToModelMat( matrix3x4_t &engineToModelMat )
 {
 	CDmeDag::EngineToDmeMatrix( engineToModelMat, IsZUp() );
+}
+
+//-----------------------------------------------------------------------------
+// Returns true if the data under the DmeModel is AS_VALVE_ENGINE_SPACE ( Up: Z, Fwd: X, Left: Y )
+// Returns false otherwise, NOTE: false doesn't imply any other axis system, examine m_eAxisSystem to see
+//-----------------------------------------------------------------------------
+bool CDmeModel::IsZUp() const
+{
+	Assert( m_eAxisSystem.GetElement() );
+
+	if ( m_eAxisSystem.GetElement()->IsEqual( CDmeAxisSystem::AS_VALVE_ENGINE ) )
+		return true;
+
+	if ( m_eAxisSystem.GetElement()->IsEqual( CDmeAxisSystem::AS_MAYA_YUP ) )
+		return false;
+
+	AssertMsg( false, "CDmeModel::IsZUp() called, but axis system is neither AS_VALVE_ENGINE or AS_MAYA_YUP, cannot represent via true/false, ambiguous state" );
+
+	return false;
 }
 
 
@@ -440,7 +504,7 @@ CDmeDag *CDmeModel::GetJoint( const char *pJointName )
 		if ( !pJoint )
 			continue;
 
-		if ( !Q_stricmp( pJointName, pJoint->GetName() ) )
+		if ( !V_stricmp( pJointName, pJoint->GetName() ) )
 			return pJoint;
 	}
 
@@ -507,7 +571,7 @@ void CDmeModel::RemoveJoints( int nNewJointCount, const int *pInvJointRemap )
 	{
 		CDmeTransformList *pList = m_BaseStates[i];
 		int nTransformCount = pList->GetTransformCount();
-		transforms.SetSize( nTransformCount );
+		transforms.SetCount( nTransformCount );
 		int nStateJointCount = nNewJointCount;
 		for ( int j = 0; j < nNewJointCount; ++j )
 		{
@@ -519,12 +583,62 @@ void CDmeModel::RemoveJoints( int nNewJointCount, const int *pInvJointRemap )
 		}
 
 		pList->m_Transforms.RemoveAll();
-		for ( int i = 0; i < nStateJointCount; ++i )
+		for ( int j = 0; j < nStateJointCount; ++j )
 		{
-			pList->m_Transforms.AddToTail( transforms[i] );
+			pList->m_Transforms.AddToTail( transforms[ j ] );
 		}
 	}
 }
+
+
+//-----------------------------------------------------------------------------
+// Updates all base states by adding missing joints
+//-----------------------------------------------------------------------------
+void CDmeModel::UpdateBaseStates()
+{
+	const int nJointCount = m_JointList.Count();
+
+	for ( int i = 0; i < m_BaseStates.Count(); ++i )
+	{
+		CDmeTransformList *pTransformList = m_BaseStates[i];
+		if ( !pTransformList )
+			continue;
+
+		// Make the transform list have the correct number of elements
+		const int nCurrentCount = pTransformList->GetTransformCount();
+
+		if ( nJointCount < nCurrentCount )
+		{
+			pTransformList->m_Transforms.RemoveMultiple( nJointCount, nCurrentCount - nJointCount );
+			return;
+		}
+		else if ( nJointCount == nCurrentCount )
+		{
+			return;
+		}
+
+		Assert( nJointCount > nCurrentCount );
+
+		for ( int i = nCurrentCount; i < nJointCount; ++i )
+		{
+			CDmeTransform *pTransform = CreateElement<CDmeTransform>( m_JointList[i]->GetName(), pTransformList->GetFileId() );
+			pTransformList->m_Transforms.AddToTail( pTransform );
+
+			matrix3x4_t mat;
+			CDmeDag *pDmeDag = m_JointList[i];
+			if ( !pDmeDag )
+				continue;
+
+			CDmeTransform *pDmeTransform = pDmeDag->GetTransform();
+			if ( !pDmeTransform )
+				continue;
+
+			pDmeTransform->GetTransform( mat );
+			pTransformList->SetTransform( i, mat );
+		}
+	}
+}
+
 
 //-----------------------------------------------------------------------------
 // Removes all children from this joint, moving shapes to be 
@@ -645,3 +759,731 @@ void CDmeModel::CollapseJoints( const char *pJointName )
 	stackfree( pJointRemap );
 	stackfree( pInvJointRemap );
 }
+
+
+
+//-----------------------------------------------------------------------------
+// Returns the matrix & quaternion to reorient
+//-----------------------------------------------------------------------------
+void CDmeModel::GetReorientData( matrix3x4_t &m, Quaternion &q, bool bMakeZUp )
+{
+	// YUP_ACTIVE: FIXME
+	if ( bMakeZUp )
+	{
+		static const matrix3x4_t mYtoZ( 
+			0.0f,  0.0f,  1.0f, 0.0f,
+			1.0f,  0.0f,  0.0f, 0.0f,
+			0.0f,  1.0f,  0.0f, 0.0f );
+
+		m = mYtoZ;
+
+		matrix3x4a_t mA;
+		CDmeAxisSystem::GetConversionMatrix( mA, CDmeAxisSystem::AS_MAYA_YUP, CDmeAxisSystem::AS_VALVE_ENGINE );
+		Assert( MatricesAreEqual( mYtoZ, mA ) );
+	}
+	else
+	{
+		static const matrix3x4_t mZtoY( 
+			0.0f,  1.0f,  0.0f, 0.0f,
+			0.0f,  0.0f,  1.0f, 0.0f,
+			1.0f,  0.0f,  0.0f, 0.0f );
+			
+		m = mZtoY;
+
+		matrix3x4a_t mA;
+		CDmeAxisSystem::GetConversionMatrix( mA, CDmeAxisSystem::AS_VALVE_ENGINE, CDmeAxisSystem::AS_MAYA_YUP );
+		Assert( MatricesAreEqual( mZtoY, mA, 1.0e-4 ) );
+	}
+
+	MatrixQuaternion( m, q );
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+void CDmeModel::ReorientDmeAnimation( CDmeDag *pDmeDag, const matrix3x4_t &mOrient, const Quaternion &qOrient )
+{
+	if ( !pDmeDag )
+		return;
+
+	CUtlVector< CDmeChannel * > dmeChannelList;
+
+	if ( !FindReferringElements( dmeChannelList, pDmeDag->GetTransform(), g_pDataModel->GetSymbol( "toElement" ) ) || dmeChannelList.Count() < 0 )
+		return;
+
+	const int nDmeChannelCount = dmeChannelList.Count();
+	for ( int i = 0; i < nDmeChannelCount; ++i )
+	{
+		CDmeChannel *pDmeChannel = dmeChannelList[ i ];
+		if ( !pDmeChannel )
+			continue;
+
+		CDmeLog *pDmeLog = pDmeChannel->GetLog();
+		if ( !pDmeLog )
+			continue;
+
+		const int nLogLayerCount = pDmeLog->GetNumLayers();
+		for ( int j = 0; j < nLogLayerCount; ++j )
+		{
+			CDmeLogLayer *pDmeLogLayer = pDmeLog->GetLayer( j );
+
+			CDmeVector3LogLayer *pDmeVector3LogLayer = CastElement< CDmeVector3LogLayer >( pDmeLogLayer );
+			if ( pDmeVector3LogLayer  )
+			{
+				RotatePositionLog( pDmeVector3LogLayer, mOrient );
+				continue;
+			}
+
+			CDmeQuaternionLogLayer *pDmeQuaternionLogLayer = CastElement< CDmeQuaternionLogLayer >( pDmeLogLayer );
+			if ( pDmeQuaternionLogLayer  )
+			{
+				RotateOrientationLog( pDmeQuaternionLogLayer, mOrient, true );
+				continue;
+			}
+		}
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+void CDmeModel::ReorientDmeTransform( CDmeTransform *pDmeTransform, const matrix3x4_t &mOrient, const Quaternion &qOrient )
+{
+	if ( !pDmeTransform )
+		return;
+
+	Vector vTmp;
+	VectorRotate( pDmeTransform->GetPosition(), mOrient, vTmp );
+	pDmeTransform->SetPosition( vTmp );
+
+	Quaternion qTmp;
+	QuaternionMult( qOrient, pDmeTransform->GetOrientation(), qTmp );
+	pDmeTransform->SetOrientation( qTmp );
+}
+
+//-----------------------------------------------------------------------------
+// Changes the orientation of the vertices and normals of a CDmeMesh using
+// the given transform.
+//-----------------------------------------------------------------------------
+void CDmeModel::ReorientDmeMesh( CDmeMesh *pDmeMesh, matrix3x4_t absMat )
+{
+	CDisableUndoScopeGuard();
+
+	CDmeVertexData *pDmeVertexData = pDmeMesh->GetBindBaseState();
+
+	FieldIndex_t nFieldPosIndex = pDmeVertexData->FindFieldIndex( CDmeVertexDataBase::FIELD_POSITION );
+	FieldIndex_t nFieldNormIndex = pDmeVertexData->FindFieldIndex( CDmeVertexDataBase::FIELD_NORMAL );
+	if ( nFieldPosIndex >= 0 && nFieldNormIndex > 0 )
+	{
+		CDmAttribute *pDmPositionAttr = pDmeVertexData->GetVertexData( nFieldPosIndex );
+		CDmAttribute *pDmNormalAttr = pDmeVertexData->GetVertexData( nFieldNormIndex );
+
+		CDmrArray< Vector > positions( pDmPositionAttr );
+		CDmrArray< Vector > normals( pDmNormalAttr );
+
+		CUtlVector<Vector> newPositions;
+
+		matrix3x4_t normalMat;
+		MatrixInverseTranspose( absMat, normalMat );
+
+		for ( int i = 0; i < positions.Count(); ++i )
+		{
+			Vector newPosition;
+
+			VectorTransform( positions[i], absMat, newPosition );
+			positions.Set( i, newPosition );
+		}
+
+		for ( int i = 0; i < normals.Count(); ++i )
+		{
+			Vector normalizedNormal;
+			Vector newNormal;
+
+			VectorCopy( normals[i], normalizedNormal );
+			VectorNormalize( normalizedNormal );
+			VectorRotate( normalizedNormal, normalMat, newNormal );
+			normals.Set( i, newNormal );
+		}
+
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+void CDmeModel::ReorientDmeModelChildren( CDmeModel *pDmeModel, const matrix3x4_t &mOrient, const Quaternion &qOrient )
+{
+	if ( !pDmeModel )
+		return;
+
+	CDmeTransformList *pDmeTransformList = pDmeModel->FindBaseState( "bind" );
+	const int nTransformCount = pDmeTransformList ? pDmeTransformList->GetTransformCount() : 0;
+
+	const int nChildCount = pDmeModel->GetChildCount();
+	for ( int i = 0; i < nChildCount; ++i )
+	{
+		CDmeDag *pDmeDag = pDmeModel->GetChild( i );
+		if ( !pDmeDag )
+			continue;
+
+		ReorientDmeTransform( pDmeDag->GetTransform(), mOrient, qOrient );
+
+		if ( pDmeTransformList )
+		{
+			int nJointIndex = pDmeModel->GetJointIndex( pDmeDag );
+			if ( nJointIndex >= 0 && nJointIndex < nTransformCount )
+			{
+				ReorientDmeTransform( pDmeTransformList->GetTransform( nJointIndex ), mOrient, qOrient );
+			}
+		}
+
+		ReorientDmeAnimation( pDmeDag, mOrient, qOrient );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Changes the orientation of a given CDmeDag's mesh data and those of any 
+// children the CDmeDag has.
+//-----------------------------------------------------------------------------
+void CDmeModel::ReorientChildDmeMeshes_R( CDmeDag *pDmeDag )
+{
+	// Reorient the Dag's shape
+	CDmeMesh *pDmeMesh = CastElement< CDmeMesh >( pDmeDag->GetShape() );
+
+	if ( pDmeMesh ) 
+	{
+		matrix3x4_t absMat;
+		pDmeDag->GetAbsTransform( absMat );
+
+		ReorientDmeMesh( pDmeMesh, absMat );
+	}
+
+	// Recurse all child CDmeDags and 
+	const int nChildCount = pDmeDag->GetChildCount();
+	for ( int i = 0; i < nChildCount; ++i )
+	{
+		ReorientChildDmeMeshes_R( pDmeDag->GetChild( i ) );
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Walks through the immediate children of this DmeModel and bakes the world
+// space transform of any DmeMesh into its vertices and then sets the transform
+// of that mesh to the identity.  Currently only called by hammer import and
+// hammer <-> modo in modo via ReorientToEngineSpace & ReorientToDCCToolSpace
+// dmeutils to convert DmeMesh to CMesh uses ReorientToValveEngineSpace
+// which does not call FreezeChildMeshes.  FreezeChildMeshes is also not a
+// complete implementation as it doesn't take into account deltas on meshes
+//-----------------------------------------------------------------------------
+void CDmeModel::FreezeChildMeshes()
+{
+	const int nChildCount = GetChildCount();
+	for ( int i = 0; i < nChildCount; ++i )
+	{
+		CDmeDag *pDmeDag = GetChild( i );
+		if ( !pDmeDag )
+			continue;
+
+		ReorientChildDmeMeshes_R( pDmeDag );
+
+		// Zero out the rotation since ReorientChildDmeMeshes_R bakes it into the mesh
+		CDmeTransform *pTransform = pDmeDag->GetTransform();
+		if ( pTransform )
+		{
+			Quaternion qZero;
+			qZero.Init();
+			pTransform->SetOrientation( qZero );
+		}
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+bool CDmeModel::SetAxisSystem( CDmeAxisSystem::PredefinedAxisSystem ePredefAxisSystem )
+{
+	if ( !m_eAxisSystem.GetElement() )
+		return false;
+
+	return m_eAxisSystem.GetElement()->Init( ePredefAxisSystem );
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+bool CDmeModel::SetAxisSystem(
+	CDmeAxisSystem::Axis_t eUpAxis,
+	CDmeAxisSystem::ForwardParity_t eForwardParity,
+	CDmeAxisSystem::CoordSys_t eCoordSys /* = CDmeAxisSystem::AS_RIGHT_HANDED */ )
+{
+	if ( !m_eAxisSystem.GetElement() )
+		return false;
+
+	return m_eAxisSystem.GetElement()->Init( eUpAxis, eForwardParity, eCoordSys );
+}
+
+
+//-----------------------------------------------------------------------------
+// This expects the app has handled undo
+//-----------------------------------------------------------------------------
+bool CDmeModel::ConvertToAxisSystem( CDmeAxisSystem::PredefinedAxisSystem eToPredefinedAxisSystem )
+{
+	if ( !m_eAxisSystem.GetElement() )
+		return false;
+
+	CDmeAxisSystem::Axis_t eToUpAxis;
+	CDmeAxisSystem::ForwardParity_t eToForwardParity;
+	CDmeAxisSystem::CoordSys_t eToCoordSys;
+
+	if ( !CDmeAxisSystem::GetPredefinedAxisSystem( eToUpAxis, eToForwardParity, eToCoordSys, eToPredefinedAxisSystem ) )
+		return false;
+
+	return ConvertToAxisSystem( eToUpAxis, eToForwardParity, eToCoordSys );
+}
+
+
+//-----------------------------------------------------------------------------
+// This expects the app has handled undo
+//-----------------------------------------------------------------------------
+bool CDmeModel::ConvertToAxisSystem(
+	CDmeAxisSystem::Axis_t eToUpAxis,
+	CDmeAxisSystem::ForwardParity_t eToForwardParity,
+	CDmeAxisSystem::CoordSys_t eToCoordSys /* = CDmeAxisSystem::AS_RIGHT_HANDED */ )
+{
+	if ( !m_eAxisSystem.GetElement() )
+		return false;
+
+	if ( !CDmeAxisSystem::IsValid( eToUpAxis, eToForwardParity, eToCoordSys ) )
+		return false;
+
+	const CDmeAxisSystem *pFromDmeAxisSystem = m_eAxisSystem.GetElement();
+
+	Assert( pFromDmeAxisSystem->IsValid() );
+
+	const CDmeAxisSystem::Axis_t eFromUpAxis = pFromDmeAxisSystem->GetUpAxis();
+	const CDmeAxisSystem::ForwardParity_t eFromForwardParity = pFromDmeAxisSystem->GetForwardParity();
+	const CDmeAxisSystem::CoordSys_t eFromCoordSys = pFromDmeAxisSystem->GetCoordSys();
+
+	Assert( CDmeAxisSystem::IsValid( eToUpAxis, eToForwardParity, eToCoordSys ) );
+
+	if ( eFromUpAxis == eToUpAxis &&
+		 eFromForwardParity == eToForwardParity &&
+		 eFromCoordSys == eToCoordSys )
+	{
+		// No change needed
+		return true;
+	}
+
+	matrix3x4a_t mConversion = g_MatrixIdentity;
+	CDmeAxisSystem::GetConversionMatrix( mConversion, eFromUpAxis, eFromForwardParity, eFromCoordSys, eToUpAxis, eToForwardParity, eToCoordSys );
+	const Quaternion qConversion = MatrixQuaternion( mConversion );
+
+	ReorientDmeModelChildren( this, mConversion, qConversion );
+
+	m_UpAxis.Set( "axisSystem" );
+
+	return SetAxisSystem( eToUpAxis, eToForwardParity, eToCoordSys );
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+bool CDmeModel::GetConversionMatrix( matrix3x4a_t &mConversion, CDmeAxisSystem::PredefinedAxisSystem eToPredefinedAxisSystem )
+{
+	const CDmeAxisSystem *pFromDmeAxisSystem = m_eAxisSystem.GetElement();
+
+	Assert( pFromDmeAxisSystem->IsValid() );
+
+	const CDmeAxisSystem::Axis_t eFromUpAxis = pFromDmeAxisSystem->GetUpAxis();
+	const CDmeAxisSystem::ForwardParity_t eFromForwardParity = pFromDmeAxisSystem->GetForwardParity();
+	const CDmeAxisSystem::CoordSys_t eFromCoordSys = pFromDmeAxisSystem->GetCoordSys();
+
+	CDmeAxisSystem::Axis_t eToUpAxis;
+	CDmeAxisSystem::ForwardParity_t eToForwardParity;
+	CDmeAxisSystem::CoordSys_t eToCoordSys;
+
+	if ( !CDmeAxisSystem::GetPredefinedAxisSystem( eToUpAxis, eToForwardParity, eToCoordSys, eToPredefinedAxisSystem ) )
+		return false;
+
+	CDmeAxisSystem::GetConversionMatrix( mConversion, eFromUpAxis, eFromForwardParity, eFromCoordSys, eToUpAxis, eToForwardParity, eToCoordSys );
+
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+void CDmeModel::TransformScene(
+	const Vector &vScale /*= Vector( 1.0f, 1.0f, 1.0f )*/,
+	const Vector &vTranslate /*= vec3_origin*/,
+	const DegreeEuler &eRotation /*= DegreeEuler( 0.0f, 0.0f, 0.0f )*/,
+	float flEps /*= 1.0e-4 */ )
+{
+	if ( !VectorsAreEqual( vScale, Vector( 1.0f, 1.0f, 1.0f ), flEps ) )
+	{
+		ScaleScene( vScale );
+	}
+
+	if ( !VectorsAreEqual( vTranslate, vec3_origin, flEps ) || !DegreeEulersAreEqual( eRotation, DegreeEuler( 0.0f, 0.0f, 0.0f ), flEps ) )
+	{
+		matrix3x4a_t mTransform;
+		AngleMatrix( RadianEuler( eRotation ), vTranslate, mTransform );
+
+		matrix3x4a_t mIdentity;
+		SetIdentityMatrix( mIdentity );
+
+		matrix3x4a_t mDag;
+		CDmeTransform *pDmeModelTransform = GetTransform();
+		pDmeModelTransform->GetTransform( mDag );
+
+		if ( MatricesAreEqual( mDag, mIdentity, flEps ) )
+		{
+			// DmeModel is just a group, leave it alone, put transform on all children
+			const int nChildCount = GetChildCount();
+			for ( int i = 0; i < nChildCount; ++i )
+			{
+				CDmeDag *pDmeDagChild = GetChild( i );
+				CDmeTransform *pDmeTransform = pDmeDagChild->GetTransform();
+				pDmeTransform->GetTransform( mDag );
+				pDmeTransform->SetTransform( ConcatTransforms( mTransform, mDag ) );
+			}
+		}
+		else
+		{
+			// DmeModel has transformation data of its own... put transform on it
+			pDmeModelTransform->SetTransform( ConcatTransforms( mTransform, mDag ) );
+		}
+	}
+
+	CaptureJointsToBaseState( "bind" );
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+void CDmeModel::ScaleScene( const Vector &vScale )
+{
+	CUtlStack< CDmeDag * > depthFirstStack;
+	depthFirstStack.Push( this );
+
+	while ( depthFirstStack.Count() > 0 )
+	{
+		CDmeDag *pDmeDag = depthFirstStack.Top();
+		depthFirstStack.Pop();
+
+		if ( !pDmeDag )
+			continue;
+
+		const int nChildCount = pDmeDag->GetChildCount();
+		for ( int i = nChildCount + 1; i >= 0; --i )
+		{
+			depthFirstStack.Push( pDmeDag->GetChild( i ) );
+		}
+
+		CDmeTransform *pDmeTransform = pDmeDag->GetTransform();
+		Vector vLocalPos = pDmeTransform->GetPosition();
+		vLocalPos.x *= vScale.x;
+		vLocalPos.y *= vScale.y;
+		vLocalPos.z *= vScale.z;
+		pDmeTransform->SetPosition( vLocalPos );
+
+		matrix3x4a_t mScale;
+		SetScaleMatrix( vScale, mScale );
+
+		matrix3x4a_t mScaleInvTranspose;
+		MatrixInverseTranspose( mScale, mScaleInvTranspose );
+
+		CDmeMesh *pDmeMesh = CastElement< CDmeMesh >( pDmeDag->GetShape() );
+		if ( pDmeMesh )
+		{
+			CUtlVector< CDmeVertexDataBase * > vertexDataList;
+
+			const int nStateCount = pDmeMesh->BaseStateCount();
+			for ( int i = 0; i < nStateCount; ++i )
+			{
+				CDmeVertexDataBase *pDmeVertexData = pDmeMesh->GetBaseState( i );
+				if ( pDmeVertexData )
+				{
+					vertexDataList.AddToTail( pDmeVertexData );
+				}
+			}
+
+			// TODO: See if delta data needs to be scaled differently, positions shouldn't but normals might
+			const int nDeltaStateCount = pDmeMesh->DeltaStateCount();
+			for ( int i = 0; i < nDeltaStateCount; ++i )
+			{
+				CDmeVertexDataBase *pDmeVertexData = pDmeMesh->GetDeltaState( i );
+				if ( pDmeVertexData )
+				{
+					vertexDataList.AddToTail( pDmeVertexData );
+				}
+			}
+
+			const int nVertexDataCount = vertexDataList.Count();
+			for ( int i = 0; i < nVertexDataCount; ++i )
+			{
+				CDmeVertexDataBase *pDmeVertexData = vertexDataList[i];
+
+				const FieldIndex_t nPosFieldIndex = pDmeVertexData->FindFieldIndex( CDmeVertexDataBase::FIELD_POSITION );
+				if ( nPosFieldIndex >= 0 )
+				{
+					CDmrArray< Vector > vertexData = pDmeVertexData->GetVertexData( nPosFieldIndex );
+
+					const int nDataCount = vertexData.Count();
+					for ( int j = 0; j < nDataCount; ++j )
+					{
+						vertexData.Set( j, VectorTransform( vertexData.Get( j ), mScale ) );
+					}
+				}
+
+				const FieldIndex_t nNormalFieldIndex = pDmeVertexData->FindFieldIndex( CDmeVertexDataBase::FIELD_NORMAL );
+				if ( nPosFieldIndex >= 0 )
+				{
+					CDmrArray< Vector > vertexData = pDmeVertexData->GetVertexData( nNormalFieldIndex );
+
+					const int nDataCount = vertexData.Count();
+					for ( int j = 0; j < nDataCount; ++j )
+					{
+						vertexData.Set( j, VectorTransform( vertexData.Get( j ), mScaleInvTranspose ).Normalized() );
+					}
+				}
+			}
+		}
+	}
+}
+
+
+#if 0
+//-----------------------------------------------------------------------------
+// temp function for validation of code changes, used by CompareDmeDag_R
+//-----------------------------------------------------------------------------
+static bool CompareDmeMeshes( CDmeMesh *pDmeMeshA, CDmeMesh *pDmeMeshB )
+{
+	if ( !pDmeMeshA && !pDmeMeshB )
+		return true;
+
+	if ( !pDmeMeshA || !pDmeMeshB )
+		return false;
+
+	pDmeMeshA->Resolve();
+	pDmeMeshB->Resolve();
+
+	if ( pDmeMeshA->BaseStateCount() != pDmeMeshB->BaseStateCount() )
+	{
+		AssertMsg( 0, "DmeMesh BaseStateCount mismatch: %s:%d vs %s:%d\n", pDmeMeshA->GetName(), pDmeMeshA->BaseStateCount(), pDmeMeshB->GetName(), pDmeMeshB->BaseStateCount() );
+		return false;
+	}
+
+	CDmeVertexData *pDmeVertexDataA = pDmeMeshA->GetBindBaseState();
+	CDmeVertexData *pDmeVertexDataB = pDmeMeshB->GetBindBaseState();
+
+	if ( !pDmeVertexDataA && !pDmeVertexDataB )
+		return true;	// No vertex data in bind base state... not really a good state but they are the same
+
+	if ( !pDmeVertexDataA || !pDmeVertexDataB )
+	{
+		AssertMsg( 0, "DmeMesh one NULL BindBaseState: %s:0x%p vs %s:0x%p\n", pDmeMeshA->GetName(), pDmeVertexDataA, pDmeMeshB->GetName(), pDmeVertexDataB );
+		return false;
+	}
+
+	pDmeVertexDataA->Resolve();
+	pDmeVertexDataB->Resolve();
+
+	const CUtlVector< Vector > &posDataA = pDmeVertexDataA->GetPositionData();
+	const CUtlVector< Vector > &posDataB = pDmeVertexDataB->GetPositionData();
+
+	if ( posDataA.Count() != posDataB.Count() )
+	{
+		AssertMsg( 0, "DmeMesh posData count mismatch: %s:%d vs %s:%d\n", pDmeMeshA->GetName(), posDataA.Count(), pDmeMeshB->GetName(), posDataB.Count() );
+		return false;
+	}
+
+	for ( int i = 0; i < posDataA.Count(); ++i )
+	{
+		if ( !VectorsAreEqual( posDataA[i], posDataB[i] ) )
+		{
+			AssertMsg( 0, "DmeMesh posData vector mismatch: %d %s:< %6.2f %6.2f %6.2f > vs %s:< %6.2f %6.2f %6.2f >\n",
+				i,
+				pDmeMeshA->GetName(),
+				posDataA[i].x,
+				posDataA[i].y,
+				posDataA[i].z,
+				pDmeMeshB->GetName(),
+				posDataB[i].x,
+				posDataB[i].y,
+				posDataB[i].z );
+			return false;
+		}
+	}
+
+	const CUtlVector< Vector > &normalDataA = pDmeVertexDataA->GetNormalData();
+	const CUtlVector< Vector > &normalDataB = pDmeVertexDataB->GetNormalData();
+
+	if ( normalDataA.Count() != normalDataB.Count() )
+	{
+		AssertMsg( 0, "DmeMesh normalData count mismatch: %s:%d vs %s:%d\n", pDmeMeshA->GetName(), normalDataA.Count(), pDmeMeshB->GetName(), normalDataB.Count() );
+		return false;
+	}
+
+	for ( int i = 0; i < normalDataA.Count(); ++i )
+	{
+		if ( !VectorsAreEqual( normalDataA[i], normalDataB[i] ) )
+		{
+			AssertMsg( 0, "DmeMesh normalData vector mismatch: %d %s:< %6.2f %6.2f %6.2f > vs %s:< %6.2f %6.2f %6.2f >\n",
+				i,
+				pDmeMeshA->GetName(),
+				normalDataA[i].x,
+				normalDataA[i].y,
+				normalDataA[i].z,
+				pDmeMeshB->GetName(),
+				normalDataB[i].x,
+				normalDataB[i].y,
+				normalDataB[i].z );
+			return false;
+		}
+	}
+
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// temp function for validation of code changes, used by CompareDmeDag_R
+//-----------------------------------------------------------------------------
+static bool CompareDmeDag_R( CDmeDag *pDmeDagA, CDmeDag *pDmeDagB )
+{
+	// Both NULL, Ok
+	if ( !pDmeDagA && !pDmeDagB )
+		return true;
+
+	// Only one NULL, bad
+	if ( !pDmeDagA || !pDmeDagB )
+	{
+		AssertMsg( 0, "One Dag NULL, the other isn't: 0x%p vs 0x%p\n", pDmeDagA, pDmeDagB );
+		return false;
+	}
+
+	// Names don't match, bad
+	if ( V_strcmp( pDmeDagA->GetName(), pDmeDagB->GetName() ) )
+	{
+		AssertMsg( 0, "Shape name mismatch: %s vs %s\n", pDmeDagA->GetName(), pDmeDagB->GetName() );
+		return false;
+	}
+
+	// Transforms don't match, bad
+	CDmeTransform *pDmeTransformA = pDmeDagA->GetTransform();
+	CDmeTransform *pDmeTransformB = pDmeDagB->GetTransform();
+
+	if ( pDmeTransformA && pDmeTransformB )
+	{
+		matrix3x4a_t mA;
+		pDmeTransformA->GetTransform( mA );
+
+		matrix3x4a_t mB;
+		pDmeTransformB->GetTransform( mB );
+
+		if ( !MatricesAreEqual( mA, mB ) )
+		{
+			AssertMsg( 0, "Matrix mismatch" );
+			return false;
+		}
+	}
+	else if ( pDmeTransformA || pDmeTransformB )
+	{
+		AssertMsg( 0, "One DmeTransform NULL, the other isn't: %s 0x%p vs %s 0x%p \n", pDmeDagA->GetName(), pDmeTransformA, pDmeDagB->GetName(), pDmeTransformB );
+		return false;
+	}
+
+	// Compare shapes, if they exist
+	CDmeShape *pDmeShapeA = pDmeDagA->GetShape();
+	CDmeShape *pDmeShapeB = pDmeDagB->GetShape();
+
+	if ( pDmeShapeA && pDmeShapeB )
+	{
+		if ( pDmeShapeA->GetType() != pDmeShapeB->GetType() )
+		{
+			AssertMsg( 0, "Shape type mismatch: %s vs %s\n", pDmeShapeA->GetTypeString(), pDmeShapeB->GetTypeString() );
+			return false;
+		}
+
+		if ( pDmeShapeA->IsA( CDmeMesh::GetStaticTypeSymbol() ) )
+		{
+			if ( !CompareDmeMeshes( CastElement< CDmeMesh >( pDmeShapeA ), CastElement< CDmeMesh >( pDmeShapeB ) ) )
+			{
+				AssertMsg( 0, "Mesh Mismatch: %s vs %s\n", pDmeShapeA->GetName(), pDmeShapeB->GetName() );
+				return false;
+			}
+		}
+	}
+	else if ( pDmeShapeA || pDmeShapeB )
+	{
+		AssertMsg( 0, "One Shape NULL, the other isn't: 0x%p vs 0x%p\n", pDmeShapeA, pDmeShapeB );
+		return false;
+	}
+
+	// Child count don't match, bad
+	const int nChildCountA = pDmeDagA->GetChildCount();
+	const int nChildCountB = pDmeDagB->GetChildCount();
+
+	if ( nChildCountA != nChildCountB )
+		return false;
+
+	// Compare their children
+	for ( int i = 0; i < nChildCountA; ++i )
+	{
+		if ( !CompareDmeDag_R( pDmeDagA->GetChild( i ), pDmeDagB->GetChild( i ) ) )
+			return false;
+	}
+
+	return true;
+}
+
+
+//-----------------------------------------------------------------------------
+// temp function for validation of code changes, used by CompareDmeDag_R
+//-----------------------------------------------------------------------------
+static void ResolveDmeDagHierarchy_R( CDmeDag *pDmeDag )
+{
+	if ( !pDmeDag )
+		return;
+
+	pDmeDag->Resolve();
+	CDmeShape *pDmeShape = pDmeDag->GetShape();
+
+	if ( pDmeShape )
+	{
+		pDmeShape->Resolve();
+
+		CDmeMesh *pDmeMesh = CastElement< CDmeMesh >( pDmeShape );
+		if ( pDmeMesh )
+		{
+			pDmeMesh->Resolve();
+			for ( int i = 0; i < pDmeMesh->BaseStateCount(); ++i )
+			{
+				CDmeVertexData *pDmeVertexData = pDmeMesh->GetBaseState( i );
+				if ( pDmeVertexData )
+				{
+					pDmeVertexData->Resolve();
+				}
+			}
+		}
+	}
+
+	for ( int i = 0; i < pDmeDag->GetChildCount(); ++i )
+	{
+		ResolveDmeDagHierarchy_R( pDmeDag->GetChild( i ) );
+	}
+}
+#endif // 0
+
+

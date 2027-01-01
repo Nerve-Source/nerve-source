@@ -933,7 +933,7 @@ Vector Rotate( const Quaternion &rotation, const Vector &pivot, const Vector &va
 
 	// Construct the transform matrix for the delta rotation
 	matrix3x4_t xform;
-	AngleMatrix( deltaRotation, xform );
+	AngleMatrix( RadianEuler( deltaRotation ), xform );
 
 	// Apply the pivot offset to the rotation matrix
 	matrix3x4_t temp = xform;
@@ -5178,14 +5178,57 @@ static void SpewEvents( CUtlRBTree< LayerEvent_t< T > > &events )
 	{
 		LayerEvent_t< T > *pEvent = &events[ idx ];
 		Msg( "Event %u layer %i at time %i type %s\n",
-			(unsigned)idx, pEvent->m_nLayer, pEvent->m_Time, pEvent->m_Type == LayerEvent_t< T >::LE_START ? "start" : "end" );
+			(unsigned)idx, pEvent->m_nLayer, pEvent->m_Time.GetTenthsOfMS(), pEvent->m_Type == LayerEvent_t< T >::LE_START ? "start" : "end" );
 	}
 }
 
 template< class T >
-static void SpewKey( const T& val )
+static void SpewKey( const T& )
+{
+	// Used for all non-specialized types below.
+	Msg( "GenericType" );
+}
+
+template<>
+static void SpewKey<float>( const float& val )
 {
 	Msg( "%f", val );
+}
+
+template<>
+static void SpewKey<int>( const int& val )
+{
+	Msg( "%d", val );
+}
+
+template<>
+static void SpewKey<Vector2D>( const Vector2D& val )
+{
+	Msg( "%f,%f", val.x, val.y );
+}
+
+template<>
+static void SpewKey<Vector4D>( const Vector4D& val )
+{
+	Msg( "%f,%f,%f,%f", val.x, val.y, val.z, val.w );
+}
+
+template<>
+static void SpewKey<DmeTime_t>( const DmeTime_t& val )
+{
+	Msg( "%d", val.GetTenthsOfMS() );
+}
+
+template<>
+static void SpewKey<bool>( const bool& val )
+{
+	Msg( "%s", val ? "true" : "false" );
+}
+
+template<>
+static void SpewKey<Color>( const Color& val )
+{
+	Msg( "%08x", val.GetRawColor() );
 }
 
 template< >
@@ -5200,11 +5243,17 @@ static void SpewKey( const Quaternion& val )
 	Msg( "[%f %f %f %f]", val.x, val.y, val.z, val.w );
 }
 
+template< >
+static void SpewKey( const QAngle& val )
+{
+	Msg( "[%f %f %f]", val.x, val.y, val.z );
+}
+
 template< class T >
 static void SpewFlattenedKey( CDmeTypedLogLayer< T > *pLogLayer, ActiveLayer_t< T > *pActiveLayer, DmeTime_t t, const T& val )
 {
 	Msg( "Layer %d:  adding key at time %d [%d -> %d], value ", 
-		pActiveLayer->priority, t.GetTenthsOfMS(), pActiveLayer->firstTime, pActiveLayer->lastTime );
+		pActiveLayer->priority, t.GetTenthsOfMS(), pActiveLayer->firstTime.GetTenthsOfMS(), pActiveLayer->lastTime.GetTenthsOfMS() );
 	SpewKey( val );
 	Msg( "\n" );
 }
@@ -5274,7 +5323,7 @@ static void AddDiscontinitySample( CDmeTypedLogLayer< T > *pTargetLayer, CDmeTyp
 	{
 		if ( pSpewLabel )
 		{
-			Msg( "Adding %s helper key at %d value ", pSpewLabel, tKeyTime );
+			Msg( "Adding %s helper key at %d value ", pSpewLabel, tKeyTime.GetTenthsOfMS() );
 			SpewKey( val );
 			Msg( " [curvetype %s]\n", Interpolator_NameForCurveType( pLog->GetDefaultCurveType(), false ) );
 		}
@@ -5284,7 +5333,7 @@ static void AddDiscontinitySample( CDmeTypedLogLayer< T > *pTargetLayer, CDmeTyp
 	{
 		if ( pSpewLabel )
 		{
-			Msg( "Adding %s helper key at %d value ", pSpewLabel, tKeyTime );
+			Msg( "Adding %s helper key at %d value ", pSpewLabel, tKeyTime.GetTenthsOfMS() );
 			SpewKey( val );
 			Msg( "\n" );
 		}
@@ -5680,7 +5729,7 @@ void ComputeTransform( const T &position, const Quaternion &rotation, matrix3x4_
 template <>
 void ComputeTransform( const Vector &position, const Quaternion &rotation,  matrix3x4_t &transformMatrix )
 {
-	AngleMatrix( rotation, position, transformMatrix );
+	AngleMatrix( RadianEuler( rotation ), position, transformMatrix );
 }
 
 
@@ -6038,7 +6087,7 @@ void CLogFalloffBlend< T >::StampKey( CDmeTypedLogLayer<T>* pWriteLayer, DmeTime
 
 				// Compute the scaled rotation matrix using the transform pivot
 				matrix3x4_t xform;
-				AngleMatrix( scaledRotation, xform );
+				AngleMatrix( RadianEuler( scaledRotation ), xform );
 
 				matrix3x4_t m1, m2;
 				AngleMatrix( vec3_angle, transformParams.m_Pivot, m1 );
