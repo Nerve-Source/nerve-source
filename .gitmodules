@@ -1,6 +1,3 @@
-[submodule "thirdparty/half"]
-	path = thirdparty/half
-	url = https://github.com/Nerve-Source/nerve-half.git
 [submodule "thirdparty/compressonator"]
 	path = thirdparty/compressonator
 	url = https://github.com/Nerve-Source/nerve-compressonator.git
@@ -25,6 +22,3 @@
 [submodule "thirdparty/box3d"]
 	path = thirdparty/box3d
 	url = https://github.com/erincatto/box3d.git
-[submodule "thirdparty/SDL_mixer"]
-	path = thirdparty/SDL_mixer
-	url = https://github.com/Nerve-Source/nerve-SDL_mixer.git
