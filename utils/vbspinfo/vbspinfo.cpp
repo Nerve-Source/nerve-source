@@ -405,10 +405,17 @@ void PrintCommandLine( int argc, char **argv )
 	Warning( "\n\n" );
 }
 
+/// [samuelfzormeister]: clang is pedantic about the entrypoint functions.
+#if COMPILER_GCC || COMPILER_CLANG
+int main (int argc, char **argv)
+#else
 void main (int argc, char **argv)
+#endif
 {
 	// Install an exception handler.
+#if PLATFORM_WINDOWS
 	SetupDefaultToolsMinidumpHandler();
+#endif
 
 	int			i;
 	char		source[1024];
@@ -525,8 +532,13 @@ void main (int argc, char **argv)
 			OpenBSPFile(source);
 
 			// If the filename doesn't have a path, prepend with the current directory
+#if PLATFORM_WINDOWS
 			char fullbspname[MAX_PATH];
 			_fullpath( fullbspname, source, sizeof( fullbspname ) );
+#else
+			char *fullbspname = NULL;
+			fullbspname = realpath(source, NULL);
+#endif
 
 			for ( int extract = 0; extract < HEADER_LUMPS; extract++ )
 			{
@@ -540,7 +552,11 @@ void main (int argc, char **argv)
 			CloseBSPFile();
 
 			printf ("Finished extraction.\n" );
+#if COMPILER_GCC || COMPILER_CLANG
+			return 0;
+#else
 			return;
+#endif
 		}
 
 
