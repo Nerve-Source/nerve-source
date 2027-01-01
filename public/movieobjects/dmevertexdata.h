@@ -51,6 +51,7 @@ public:
 		FIELD_MORPH_SPEED,		// Used to author morph speeds
 		FIELD_WRINKLE,			// Used to author morphed wrinklemaps
 		FIELD_WEIGHT,			// Weight is just the different between the base position and the delta position
+		FIELD_CLOTH_ENABLE,
 		STANDARD_FIELD_COUNT,
 	};
 
@@ -136,6 +137,8 @@ public:
 
 	// Do we have skinning data?
 	bool HasSkinningData() const;
+	// Do we have cloth_enable data? 
+	bool HasClothData();
 	
 	// Do we need tangent data? (Utility method for applications to know if they should call ComputeDefaultTangentData)
 	bool NeedsTangentData() const;

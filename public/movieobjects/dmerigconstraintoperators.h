@@ -343,6 +343,9 @@ public:
 	// Set the world up vector in the space of the provided dag node and update the offset 
 	void SetUpVector( const Vector &upVector, bool bPreserveOffset, const CDmeDag *pUpSpaceTarget );
 
+	// Set the type of up vector, from CConstraintBones::AimConstraintUpType_t
+	void SetUpType( int nUpType );
+
 private:
 
 	// Calculate the orientation needed to make a transform with the specified forward vector
@@ -357,6 +360,7 @@ private:
 	CDmaVar< Quaternion >			m_AimOffset;
 	CDmaVar< Vector >				m_UpVector;
 	CDmaElement< const CDmeDag >	m_UpSpaceTarget;
+	CDmaVar< int >					m_UpType;			// One of CConstraintBones::AimConstraintUpType_t
 };
 
 

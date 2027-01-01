@@ -12,11 +12,14 @@
 #endif
 
 #include "tier1/utlstack.h"
+#include "tier1/utlstringtoken.h"
 #include "movieobjects/dmejoint.h"
 #include "movieobjects/dmetransformlist.h"
+#include "movieobjects/dmeaxissystem.h"
 
 
 class CDmeDrawSettings;
+class CDmeMesh;
 
 //-----------------------------------------------------------------------------
 // A class representing a skeletal model
@@ -44,9 +47,13 @@ public:
 	// Determines joint index of a given a joint
 	int GetJointIndex( CDmeDag *pJoint ) const;
 	int GetJointIndex( const char *pJointName ) const;
+	int GetJointIndex( CUtlStringToken nJointNameHash ) const;
 
 	// Captures the current joint transforms into a base state
 	void CaptureJointsToBaseState( const char *pBaseStateName );
+
+	// Sets the joint transforms to the values in the specified base state, if it exists
+	void PushBaseStateToJoints( const char *pBaseStateName );
 
 	// Finds a base state by name, returns NULL if not found
 	CDmeTransformList *FindBaseState( const char *pBaseStateName );
@@ -57,7 +64,10 @@ public:
 	// NOTE: See comment for m_upAxis attribute below
 
 	// Set if Z is the up axis of the model
-	void ZUp( bool bYUp );
+	// Set to true if the data under the DmeModel is AS_VALVE_ENGINE space( Up: Z, Fwd: X, Left: Y )
+	// Set to false if the data under the DmeModel is AS_MAYA_YUP space ( Up: Y, Fwd: Z, Left: X )
+	// See SetAxisSystem() for anything other than AS_VALVE_ENGINE or AS_MAYA_YUP
+	void ZUp( bool bZUp );
 
 	// Returns true if the DmeModel is Z Up.
 	bool IsZUp() const;
@@ -82,6 +92,30 @@ public:
 	// Reskin all meshes under the DmeModel
 	void ReskinMeshes( const int *pJointTransformIndexRemap );
 
+	// Sets the DmeAxisSystem, no reorientation is done, see ConvertToAxisSystem
+	bool SetAxisSystem( CDmeAxisSystem::PredefinedAxisSystem ePredefAxisSystem );
+	bool SetAxisSystem( CDmeAxisSystem::Axis_t eUpAxis, CDmeAxisSystem::ForwardParity_t eForwardParity, CDmeAxisSystem::CoordSys_t eCoordSys = CDmeAxisSystem::AS_RIGHT_HANDED );
+
+	// Sets the DmeAxisSystem and reorients all of the data under the DmeModel
+	// as necessary to change from the current DmeAxisSystem to the specified DmeAxisSystem
+	// Currently private, will be made public soon, upAxis is still authoritative
+	bool ConvertToAxisSystem( CDmeAxisSystem::PredefinedAxisSystem ePredefAxisSystem );
+	bool ConvertToAxisSystem( CDmeAxisSystem::Axis_t eUpAxis, CDmeAxisSystem::ForwardParity_t eForwardParity, CDmeAxisSystem::CoordSys_t eCoordSys = CDmeAxisSystem::AS_RIGHT_HANDED );
+
+	// Returns the matrix to convert data from the current axisSystem to the specified axisSystem
+	bool GetConversionMatrix( matrix3x4a_t &mConversion, CDmeAxisSystem::PredefinedAxisSystem eToPredefinedAxisSystem );
+
+	// Freeze child meshes, pushes transform into vertices of mesh, used to be part of Reorient
+	void FreezeChildMeshes();
+
+	// TransformScene
+	void TransformScene( const Vector &vScale = Vector( 1.0f, 1.0f, 1.0f ), const Vector &vTranslate = vec3_origin, const DegreeEuler &eRotation = DegreeEuler( 0.0f, 0.0f, 0.0f ), float flEps = 1.0e-4 );
+
+	void ScaleScene( const Vector &vScale );
+
+	// Updates all base states by adding missing joints
+	void UpdateBaseStates();
+
 private:
 	// Reskin meshes based on bone collapse
 	void ReskinMeshes( CDmeDag *pDag, const int *pJointTransformIndexRemap );
@@ -92,6 +126,14 @@ private:
 	// Removes all children from this joint, moving shapes to be 
 	void RemoveAllChildren( CDmeDag *pDag, CDmeDag *pSubtreeRoot, const matrix3x4_t &jointToSubtreeRoot );
 	void RemoveAllChildren( CDmeDag *pSubtreeRoot );
+
+	// Helper functions for ReorientToEngineSpace() and ReorientToDCCToolSpace()
+	static void GetReorientData( matrix3x4_t &m, Quaternion &q, bool bMakeZUp );
+	static void ReorientDmeAnimation( CDmeDag *pDmeDag, const matrix3x4_t &mOrient, const Quaternion &qOrient );
+	static void ReorientDmeTransform( CDmeTransform *pDmeTransform, const matrix3x4_t &mOrient, const Quaternion &qOrient );
+	static void ReorientDmeModelChildren( CDmeModel *pDmeModel, const matrix3x4_t &mOrient, const Quaternion &qOrient );
+	static void ReorientChildDmeMeshes_R( CDmeDag *pDmeDag );
+	static void ReorientDmeMesh( CDmeMesh *pDmeMesh, matrix3x4_t absMat );
 
 protected:
 	// The order in which the joint transform names appear in this list
@@ -130,6 +172,11 @@ protected:
 	//          Engine           Z       X       Y    $origin 0 0 0 0
 	//-----------------------------------------------------------------------------
 	CDmaString m_UpAxis;
+	
+	CDmaElement< CDmeAxisSystem > m_eAxisSystem;
+
+	CDmaElement< CDmeModel > m_eModel;
+	CDmaElement< CDmeModel > m_eSkeleton;
 
 private:
 	enum SetupBoneRetval_t
@@ -157,6 +204,7 @@ private:
 
 	friend class CDmeMesh;
 	friend bool SetMeshFromSkeleton( CDmeMesh *pDmeMesh );	// dmx edit function - to do skin weights
+
 };
 
 
