@@ -1,5 +1,5 @@
 #######################################################################
-#  COPYRIGHT (C) 2026 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
+#  COPYRIGHT (C) 2026-2027 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
 #
 #  Redistribution and use in source and binary forms, with or without modification, 
 #  are permitted provided that the following conditions are met:
@@ -26,7 +26,11 @@ add_subdirectory(bsppack)
 add_subdirectory(bzip2)
 add_subdirectory(jpeglib)
 add_subdirectory(lzma)
+add_subdirectory(shadercompile)             # DO NOT ADD TO PROJECT game YET.
+add_subdirectory(shadercompile_launcher)
 add_subdirectory(vbsp)
 add_subdirectory(vmpi)
 add_subdirectory(vrad)
+add_subdirectory(vrad_launcher)
 add_subdirectory(vvis)
+add_subdirectory(vvis_launcher)

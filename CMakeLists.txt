@@ -1,5 +1,5 @@
 #######################################################################
-#  COPYRIGHT (C) 2026 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
+#  COPYRIGHT (C) 2026-2027 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
 #
 #  Redistribution and use in source and binary forms, with or without modification, 
 #  are permitted provided that the following conditions are met:
@@ -152,9 +152,6 @@ add_subdirectory(vpklib EXCLUDE_FROM_ALL)
 add_subdirectory(vscript EXCLUDE_FROM_ALL)
 add_subdirectory(vstdlib EXCLUDE_FROM_ALL)
 add_subdirectory(vtf EXCLUDE_FROM_ALL)
-
-# TODO: make this nice for nerve.
-#include(thirdparty/libbinkdec/binkdec.cmake)
 
 foreach(project IN LISTS NERVE_ENABLE_PROJECTS)
   include(cmake/projects/${project}.cmake)
