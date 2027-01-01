@@ -8,6 +8,8 @@ Nerve aims to provide the following:
 3. The clean up of the Portal 2 code leak.
 4. The removal of pre-compiled blobs.
 
+Nerve Source implements code snippets from quite frankly too many places. Affectionately, this Source engine has been called 'Portal Strike: Global Offensive Fortress 2' while in development internally. This is because we've had to lift code from TF2 and CS:GO's engines in order to lessen the need to reimplement everything.
+
 ## How To Build
 
 ### Build Customisation
