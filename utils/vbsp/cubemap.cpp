@@ -84,10 +84,25 @@ inline bool SideHasCubemapAndWasntManuallyReferenced( int iSide )
 	return s_aCubemapSideData[iSide].bHasEnvMapInMaterial && !s_aCubemapSideData[iSide].bManuallyPickedByAnEnvCubemap;
 }
 
+///
+/// [samuelfzormeister]: Parallax Corrected Cubemaps as per VDC wiki.
+///						 See: https://developer.valvesoftware.com/wiki/Parallax_Corrected_Cubemaps
+///
 
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+char *g_pParallaxObbStrs[MAX_MAP_CUBEMAPSAMPLES];
+#endif
+
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+void Cubemap_InsertSample( const Vector& origin, int size, char *pParallaxObbStr = ""  )
+#else
 void Cubemap_InsertSample( const Vector& origin, int size )
+#endif
 {
 	dcubemapsample_t *pSample = &g_CubemapSamples[g_nCubemapSamples];
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+	g_pParallaxObbStrs[g_nCubemapSamples] = pParallaxObbStr;
+#endif
 	pSample->origin[0] = ( int )origin[0];	
 	pSample->origin[1] = ( int )origin[1];	
 	pSample->origin[2] = ( int )origin[2];	
@@ -328,7 +343,11 @@ static void GeneratePatchedName( const char *pMaterialName, const PatchInfo_t &i
 //-----------------------------------------------------------------------------
 // Patches the $envmap for a material and all its dependents, returns true if any patching happened
 //-----------------------------------------------------------------------------
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, const PatchInfo_t &info, const char *pCubemapTexture, const char *pParallaxObbMatrix = "" )
+#else
 static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, const PatchInfo_t &info, const char *pCubemapTexture )
+#endif
 {
 	// Do *NOT* patch the material if there is an $envmap specified and it's not 'env_cubemap'
 
@@ -346,7 +365,11 @@ static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, cons
 	const char *pDependentMaterial = FindDependentMaterial( pMaterialName, &pDependentMaterialVar );
 	if ( pDependentMaterial )
 	{
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+		bDependentMaterialPatched = PatchEnvmapForMaterialAndDependents( pDependentMaterial, info, pCubemapTexture, pParallaxObbMatrix );
+#else
 		bDependentMaterialPatched = PatchEnvmapForMaterialAndDependents( pDependentMaterial, info, pCubemapTexture );
+#endif
 	}
 
 	// If we have neither to patch, we're done
@@ -357,7 +380,11 @@ static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, cons
 	char pPatchedMaterialName[1024];
 	GeneratePatchedName( pMaterialName, info, true, pPatchedMaterialName, 1024 );
 
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+	MaterialPatchInfo_t pPatchInfo[6];
+#else
 	MaterialPatchInfo_t pPatchInfo[2];
+#endif
 	int nPatchCount = 0;
 	if ( bShouldPatchEnvCubemap )
 	{
@@ -366,6 +393,28 @@ static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, cons
 		pPatchInfo[nPatchCount].m_pValue = pCubemapTexture;
 		++nPatchCount;
 	}
+
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+	// Parallax cubemap matrix
+	CUtlVector<char *> matRowList;
+	if ( pParallaxObbMatrix[0] != '\0' )
+	{
+		V_SplitString( pParallaxObbMatrix, ";", matRowList );
+	
+		pPatchInfo[nPatchCount].m_pKey = "$envMapParallaxOBB1";
+		pPatchInfo[nPatchCount].m_pValue = matRowList[0];
+		++nPatchCount;
+		pPatchInfo[nPatchCount].m_pKey = "$envMapParallaxOBB2";
+		pPatchInfo[nPatchCount].m_pValue = matRowList[1];
+		++nPatchCount;
+		pPatchInfo[nPatchCount].m_pKey = "$envMapParallaxOBB3";
+		pPatchInfo[nPatchCount].m_pValue = matRowList[2];
+		++nPatchCount;
+		pPatchInfo[nPatchCount].m_pKey = "$envMapOrigin";
+		pPatchInfo[nPatchCount].m_pValue = matRowList[3];
+		++nPatchCount;
+	}
+#endif
 
 	char pDependentPatchedMaterialName[1024];
 	if ( bDependentMaterialPatched )
@@ -378,7 +427,16 @@ static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, cons
 		++nPatchCount;
 	}
 
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+	CreateMaterialPatch( pMaterialName, pPatchedMaterialName, nPatchCount, pPatchInfo, PATCH_INSERT );
+#else
 	CreateMaterialPatch( pMaterialName, pPatchedMaterialName, nPatchCount, pPatchInfo, PATCH_REPLACE );
+#endif
+
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+	// Clean up parallax stuff
+	matRowList.PurgeAndDeleteElements();
+#endif
 
 	return true;
 }
@@ -397,7 +455,7 @@ static bool PatchEnvmapForMaterialAndDependents( const char *pMaterialName, cons
 // default (skybox) cubemap into this file so the cubemap doesn't have the pink checkerboard at
 // runtime before they run buildcubemaps.
 //-----------------------------------------------------------------------------
-static int Cubemap_CreateTexInfo( int originalTexInfo, int origin[3] )
+static int Cubemap_CreateTexInfo( int originalTexInfo, int origin[3], int cubemapIndex )
 {
 	// Don't make cubemap tex infos for nodes
 	if ( originalTexInfo == TEXINFO_NODE )
@@ -438,10 +496,24 @@ static int Cubemap_CreateTexInfo( int originalTexInfo, int origin[3] )
 		char pTextureName[1024];
 		GeneratePatchedName( "c", info, false, pTextureName, 1024 );
 
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+		// Append origin info if this cubemap has a parallax OBB
+		char originAppendedString[1024] = "";
+		if ( g_pParallaxObbStrs[cubemapIndex][0] != '\0' )
+		{
+			Q_snprintf( originAppendedString, 1024, "%s;[%d %d %d]", g_pParallaxObbStrs[cubemapIndex], origin[0], origin[1], origin[2] );
+		}
+#endif
+
 		// Hook the texture into the material and all dependent materials
 		// but if no hooking was necessary, exit out
+#if NERVE_ENABLE_PARALLAX_CUBEMAPS
+		if ( !PatchEnvmapForMaterialAndDependents( pMaterialName, info, pTextureName, originAppendedString  ) )
+			return originalTexInfo;
+#else
 		if ( !PatchEnvmapForMaterialAndDependents( pMaterialName, info, pTextureName ) )
 			return originalTexInfo;
+#endif
 		
 		// Store off the name of the cubemap that we need to create since we successfully patched
 		char pFileName[1024];
@@ -530,7 +602,7 @@ void Cubemap_FixupBrushSidesMaterials( void )
 			}
 #endif
 			
-			pSide->texinfo = Cubemap_CreateTexInfo( pSide->texinfo, g_CubemapSamples[cubemapID].origin );
+			pSide->texinfo = Cubemap_CreateTexInfo( pSide->texinfo, g_CubemapSamples[cubemapID].origin, cubemapID );
 			if ( pSide->pMapDisp )
 			{
 				pSide->pMapDisp->face.texinfo = pSide->texinfo;
@@ -746,7 +818,7 @@ void Cubemap_AttachDefaultCubemapToSpecularSides( void )
 			Assert( pSide->texinfo == pSide->pMapDisp->face.texinfo );
 		}
 #endif				
-		pSide->texinfo = Cubemap_CreateTexInfo( pSide->texinfo, g_CubemapSamples[iCubemap].origin );
+		pSide->texinfo = Cubemap_CreateTexInfo( pSide->texinfo, g_CubemapSamples[iCubemap].origin, iCubemap );
 		if ( pSide->pMapDisp )
 		{
 			pSide->pMapDisp->face.texinfo = pSide->texinfo;

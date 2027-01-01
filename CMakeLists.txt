@@ -87,6 +87,9 @@ if (NOT NERVE_ENABLE_SDL2)
   set(NERVE_ENABLE_SDL2 NO)
 endif()
 
+# [samuelfzormeister]: Enables Parallax Corrected Cubemaps in vBSP and Source maps.
+option(NERVE_ENABLE_PARALLAX_CUBEMAPS OFF)
+
 # get this out of the way
 add_subdirectory(thirdparty)
 
