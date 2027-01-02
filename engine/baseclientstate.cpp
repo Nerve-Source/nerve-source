@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose:  baseclientstate.cpp: implementation of the CBaseClientState class.
 //
@@ -499,7 +499,7 @@ bool CBaseClientState::PrepareSteamConnectResponse( uint64 unGSSteamID, bool bGS
 	netadr_t checkAdr = adr;
 	if ( adr.GetType() == NA_LOOPBACK || adr.IsLocalhost() )
 	{
-		checkAdr.SetIP( net_local_adr.addr_ntohl() );
+		checkAdr.SetIP( net_local_adr.GetIPHostByteOrder() );
 		if( checkAdr.GetPort() == 0 )
 		{
 			checkAdr.SetPort( NET_GetUDPPort( NS_SERVER ) );
@@ -524,7 +524,7 @@ bool CBaseClientState::PrepareSteamConnectResponse( uint64 unGSSteamID, bool bGS
 #ifndef DEDICATED
 	// now append the steam3 cookie
 	char steam3Cookie[ STEAM_KEYSIZE ];
-	int steam3CookieLen = Steam3Client().InitiateConnection( steam3Cookie, sizeof(steam3Cookie), checkAdr.GetIP(), checkAdr.GetPort(), unGSSteamID, bGSSecure );
+	int steam3CookieLen = Steam3Client().InitiateConnection( steam3Cookie, sizeof(steam3Cookie), checkAdr.GetIPHostByteOrder(), checkAdr.GetPort(), unGSSteamID, bGSSecure );
 	msg.WriteShort( steam3CookieLen );
 	if ( steam3CookieLen > 0 )
 		msg.WriteBytes( steam3Cookie, steam3CookieLen );
@@ -758,7 +758,7 @@ void CBaseClientState::Disconnect( bool bShowMainMenu )
 	netadr_t checkAdr = adr;
 	if ( adr.GetType() == NA_LOOPBACK || adr.IsLocalhost() )
 	{
-		checkAdr.SetIP( net_local_adr.addr_ntohl() );
+		checkAdr.SetIP( net_local_adr.GetIPHostByteOrder() );
 	}
 
 	if ( m_ListenServerSteamID != 0ull && m_Remote.Count() > 0 )
@@ -777,7 +777,7 @@ void CBaseClientState::Disconnect( bool bShowMainMenu )
 	else
 #else
 	{
-		Steam3Client().TerminateConnection( checkAdr.GetIP(), adr.GetPort() );
+		Steam3Client().TerminateConnection( checkAdr.GetIPHostByteOrder(), adr.GetPort() );
 	}
 #endif
 #endif
@@ -2316,7 +2316,7 @@ bool CBaseClientState::ShouldUseDirectConnectAddress( const CAddressList &list )
 	if ( realtime > m_DirectConnectLobby.m_flEndTime )
 		return false;
 	// No server IP?
-	if ( !m_DirectConnectLobby.m_adrRemote.GetIP() )
+	if ( !m_DirectConnectLobby.m_adrRemote.GetIPHostByteOrder() )
 		return false;
 	// Either joining unreserved server or same lobby ID
 	if ( m_DirectConnectLobby.m_unLobbyID != 0ull && m_DirectConnectLobby.m_unLobbyID != m_nServerReservationCookie )

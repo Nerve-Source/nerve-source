@@ -405,9 +405,9 @@ FileNameHandle_t CUtlFilenameSymbolTable::FindOrAddFileName( const char *pFileNa
 	// not found, lock and look again
 	FileNameHandleInternal_t handle;
 	m_lock.LockForWrite();
-	handle.path = m_StringPool.FindStringHandle( basepath );
-	handle.file = m_StringPool.FindStringHandle( filename );
-	if ( handle.path && handle.file )
+	handle.SetPath( m_PathStringPool.FindStringHandle( basepath ) );
+	handle.SetFile( m_FileStringPool.FindStringHandle( filename ) );
+	if ( handle.GetPath() && handle.GetFile() )
 	{
 		// found
 		m_lock.UnlockWrite();
@@ -415,8 +415,8 @@ FileNameHandle_t CUtlFilenameSymbolTable::FindOrAddFileName( const char *pFileNa
 	}
 
 	// safely add it
-	handle.path = m_StringPool.ReferenceStringHandle( basepath );
-	handle.file = m_StringPool.ReferenceStringHandle( filename );
+	handle.SetPath( m_PathStringPool.ReferenceStringHandle( basepath ) );
+	handle.SetFile( m_FileStringPool.ReferenceStringHandle( filename ) );
 	m_lock.UnlockWrite();
 
 	return *( FileNameHandle_t * )( &handle );
@@ -446,12 +446,12 @@ FileNameHandle_t CUtlFilenameSymbolTable::FindFileName( const char *pFileName )
 	FileNameHandleInternal_t handle;
 
 	m_lock.LockForRead();
-	handle.path = m_StringPool.FindStringHandle(basepath);
-	handle.file = m_StringPool.FindStringHandle(filename);
+	handle.SetPath( m_PathStringPool.FindStringHandle( basepath ) );
+	handle.SetFile( m_FileStringPool.FindStringHandle( filename ) );
 	m_lock.UnlockRead();
 
 
-	if ( ( handle.path == 0 )  || ( handle.file == 0 ) )
+	if ( ( handle.GetPath() == 0 )  || ( handle.GetFile() == 0 ) )
 		return NULL;
 
 	return *( FileNameHandle_t * )( &handle );
@@ -466,15 +466,15 @@ bool CUtlFilenameSymbolTable::String( const FileNameHandle_t& handle, char *buf,
 {
 	buf[ 0 ] = 0;
 
-	FileNameHandleInternal_t *internal = ( FileNameHandleInternal_t * )&handle;
-	if ( !internal )
+	FileNameHandleInternal_t *internalFileHandle = ( FileNameHandleInternal_t * )&handle;
+	if ( !internalFileHandle )
 	{
 		return false;
 	}
 
 	m_lock.LockForRead();
-	const char *path = m_StringPool.HandleToString(internal->path);
-	const char *fn = m_StringPool.HandleToString(internal->file);
+	const char *path = m_PathStringPool.HandleToString( internalFileHandle->GetPath() );
+	const char *fn = m_FileStringPool.HandleToString( internalFileHandle->GetFile() );
 	m_lock.UnlockRead();
 
 	if ( !path || !fn )
@@ -490,20 +490,23 @@ bool CUtlFilenameSymbolTable::String( const FileNameHandle_t& handle, char *buf,
 
 void CUtlFilenameSymbolTable::RemoveAll()
 {
-	m_StringPool.FreeAll();
+	m_PathStringPool.FreeAll();
+	m_FileStringPool.FreeAll();
 }
 
 void CUtlFilenameSymbolTable::SpewStrings()
 {
 	m_lock.LockForRead();
-	m_StringPool.SpewStrings();
+	m_PathStringPool.SpewStrings();
+	m_FileStringPool.SpewStrings();
 	m_lock.UnlockRead();
 }
 
 bool CUtlFilenameSymbolTable::SaveToBuffer( CUtlBuffer &buffer )
 {
 	m_lock.LockForRead();
-	bool bResult = m_StringPool.SaveToBuffer( buffer );
+	bool bResult = m_PathStringPool.SaveToBuffer( buffer );
+	bResult = bResult && m_FileStringPool.SaveToBuffer( buffer );
 	m_lock.UnlockRead();
 
 	return bResult;
@@ -512,7 +515,8 @@ bool CUtlFilenameSymbolTable::SaveToBuffer( CUtlBuffer &buffer )
 bool CUtlFilenameSymbolTable::RestoreFromBuffer( CUtlBuffer &buffer )
 {
 	m_lock.LockForWrite();
-	bool bResult = m_StringPool.RestoreFromBuffer( buffer );
+	bool bResult = m_PathStringPool.RestoreFromBuffer( buffer );
+	bResult = bResult && m_FileStringPool.RestoreFromBuffer( buffer );
 	m_lock.UnlockWrite();
 
 	return bResult;

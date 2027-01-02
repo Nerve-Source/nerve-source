@@ -1162,7 +1162,7 @@ void DoQuatInterpBone(
 
 		if (scale <= 0.001)  // EPSILON?
 		{
-			AngleMatrix( pProc->pTrigger( 0 )->quat, pProc->pTrigger( 0 )->pos, bonematrix );
+			AngleMatrix( RadianEuler(pProc->pTrigger( 0 )->quat), pProc->pTrigger( 0 )->pos, bonematrix );
 			ConcatTransforms ( bonetoworld.GetBone( pbones[ibone].parent ), bonematrix, bonetoworld.GetBoneForWrite( ibone ) );
 			return;
 		}
@@ -1290,7 +1290,7 @@ void DoAimAtBone(
 	// The aim and up data is relative to this bone, not the parent bone
 	matrix3x4a_t bonematrix;
 	matrix3x4a_t boneLocalToWorld;
-	AngleMatrix( pBones[iBone].quat, pProc->basepos, bonematrix );
+	AngleMatrix( RadianEuler(pBones[iBone].quat), pProc->basepos, bonematrix );
 	ConcatTransforms_Aligned( bonetoworld.GetBone( pProc->parent ), bonematrix, boneLocalToWorld );
 
 	Vector aimVector;
@@ -1412,7 +1412,7 @@ void DoTwistBones(
 	for ( int i = 0; i < pProc->m_nTargetCount; ++i )
 	{
 		const mstudiotwistbonetarget_t *pTwistTarget = pProc->pTarget( i );
-		AngleMatrix( pqTwists[i], pTwistTarget->m_vBaseTranslate, mTmp );
+		AngleMatrix( RadianEuler(pqTwists[i]), pTwistTarget->m_vBaseTranslate, mTmp );
 		ConcatTransforms_Aligned( mParentToWorld, mTmp, bonetoworld.GetBoneForWrite( pTwistTarget->m_nBone ) );
 	}
 }

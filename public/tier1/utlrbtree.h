@@ -16,7 +16,7 @@
 
 // This is a useful macro to iterate from start to end in order in a map
 #define FOR_EACH_UTLRBTREE( treeName, iteratorName ) \
-	for ( int iteratorName = treeName.FirstInorder(); iteratorName != treeName.InvalidIndex(); iteratorName = treeName.NextInorder( iteratorName ) )
+	for ( int iteratorName = treeName.FirstInorder(); (treeName).IsUtlRBTree && iteratorName != treeName.InvalidIndex(); iteratorName = treeName.NextInorder( iteratorName ) )
 
 
 //-----------------------------------------------------------------------------
@@ -32,6 +32,19 @@ public:
 };
 
 #define DefLessFunc( type ) CDefOps< type >::LessFunc
+
+//-------------------------------------
+
+template <typename T>
+class CDefLess
+{
+public:
+	CDefLess() {}
+	CDefLess( int i ) {}
+	inline bool operator()( const T &lhs, const T &rhs ) const { return ( lhs < rhs );	}
+	inline bool operator!() const { return false; }
+};
+
 
 //-------------------------------------
 
@@ -104,6 +117,17 @@ void SetDefLessFunc( RBTREE_T &RBTree )
 	RBTree.SetLessFunc( DefLessFunc( typename RBTREE_T::KeyType_t ) );
 }
 
+// For use with FindClosest
+// Move these to a common area if anyone else ever uses them
+enum CompareOperands_t
+{
+	k_EEqual = 0x1,
+	k_EGreaterThan = 0x2,
+	k_ELessThan = 0x4,
+	k_EGreaterThanOrEqualTo = k_EGreaterThan | k_EEqual,
+	k_ELessThanOrEqualTo = k_ELessThan | k_EEqual,
+};
+
 //-----------------------------------------------------------------------------
 // A red-black binary search tree
 //-----------------------------------------------------------------------------
@@ -131,6 +155,7 @@ public:
 	typedef T KeyType_t;
 	typedef T ElemType_t;
 	typedef I IndexType_t;
+	enum { IsUtlRBTree = true }; // Used to match this at compiletime 
 
 	// Less func typedef
 	// Returns true if the first parameter is "less" than the second
@@ -140,14 +165,12 @@ public:
 	// Left at growSize = 0, the memory will first allocate 1 element and double in size
 	// at each increment.
 	// LessFunc_t is required, but may be set after the constructor using SetLessFunc() below
-	CUtlRBTree( int growSize = 0, int initSize = 0, const LessFunc_t &lessfunc = 0 );
-	CUtlRBTree( const LessFunc_t &lessfunc );
+	explicit CUtlRBTree( int growSize = 0, int initSize = 0, const LessFunc_t &lessfunc = 0 );
+	explicit CUtlRBTree( const LessFunc_t &lessfunc );
 	~CUtlRBTree( );
 
 	void EnsureCapacity( int num );
 
-	// NOTE: CopyFrom is fast but dangerous! It just memcpy's all nodes - it does NOT run copy constructors, so
-	//       it is not a true deep copy (i.e 'T' must be POD for this to work - e.g CUtlString will not work).
 	void CopyFrom( const CUtlRBTree<T, I, L, M> &other );
 
 	// gets particular elements
@@ -209,6 +232,12 @@ public:
 
 	// Find method
 	I  Find( T const &search ) const;
+
+	// FindFirst method ( finds first inorder if there are duplicates )
+	I  FindFirst( T const &search ) const;
+
+	// First element >= key
+	I  FindClosest( T const &search, CompareOperands_t eFindCriteria ) const;
 
 	// Remove methods
 	void     RemoveAt( I i );
@@ -427,13 +456,15 @@ inline void CUtlRBTree<T, I, L, M>::CopyFrom( const CUtlRBTree<T, I, L, M> &othe
 
 template < class T, class I, typename L, class M >
 inline T &CUtlRBTree<T, I, L, M>::Element( I i )        
-{ 
+{
+	Assert( IsValidIndex( i ) );
 	return m_Elements[i].m_Data; 
 }
 
 template < class T, class I, typename L, class M >
 inline T const &CUtlRBTree<T, I, L, M>::Element( I i ) const  
 { 
+	Assert( IsValidIndex( i ) );
 	return m_Elements[i].m_Data; 
 }
 
@@ -493,19 +524,19 @@ inline	I  CUtlRBTree<T, I, L, M>::MaxElement() const
 template < class T, class I, typename L, class M >
 inline	I CUtlRBTree<T, I, L, M>::Parent( I i ) const      
 { 
-	return Links(i).m_Parent; 
+	return i != InvalidIndex() ? m_Elements[i].m_Parent : InvalidIndex();
 }
 
 template < class T, class I, typename L, class M >
 inline	I CUtlRBTree<T, I, L, M>::LeftChild( I i ) const   
 { 
-	return Links(i).m_Left; 
+	return i != InvalidIndex() ? m_Elements[i].m_Left : InvalidIndex();
 }
 
 template < class T, class I, typename L, class M >
 inline	I CUtlRBTree<T, I, L, M>::RightChild( I i ) const  
 { 
-	return Links(i).m_Right; 
+	return i != InvalidIndex() ? m_Elements[i].m_Right : InvalidIndex();
 }
 
 //-----------------------------------------------------------------------------
@@ -610,19 +641,22 @@ template < class T, class I, typename L, class M >
 inline typename CUtlRBTree<T, I, L, M>::Links_t const &CUtlRBTree<T, I, L, M>::Links( I i ) const 
 {
 	// Sentinel node, makes life easier
-	static Links_t s_Sentinel = 
+	static const Links_t s_Sentinel = 
 	{ 
-		InvalidIndex(), InvalidIndex(), InvalidIndex(), CUtlRBTree<T, I, L, M>::BLACK 
+		// Use M::INVALID_INDEX instead of InvalidIndex() so that this is
+		// a compile-time constant -- otherwise it is constructed on the first
+		// call!
+		M::INVALID_INDEX, M::INVALID_INDEX, M::INVALID_INDEX, CUtlRBTree<T, I, L, M>::BLACK
 	};
 
-	return (i != InvalidIndex()) ? *(Links_t*)&m_Elements[i] : *(Links_t*)&s_Sentinel;
+	return (i != InvalidIndex()) ? m_Elements[i] : s_Sentinel;
 }
 
 template < class T, class I, typename L, class M >
 inline typename CUtlRBTree<T, I, L, M>::Links_t &CUtlRBTree<T, I, L, M>::Links( I i )       
 { 
 	Assert(i != InvalidIndex()); 
-	return *(Links_t *)&m_Elements[i];
+	return m_Elements[i];
 }
 
 //-----------------------------------------------------------------------------
@@ -632,13 +666,13 @@ inline typename CUtlRBTree<T, I, L, M>::Links_t &CUtlRBTree<T, I, L, M>::Links( 
 template < class T, class I, typename L, class M >
 inline bool CUtlRBTree<T, I, L, M>::IsRed( I i ) const                
 { 
-	return (Links(i).m_Tag == RED); 
+	return Color( i ) == RED; 
 }
 
 template < class T, class I, typename L, class M >
 inline bool CUtlRBTree<T, I, L, M>::IsBlack( I i ) const             
 { 
-	return (Links(i).m_Tag == BLACK); 
+	return Color( i ) == BLACK; 
 }
 
 
@@ -649,7 +683,7 @@ inline bool CUtlRBTree<T, I, L, M>::IsBlack( I i ) const
 template < class T, class I, typename L, class M >
 inline typename CUtlRBTree<T, I, L, M>::NodeColor_t  CUtlRBTree<T, I, L, M>::Color( I i ) const            
 { 
-	return (NodeColor_t)Links(i).m_Tag; 
+	return (NodeColor_t)(i != InvalidIndex() ? m_Elements[i].m_Tag : BLACK); 
 }
 
 template < class T, class I, typename L, class M >
@@ -693,7 +727,7 @@ I  CUtlRBTree<T, I, L, M>::NewNode()
 	else
 	{
 		elem = m_FirstFree;
-		m_FirstFree = Links( m_FirstFree ).m_Right;
+		m_FirstFree = RightChild( m_FirstFree );
 	}
 
 #ifdef _DEBUG
@@ -1174,8 +1208,9 @@ template < class T, class I, typename L, class M >
 I CUtlRBTree<T, I, L, M>::FirstInorder() const
 {
 	I i = m_Root;
-	while (LeftChild(i) != InvalidIndex())
-		i = LeftChild(i);
+	I left;
+	while ((left = LeftChild(i)) != InvalidIndex())
+		i = left;
 	return i;
 }
 
@@ -1184,11 +1219,13 @@ I CUtlRBTree<T, I, L, M>::NextInorder( I i ) const
 {
 	Assert(IsValidIndex(i));
 
-	if (RightChild(i) != InvalidIndex())
+	I right;
+	if ((right = RightChild(i)) != InvalidIndex())
 	{
-		i = RightChild(i);
-		while (LeftChild(i) != InvalidIndex())
-			i = LeftChild(i);
+		i = right;
+		I left;
+		while ((left = LeftChild(i)) != InvalidIndex())
+			i = left;
 		return i;
 	}
 
@@ -1207,11 +1244,12 @@ I CUtlRBTree<T, I, L, M>::PrevInorder( I i ) const
 {
 	Assert(IsValidIndex(i));
 
-	if (LeftChild(i) != InvalidIndex())
+	I left, right;
+	if ((left = LeftChild(i)) != InvalidIndex())
 	{
-		i = LeftChild(i);
-		while (RightChild(i) != InvalidIndex())
-			i = RightChild(i);
+		i = left;
+		while ((right = RightChild(i)) != InvalidIndex())
+			i = right;
 		return i;
 	}
 
@@ -1229,8 +1267,9 @@ template < class T, class I, typename L, class M >
 I CUtlRBTree<T, I, L, M>::LastInorder() const
 {
 	I i = m_Root;
-	while (RightChild(i) != InvalidIndex())
-		i = RightChild(i);
+	I right;
+	while ((right = RightChild(i)) != InvalidIndex())
+		i = right;
 	return i;
 }
 
@@ -1243,11 +1282,12 @@ I CUtlRBTree<T, I, L, M>::FirstPreorder() const
 template < class T, class I, typename L, class M >
 I CUtlRBTree<T, I, L, M>::NextPreorder( I i ) const
 {
-	if (LeftChild(i) != InvalidIndex())
-		return LeftChild(i);
+	I left, right;
+	if ((left = LeftChild(i)) != InvalidIndex())
+		return left;
 
-	if (RightChild(i) != InvalidIndex())
-		return RightChild(i);
+	if ((right = RightChild(i)) != InvalidIndex())
+		return right;
 
 	I parent = Parent(i);
 	while( parent != InvalidIndex())
@@ -1273,11 +1313,12 @@ I CUtlRBTree<T, I, L, M>::LastPreorder() const
 	I i = m_Root;
 	while (1)
 	{
-		while (RightChild(i) != InvalidIndex())
-			i = RightChild(i);
+		I left, right;
+		while ((right = RightChild(i)) != InvalidIndex())
+			i = right;
 
-		if (LeftChild(i) != InvalidIndex())
-			i = LeftChild(i);
+		if ((left = LeftChild(i)) != InvalidIndex())
+			i = left;
 		else
 			break;
 	}
@@ -1290,8 +1331,9 @@ I CUtlRBTree<T, I, L, M>::FirstPostorder() const
 	I i = m_Root;
 	while (!IsLeaf(i))
 	{
-		if (LeftChild(i))
-			i = LeftChild(i);
+		I left;
+		if ((left = LeftChild(i)) != InvalidIndex())
+			i = left;
 		else
 			i = RightChild(i);
 	}
@@ -1314,8 +1356,9 @@ I CUtlRBTree<T, I, L, M>::NextPostorder( I i ) const
 	i = RightChild(parent);
 	while (!IsLeaf(i))
 	{
-		if (LeftChild(i))
-			i = LeftChild(i);
+		I left;
+		if ((left = LeftChild(i)) != InvalidIndex())
+			i = left;
 		else
 			i = RightChild(i);
 	}
@@ -1557,6 +1600,82 @@ I CUtlRBTree<T, I, L, M>::Find( T const &search ) const
 			break;
 	}
 	return current;
+}
+
+
+//-----------------------------------------------------------------------------
+// finds a the first node (inorder) with this key in the tree
+//-----------------------------------------------------------------------------
+template <class T, class I, typename L, class E>
+I CUtlRBTree<T, I, L, E>::FindFirst( T const &search ) const
+{
+	Assert( !!m_LessFunc );
+
+	I current = m_Root;
+	I best = InvalidIndex();
+	while ( current != InvalidIndex() )
+	{
+		if ( m_LessFunc( search, Element( current ) ) )
+			current = LeftChild( current );
+		else if ( m_LessFunc( Element( current ), search ) )
+			current = RightChild( current );
+		else
+		{
+			best = current;
+			current = LeftChild( current );
+		}
+	}
+	return best;
+}
+
+
+//-----------------------------------------------------------------------------
+// finds the closest node to the key supplied
+//-----------------------------------------------------------------------------
+template <class T, class I, typename L, class E>
+I CUtlRBTree<T, I, L, E>::FindClosest( T const &search, CompareOperands_t eFindCriteria ) const
+{
+	Assert( !!m_LessFunc );
+	Assert( ( eFindCriteria & ( k_EGreaterThan | k_ELessThan ) ) ^ ( k_EGreaterThan | k_ELessThan ) );
+
+	I current = m_Root;
+	I best = InvalidIndex();
+
+	while ( current != InvalidIndex() )
+	{
+		if ( m_LessFunc( search, Element( current ) ) )
+		{
+			// current node is > key
+			if ( eFindCriteria & k_EGreaterThan )
+				best = current;
+			current = LeftChild( current );
+		}
+		else if ( m_LessFunc( Element( current ), search ) )
+		{
+			// current node is < key
+			if ( eFindCriteria & k_ELessThan )
+				best = current;
+			current = RightChild( current );
+		}
+		else
+		{
+			// exact match
+			if ( eFindCriteria & k_EEqual )
+			{
+				best = current;
+				break;
+			}
+			else if ( eFindCriteria & k_EGreaterThan )
+			{
+				current = RightChild( current );
+			}
+			else if ( eFindCriteria & k_ELessThan )
+			{
+				current = LeftChild( current );
+			}
+		}
+	}
+	return best;
 }
 
 

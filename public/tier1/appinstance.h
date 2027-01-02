@@ -52,7 +52,7 @@ class CSingleAppInstance
 		static bool CheckForRunningInstance( tchar* InstanceName );
 
 		bool	IsUniqueInstance()	{ return m_isUniqueInstance; }
-		HANDLE	GetHandle()			{ return (HANDLE)m_hMutex; }
+		HANDLE	GetHandle()			{ return reinterpret_cast< HANDLE >( (intp) m_hMutex ); }
 
 	private:
 		CSingleAppInstance();		// Hidden for a reason.  You must specify the instance name

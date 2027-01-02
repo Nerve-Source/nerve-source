@@ -54,15 +54,12 @@ $Project "Datamodel"
 
 	$Folder	"external"
 	{
-		$File	"$SRCDIR\Public\tier0\basetypes.h"
-		$File	"$SRCDIR\Public\commonmacros.h"
+		$File	"$SRCDIR\public\tier0\basetypes.h"
 		$File	"$SRCDIR\public\tier0\dbg.h"
 		$File	"$SRCDIR\public\tier0\fasttimer.h"
-		$File	"$SRCDIR\public\appframework\IAppSystem.h"
-		$File	"$SRCDIR\Public\interface.h"
+		$File	"$SRCDIR\public\appframework\iappsystem.h"
 		$File	"$SRCDIR\public\tier0\platform.h"
-		$File	"$SRCDIR\public\protected_things.h"
-		$File	"$SRCDIR\Public\string_t.h"
+		$File	"$SRCDIR\public\string_t.h"
 	}
 
 	$Folder	"Interface"

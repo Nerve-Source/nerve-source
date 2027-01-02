@@ -70,7 +70,6 @@ add_library(movieobjects STATIC
     dmerigconstraintoperators.cpp
     dmerighandle.cpp
     dmeselection.cpp
-    dmeshader.cpp
     dmeshape.cpp
     dmesound.cpp
     dmetestmesh.cpp
@@ -90,7 +89,6 @@ add_library(movieobjects STATIC
     dmobjserializer.cpp
     exportfacialanimation.cpp
     movieobjects_interfaces.cpp
-    timeutils.cpp
 
     ${NERVE_PUBLICROOT}/collisionutils.cpp
     ${NERVE_PUBLICROOT}/phonemeconverter.cpp

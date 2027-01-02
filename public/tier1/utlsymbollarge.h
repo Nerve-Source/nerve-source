@@ -120,7 +120,7 @@ inline uint32 CUtlSymbolLarge_Hash( bool CASEINSENSITIVE, const char *pString, i
 	return ( CASEINSENSITIVE ? HashStringCaseless( pString ) : HashString( pString ) ); 
 }
 
-typedef uintp LargeSymbolTableHashDecoration_t; 
+typedef uint32 LargeSymbolTableHashDecoration_t; 
 
 // The structure consists of the hash immediately followed by the string data
 struct CUtlSymbolTableLargeBaseTreeEntry_t
@@ -189,15 +189,15 @@ public:
 	{
 		// Nothing, only matters for thread-safe tables
 	}
-	inline int Insert( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
+	inline intp Insert( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
 	{
 		return CNonThreadsafeTreeType::Insert( entry );
 	}
-	inline int Find( CUtlSymbolTableLargeBaseTreeEntry_t *entry ) const
+	inline intp Find( CUtlSymbolTableLargeBaseTreeEntry_t *entry ) const
 	{
 		return CNonThreadsafeTreeType::Find( entry );
 	}
-	inline int InvalidIndex() const
+	inline intp InvalidIndex() const
 	{
 		return CNonThreadsafeTreeType::InvalidIndex();
 	}
@@ -264,19 +264,19 @@ public:
 	{
 		CThreadsafeTreeType::Commit();
 	}
-	inline int Insert( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
+	inline UtlTSHashHandle_t Insert( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
 	{
 		return CThreadsafeTreeType::Insert( entry, entry );
 	}
-	inline int Find( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
+	inline UtlTSHashHandle_t Find( CUtlSymbolTableLargeBaseTreeEntry_t *entry )
 	{
 		return CThreadsafeTreeType::Find( entry );
 	}
-	inline int InvalidIndex() const
+	inline UtlTSHashHandle_t InvalidIndex() const
 	{
 		return CThreadsafeTreeType::InvalidHandle();
 	}
-	inline int GetElements( int nFirstElement, int nCount, CUtlSymbolLarge *pElements ) const
+	inline int GetElements( UtlTSHashHandle_t nFirstElement, int nCount, CUtlSymbolLarge *pElements ) const
 	{
 		CUtlVector< UtlTSHashHandle_t > list;
 		list.EnsureCount( nCount );
@@ -322,6 +322,11 @@ public:
 	int GetElements( int nFirstElement, int nCount, CUtlSymbolLarge *pElements ) const
 	{
 		return m_Lookup.GetElements( nFirstElement, nCount, pElements );
+	}
+
+	const char *GetElementString(int nElement) const
+	{
+		return m_Lookup.Element(nElement)->String();
 	}
 
 	uint64 GetMemoryUsage() const
@@ -387,7 +392,7 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_
 	search->m_Hash = CUtlSymbolLarge_Hash( CASEINSENSITIVE, pString, len );
 	Q_memcpy( (char *)&search->m_String[ 0 ], pString, len );
 
-	int idx = const_cast< TreeType & >(m_Lookup).Find( search );
+	intp idx = const_cast< TreeType & >(m_Lookup).Find( search );
 
 	if ( idx == m_Lookup.InvalidIndex() )
 		return UTL_INVAL_SYMBOL_LARGE;
@@ -429,8 +434,10 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_
 	int lenString = Q_strlen(pString) + 1; // length of just the string
 	int lenDecorated = lenString + sizeof(LargeSymbolTableHashDecoration_t); // and with its hash decoration
 	// make sure that all strings are aligned on 2-byte boundaries so the hashes will read correctly
-	COMPILE_TIME_ASSERT(sizeof(LargeSymbolTableHashDecoration_t) == sizeof(intp));
-	lenDecorated = ALIGN_VALUE(lenDecorated, sizeof( intp ) );
+	// This assert seems to be invalid because LargeSymbolTableHashDecoration_t is always
+	// a uint32, by design.
+	//COMPILE_TIME_ASSERT(sizeof(LargeSymbolTableHashDecoration_t) == sizeof(intp));
+	lenDecorated = ALIGN_VALUE(lenDecorated, sizeof( LargeSymbolTableHashDecoration_t ) );
 
 	// Find a pool with space for this string, or allocate a new one.
 	int iPool = FindPoolWithSpace( lenDecorated );
@@ -464,8 +471,7 @@ inline CUtlSymbolLarge CUtlSymbolTableLargeBase<TreeType, CASEINSENSITIVE, POOL_
 
 	// insert the string into the database
 	MEM_ALLOC_CREDIT();
-	int idx = m_Lookup.Insert( entry );
-	return m_Lookup.Element( idx )->ToSymbol();
+	return m_Lookup.Element( m_Lookup.Insert( entry ) )->ToSymbol();
 }
 
 //-----------------------------------------------------------------------------

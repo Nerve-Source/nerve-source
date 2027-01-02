@@ -21,16 +21,22 @@ struct Cholesky3x3_t
 	float m_10, m_20, m_21; // these are off-diagonals used in compuations
 	float m_inv00, m_inv11, m_inv22; // these are reciprocals of diagonals used in all computations
 public:
-	// initializes this decomposition
+	/// @group Construction and initialization {
 	Cholesky3x3_t( const matrix3x4_t &m )
 	{
 		Init( m );
+	}
+	Cholesky3x3_t( float a00, float a10, float a11, float a20, float a21, float a22 )
+	{
+		Init( a00, a10, a11, a20, a21, a22 );
 	}
 	bool Init( float a00, float a10, float a11, float a20, float a21, float a22 );
 	bool Init( const matrix3x4_t &m )
 	{
 		return Init( m[0][0], m[1][0], m[1][1], m[2][0], m[2][1], m[2][2] );
 	}
+
+	//@}
 
 	void FillLeft( matrix3x4_t & l );
 	void FillRight( matrix3x4_t & r );
@@ -50,8 +56,9 @@ public:
 };
 
 //
-// solve this equation: M*(x,1)=(0,0,0,1) where M is 3x4 matrix and x is the unknown 3-vector that's returned
-// uses cholesky decomposition 3x3 , so assumes 3x3 part of M is symmetrical positive definite
+/// Solve this equation: M*(x,1)=(0,0,0,1) where M is 3x4 matrix and x is the unknown 3-vector
+/// that's returned uses cholesky decomposition 3x3 , so assumes 3x3 part of M is symmetrical
+/// positive definite
 //
 inline Vector CholeskySolve( const matrix3x4_t &m )
 {

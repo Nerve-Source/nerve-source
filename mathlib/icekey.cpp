@@ -4,7 +4,7 @@
 
 #if !defined(_STATIC_LINKED) || defined(_SHARED_LIB)
 
-#include "mathlib/icekey.h"
+#include "mathlib/IceKey.H"
 #include "tier1/strtools.h"
 
 // NOTE: This has to be the last file included!

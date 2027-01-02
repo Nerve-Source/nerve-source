@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -8,6 +8,7 @@
 //===========================================================================//
 
 
+#include "convar.h"
 #include "quakedef.h"						 
 #include "zone.h"
 #include "demo.h"
@@ -187,7 +188,7 @@ void Cbuf_Clear( ECommandTarget_t eTarget )
 void Cbuf_AddText( ECommandTarget_t eTarget, const char *pText, int nTickDelay )
 {
 	LOCK_COMMAND_BUFFER();
-	if ( !s_CommandBuffer[ eTarget ].AddText( pText, nTickDelay ) )
+	if ( !s_CommandBuffer[ eTarget ].AddText( pText, kCommandSrcUserInput, nTickDelay ) )
 	{
 		ConMsg( "Cbuf_AddText: buffer overflow\n" );
 	}
@@ -286,9 +287,10 @@ void Cbuf_Execute()
 		// but since HL2 doesn't, we're going to spoof the command time to simply
 		// be the the number of times Cbuf_Execute is called.
 		s_CommandBuffer[ i ].BeginProcessingCommands( 1 );
-		while ( s_CommandBuffer[ i ].DequeueNextCommand( ) )
+		CCommand dequeuedCommand;
+		while ( s_CommandBuffer[ i ].DequeueNextCommand( &dequeuedCommand ) )
 		{
-			Cbuf_ExecuteCommand( (ECommandTarget_t)i, s_CommandBuffer[ i ].GetCommand(), src_command );
+			Cbuf_ExecuteCommand( (ECommandTarget_t)i, dequeuedCommand, kCommandSrcUserInput );
 		}
 		s_CommandBuffer[ i ].EndProcessingCommands( );
 	}
@@ -564,9 +566,10 @@ void _Cmd_Exec_f( const CCommand &args, bool bOnlyIfExists )
 		// Execute all commands provoked by the current line read from the file
 		while ( rCommandBuffer.GetNextCommandHandle() != hCommand )
 		{
-			if( rCommandBuffer.DequeueNextCommand( ) )
+			CCommand command;
+			if( rCommandBuffer.DequeueNextCommand( &command ) )
 			{
-				Cbuf_ExecuteCommand( eTarget, rCommandBuffer.GetCommand(), src_command );
+				Cbuf_ExecuteCommand( eTarget, command, kCommandSrcUserInput );
 			}
 			else
 			{
@@ -866,7 +869,7 @@ const ConCommandBase *Cmd_ExecuteCommand( ECommandTarget_t eTarget, const CComma
 		{
 			bool isServerCommand = ( pCommand->IsFlagSet( FCVAR_GAMEDLL ) && 
 									// Typed at console
-									cmd_source == src_command &&
+									cmd_source == kCommandSrcUserInput &&
 									// Not HLDS
 									!sv.IsDedicated() );
 
@@ -964,7 +967,7 @@ const ConCommandBase *Cmd_ExecuteCommand( ECommandTarget_t eTarget, const CComma
 
 #ifndef DEDICATED
 	// forward the command line to the server, so the entity DLL can parse it
-	if ( cmd_source == src_command )
+	if ( cmd_source == kCommandSrcUserInput )
 	{
 #ifndef DEDICATED
 		if ( GetBaseLocalClient().IsConnected() )

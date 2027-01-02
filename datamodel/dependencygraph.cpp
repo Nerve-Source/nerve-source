@@ -10,6 +10,7 @@
 #include "mathlib/mathlib.h" // for swap
 
 #include "datamodel/dmattribute.h"
+#include "datamodel/dmattributevar.h"
 
 #include "tier1/mempool.h"
 
@@ -66,8 +67,8 @@ bool HashEntryCompareFunc( CAttributeNode *const& lhs, CAttributeNode *const& rh
 
 uint HashEntryKeyFunc( CAttributeNode *const& keyinfo )
 {
-	uint i = (uint)keyinfo->m_attribute;
-	return i >> 2; // since memory is allocated on a 4-byte (at least!) boundary
+	uintp i = (uintp)keyinfo->m_attribute;
+	return uint( i >> 2 ); // since memory is allocated on a 4-byte (at least!) boundary
 }
 
 //-----------------------------------------------------------------------------
@@ -332,5 +333,5 @@ CAttributeNode *CDependencyGraph::FindAttrNode( CDmAttribute *pAttr )
 void CDependencyGraph::DBG_PrintOperator( const char *pIndent, IDmeOperator *pOp )
 {
 	CDmElement *pElement = dynamic_cast< CDmElement* >( pOp );
-	Msg( "%s%s <%s> {\n", pIndent, pElement->GetName(), pElement->GetType() );
+	Msg( "%s%s <%s> {\n", pIndent, pElement->GetName(), pElement->GetType().String() );
 }

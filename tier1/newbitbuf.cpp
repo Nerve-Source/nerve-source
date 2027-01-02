@@ -116,8 +116,8 @@ void CBitWrite::WriteLongLong(int64 val)
 	// Insert the two DWORDS according to network endian
 	const short endianIndex = 0x0100;
 	byte *idx = (byte*)&endianIndex;
-	WriteUBitLong(pLongs[*idx++], sizeof(long) << 3);
-	WriteUBitLong(pLongs[*idx], sizeof(long) << 3);
+	WriteUBitLong(pLongs[*idx++], sizeof(int32) << 3);
+	WriteUBitLong(pLongs[*idx], sizeof(int32) << 3);
 }
 
 bool CBitWrite::WriteBits(const void *pInData, int nBits)
@@ -485,9 +485,9 @@ bool CBitRead::ReadString( char *pStr, int maxLen, bool bLine, int *pOutNumChars
 	return !IsOverflowed() && !bTooSmall;
 }
 
-bool CBitRead::ReadWString( wchar_t *pStr, int maxLen, bool bLine, int *pOutNumChars )
+bool CBitRead::ReadWString( OUT_Z_CAP(maxLenInChars) wchar_t *pStr, int maxLenInChars, bool bLine, int *pOutNumChars )
 {
-	Assert( maxLen != 0 );
+	Assert( maxLenInChars != 0 );
 
 	bool bTooSmall = false;
 	int iChar = 0;
@@ -499,7 +499,7 @@ bool CBitRead::ReadWString( wchar_t *pStr, int maxLen, bool bLine, int *pOutNumC
 		else if ( bLine && val == L'\n' )
 			break;
 
-		if ( iChar < (maxLen-1) )
+		if ( iChar < (maxLenInChars-1) )
 		{
 			pStr[iChar] = val;
 			++iChar;
@@ -511,7 +511,7 @@ bool CBitRead::ReadWString( wchar_t *pStr, int maxLen, bool bLine, int *pOutNumC
 	}
 
 	// Make sure it's null-terminated.
-	Assert( iChar < maxLen );
+	Assert( iChar < maxLenInChars );
 	pStr[iChar] = 0;
 
 	if ( pOutNumChars )
@@ -545,9 +545,60 @@ int64 CBitRead::ReadLongLong( void )
 	// Read the two DWORDs according to network endian
 	const short endianIndex = 0x0100;
 	byte *idx = (byte*)&endianIndex;
-	pLongs[*idx++] = ReadUBitLong(sizeof(long) << 3);
-	pLongs[*idx] = ReadUBitLong(sizeof(long) << 3);
+	pLongs[*idx++] = ReadUBitLong(sizeof(int32) << 3);
+	pLongs[*idx] = ReadUBitLong(sizeof(int32) << 3);
 	return retval;
+}
+
+// Read 1-5 bytes in order to extract a 32-bit unsigned value from the
+// stream. 7 data bits are extracted from each byte with the 8th bit used
+// to indicate whether the loop should continue.
+// This allows variable size numbers to be stored with tolerable
+// efficiency. Numbers sizes that can be stored for various numbers of
+// encoded bits are:
+//  8-bits: 0-127
+// 16-bits: 128-16383
+// 24-bits: 16384-2097151
+// 32-bits: 2097152-268435455
+// 40-bits: 268435456-0xFFFFFFFF
+uint32 CBitRead::ReadVarInt32()
+{
+	uint32 result = 0;
+	int count = 0;
+	uint32 b;
+
+	do 
+	{
+		if ( count == bitbuf::kMaxVarint32Bytes ) 
+		{
+			return result;
+		}
+		b = ReadUBitLong( 8 );
+		result |= (b & 0x7F) << (7 * count);
+		++count;
+	} while (b & 0x80);
+
+	return result;
+}
+
+uint64 CBitRead::ReadVarInt64()
+{
+	uint64 result = 0;
+	int count = 0;
+	uint64 b;
+
+	do 
+	{
+		if ( count == bitbuf::kMaxVarintBytes ) 
+		{
+			return result;
+		}
+		b = ReadUBitLong( 8 );
+		result |= static_cast<uint64>(b & 0x7F) << (7 * count);
+		++count;
+	} while (b & 0x80);
+
+	return result;
 }
 
 void CBitRead::ReadBits(void *pOutData, int nBits)
@@ -570,8 +621,8 @@ void CBitRead::ReadBits(void *pOutData, int nBits)
 		// read dwords
 		while ( nBitsLeft >= 32 )
 		{
-			*((unsigned long*)pOut) = ReadUBitLong(32);
-			pOut += sizeof(unsigned long);
+			*((uint32*)pOut) = ReadUBitLong(32);
+			pOut += sizeof(uint32);
 			nBitsLeft -= 32;
 		}
 	}
@@ -886,8 +937,8 @@ float TestBitBufferWriter( void *buffer, int bufsize, int seed, int numtests, bo
 		{
 		case kBBTF_ULONG:
 			{
-				int bits = RandomInt( 0, ( sizeof( unsigned long ) << 3 ) - 1 );
-				unsigned long n = (unsigned long)RandomInt( 0, 0x7fff );
+				int bits = RandomInt( 0, ( sizeof( uint32 ) << 3 ) - 1 );
+				uint32 n = (uint32)RandomInt( 0, 0x7fff );
 				if ( bits )
 				{
 					n &= (1 << bits) - 1;
@@ -917,8 +968,8 @@ float TestBitBufferWriter( void *buffer, int bufsize, int seed, int numtests, bo
 
 		case kBBTF_SLONG:
 			{
-				int bits = RandomInt( 2, sizeof( long ) << 3 );
-				long n = (long)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
+				int bits = RandomInt( 2, sizeof( int32 ) << 3 );
+				int32 n = (int32)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
 				if ( RandomInt( 0, 1 ) < 1 )
 				{
 					n = -n;
@@ -1027,8 +1078,8 @@ float TestBitBufferReader( void *buffer, int bufsize, int seed, int numtests, bo
 		{
 		case kBBTF_ULONG:
 			{
-				int bits = RandomInt( 0, ( sizeof( unsigned long ) << 3 ) - 1 );
-				unsigned long n = (unsigned long)RandomInt( 0, 0x7fff );
+				int bits = RandomInt( 0, ( sizeof( uint32 ) << 3 ) - 1 );
+				uint32 n = (uint32)RandomInt( 0, 0x7fff );
 				if ( bits )
 				{
 					n &= (1 << bits) - 1;
@@ -1038,7 +1089,7 @@ float TestBitBufferReader( void *buffer, int bufsize, int seed, int numtests, bo
 					bits = 32;
 				}
 
-				unsigned long v = reader.ReadUBitLong( bits );
+				uint32 v = reader.ReadUBitLong( bits );
 
 				if (log) printf("\t%3d: read ULONG: %u, %d bits, GOT: %u\n", i, n, bits, v );
 				if ( v != n )
@@ -1079,14 +1130,14 @@ float TestBitBufferReader( void *buffer, int bufsize, int seed, int numtests, bo
 
 		case kBBTF_SLONG:
 			{
-				int bits = RandomInt( 2, sizeof( long ) << 3 );
-				long n = (long)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
+				int bits = RandomInt( 2, sizeof( int32 ) << 3 );
+				int32 n = (int32)RandomInt( 0, 0x7fff ) & ( ( 1 << ( bits - 1 ) ) - 1 );
 				if ( RandomInt( 0, 1 ) < 1 )
 				{
 					n = -n;
 				}
 
-				long v = reader.ReadSBitLong( bits );
+				int32 v = reader.ReadSBitLong( bits );
 				if (log) printf("\t%3d: read SLONG: %d, %d bits, GOT: %d\n", i, n, bits, v );
 				if ( v != n )
 				{

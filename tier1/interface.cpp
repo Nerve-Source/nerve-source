@@ -194,15 +194,14 @@ struct ThreadedLoadLibaryContext_t
 static HMODULE InternalLoadLibrary( const char *pName )
 {
 #if defined(_X360)
-	return LoadLibrary( pName );
+	HMODULE result = LoadLibrary( pName );
+	if (result == NULL)
+	{
+		Warning( "Failed to load library %s: %d\n", pName, GetLastError() );
+	}
+	return result;
 #else
-	DWORD flags;
-#if defined (_WIN64)
-	flags = LOAD_LIBRARY_SEARCH_DEFAULT_DIRS;
-#else
-	flags = LOAD_WITH_ALTERED_SEARCH_PATH;
-#endif
-	return LoadLibraryEx( pName, NULL, flags );
+	return LoadLibraryEx( pName, NULL, LOAD_WITH_ALTERED_SEARCH_PATH );
 #endif
 }
 uintp ThreadedLoadLibraryFunc( void *pParam )
@@ -390,36 +389,6 @@ static void DebugKernelMemoryObjectName( char *pszNameBuffer )
 }
 #endif
 
-/// [samuelfzormeister]: helper function
-static const char *Sys_GetPlatformName( void )
-{
-#if PLATFORM_WINDOWS
-	#if defined (_WIN64)
-		return "win64";
-	#else
-		return NULL;
-	#endif
-#elif PLATFORM_LINUX
-	#if defined (PLATFORM_ARM64)
-		return "linuxarm64";
-	#elif defined (__x86_64__)
-		return "linux64";
-	#elif defined (__i386__)
-		return "linux32";
-	#endif
-#elif PLATFORM_OSX
-	#if defined (PLATFORM_ARM64)
-		return "osxarm64";
-	#elif defined (__x86_64__)
-		return "osx64";
-	#elif defined (__i386__)
-		return "osx32";
-	#endif
-#else
-	#error "tier1: Platform Name unimplemented!"
-#endif
-}
-
 //-----------------------------------------------------------------------------
 // Purpose: Loads a DLL/component from disk and returns a handle to it
 // Input  : *pModuleName - filename of the component
@@ -431,7 +400,6 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 	// file in the depot (MFP) or a filesystem GetLocalCopy() call must be made
 	// prior to the call to this routine.
 	HMODULE hDLL = NULL;
-	const char *pPlatformName = Sys_GetPlatformName();
 
 	char alteredFilename[ MAX_PATH ];
 	if ( IsPS3() )
@@ -454,19 +422,10 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		// full path wasn't passed in, using the current working dir
 		char szAbsoluteModuleName[1024];
 #if defined( _PS3 ) 
-		// getcwd not supported on ps3; use PRX PATCH path if patched
-		if ( g_pPS3PathInfo->IsPatched() )
-		{
-			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s",
-				g_pPS3PathInfo->GamePatchBasePath(), pModuleName );
-			hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
-		}
-		if ( !hDLL ) // use base PRX path
-		{
-			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s",
-				g_pPS3PathInfo->PrxPath(), pModuleName );
-			hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
-		}
+		// getcwd not supported on ps3; use PRX path instead (TODO: fallback to DISK path too)
+		Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s",
+			g_pPS3PathInfo->PrxPath(), pModuleName );
+		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
 #else // !_PS3
 		char szCwd[1024];
 		_getcwd( szCwd, sizeof( szCwd ) );
@@ -487,22 +446,12 @@ CSysModule *Sys_LoadModule( const char *pModuleName )
 		if ( strstr( pModuleName, "bin/") == pModuleName || ( szCwd[ cCwd - 1 ] == 'n'  && szCwd[ cCwd - 2 ] == 'i' && szCwd[ cCwd - 3 ] == 'b' )  )
 		{
 			// don't make bin/bin path
-			if (pPlatformName) {
-				/// [samuelfzormeister]: FIXME, this could be broken!
-				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s/%s", szCwd, pPlatformName, pModuleName );
-			} else {
-				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s", szCwd, pModuleName );
-			}
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/%s", szCwd, pModuleName );
 		}
 		else
 		{
-			if (pPlatformName) {
-				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s/%s", szCwd, pPlatformName, pModuleName );
-			} else {
-				Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
-			}
+			Q_snprintf( szAbsoluteModuleName, sizeof(szAbsoluteModuleName), "%s/bin/%s", szCwd, pModuleName );
 		}
-		Warning( "Attempting to load module at: %s \n", szAbsoluteModuleName );
 		hDLL = Sys_LoadLibrary( szAbsoluteModuleName );
 #endif // _PS3
 	}
@@ -613,7 +562,7 @@ void Sys_UnloadModule( CSysModule *pModule )
 	PS3_PrxUnload( ( ( PS3_PrxLoadParametersBase_t *)pModule )->sysPrxId );
 	delete ( PS3_PrxLoadParametersBase_t *)pModule;
 #elif defined( POSIX )
-	dlclose((void *)hDLL);
+//$$$$$$ mikesart: for testing with valgrind don't unload so...	dlclose((void *)hDLL);
 #endif
 }
 

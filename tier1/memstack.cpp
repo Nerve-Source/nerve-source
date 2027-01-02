@@ -37,22 +37,31 @@ MEMALLOC_DEFINE_EXTERNAL_TRACKING(CMemoryStack);
 
 //-----------------------------------------------------------------------------
 
+void PrintStatus( void* p )
+{
+	CMemoryStack* pMemoryStack = (CMemoryStack*)p;
+
+	pMemoryStack->PrintContents();
+}
+
 CMemoryStack::CMemoryStack()
- : 	m_pBase( NULL ),
-	m_pNextAlloc( NULL ),
-	m_pAllocLimit( NULL ),
-	m_pCommitLimit( NULL ),
-	m_alignment( 16 ),
+ : 	m_pNextAlloc( NULL )
+	, m_pCommitLimit( NULL )
+	, m_pAllocLimit( NULL )
+	, m_pHighestAllocLimit( NULL )
+	, m_pBase( NULL )
+	, m_bRegisteredAllocation( false )
+ 	, m_maxSize( 0 )
+	, m_alignment( 16 )
 #ifdef MEMSTACK_VIRTUAL_MEMORY_AVAILABLE
- 	m_commitSize( 0 ),
-	m_minCommit( 0 ),
+ 	, m_commitIncrement( 0 )
+	, m_minCommit( 0 )
 	#ifdef _PS3
-		m_pVirtualMemorySection( NULL ),
+		, m_pVirtualMemorySection( NULL )
 	#endif
 #endif
- 	m_maxSize( 0 ),
-	m_bRegisteredAllocation( false )
 {
+	AddMemoryInfoCallback( this );
 	m_pszAllocOwner = strdup( "CMemoryStack unattributed" );
 }
 	
@@ -62,12 +71,14 @@ CMemoryStack::~CMemoryStack()
 {
 	if ( m_pBase )
 		Term();
+
+	RemoveMemoryInfoCallback( this );
 	free( m_pszAllocOwner );
 }
 
 //-------------------------------------
 
-bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned commitSize, unsigned initialCommit, unsigned alignment )
+bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned commitIncrement, unsigned initialCommit, unsigned alignment )
 {
 	Assert( !m_pBase );
 
@@ -90,9 +101,9 @@ bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned c
 		commitSize = PS3_PAGE_SIZE;
 #endif
 
-	if ( commitSize != 0 )
+	if ( commitIncrement != 0 )
 	{
-		m_commitSize = commitSize;
+		m_commitIncrement = commitIncrement;
 	}
 
 	unsigned pageSize;
@@ -108,18 +119,18 @@ bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned c
 	pageSize = sysInfo.dwPageSize;
 #endif
 
-	if ( m_commitSize == 0 )
+	if ( m_commitIncrement == 0 )
 	{
-		m_commitSize = pageSize;
+		m_commitIncrement = pageSize;
 	}
 	else
 	{
-		m_commitSize = AlignValue( m_commitSize, pageSize );
+		m_commitIncrement = AlignValue( m_commitIncrement, pageSize );
 	}
 
-	m_maxSize = AlignValue( m_maxSize, m_commitSize );
+	m_maxSize = AlignValue( m_maxSize, m_commitIncrement );
 	
-	Assert( m_maxSize % pageSize == 0 && m_commitSize % pageSize == 0 && m_commitSize <= m_maxSize );
+	Assert( m_maxSize % pageSize == 0 && m_commitIncrement % pageSize == 0 && m_commitIncrement <= m_maxSize );
 
 #ifdef _WIN32
 	m_pBase = (unsigned char *)VirtualAlloc( NULL, m_maxSize, VA_RESERVE_FLAGS, PAGE_NOACCESS );
@@ -147,7 +158,7 @@ bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned c
 
 	if ( initialCommit )
 	{
-		initialCommit = AlignValue( initialCommit, m_commitSize );
+		initialCommit = AlignValue( initialCommit, m_commitIncrement );
 		Assert( initialCommit <= m_maxSize );
 		bool bInitialCommitSucceeded = false;
 #ifdef _WIN32
@@ -174,6 +185,8 @@ bool CMemoryStack::Init( const char *pszAllocOwner, unsigned maxSize, unsigned c
 	m_pCommitLimit = m_pBase + m_maxSize;
 #endif
 
+	m_pHighestAllocLimit = m_pNextAlloc;
+
 	m_pAllocLimit = m_pBase + m_maxSize;
 
 	return ( m_pBase != NULL );
@@ -186,7 +199,7 @@ bool CMemoryStack::InitPhysical( const char *pszAllocOwner, uint size, uint nBas
 {
 	m_bPhysical = true;
 
-	m_maxSize = m_commitSize = size;
+	m_maxSize = m_commitIncrement = size;
 	m_alignment = AlignValue( alignment, 4 );
 
 	SetAllocOwner( pszAllocOwner );
@@ -213,6 +226,7 @@ bool CMemoryStack::InitPhysical( const char *pszAllocOwner, uint size, uint nBas
 	m_pNextAlloc = m_pBase;
 	m_pCommitLimit = m_pBase + m_maxSize;
 	m_pAllocLimit = m_pBase + m_maxSize;
+	m_pHighestAllocLimit = m_pNextAlloc;
 
 	RegisterAllocation();
 	return ( m_pBase != NULL );
@@ -253,7 +267,12 @@ void CMemoryStack::Term()
 #else
 		MemAlloc_FreeAligned( m_pBase );
 #endif
-		m_pCommitLimit = m_pBase = NULL;
+		m_pBase = NULL;
+		// Zero these variables to avoid getting misleading mem_dump
+		// results when m_pBase is NULL.
+		m_pNextAlloc = NULL;
+		m_pCommitLimit = NULL;
+		m_pHighestAllocLimit = NULL;
 		m_maxSize = 0;
 		RegisterDeallocation(true);
 	}
@@ -261,7 +280,7 @@ void CMemoryStack::Term()
 
 //-------------------------------------
 
-int CMemoryStack::GetSize()
+int CMemoryStack::GetSize() const
 { 
 	if ( m_bPhysical )
 		return m_maxSize;
@@ -284,11 +303,14 @@ bool CMemoryStack::CommitTo( byte *pNextAlloc ) RESTRICT
 	}
 
 #ifdef MEMSTACK_VIRTUAL_MEMORY_AVAILABLE
-	unsigned char *	pNewCommitLimit = AlignValue( pNextAlloc, m_commitSize );
-	unsigned 		commitSize 		= pNewCommitLimit - m_pCommitLimit;
+	unsigned char *	pNewCommitLimit = AlignValue( pNextAlloc, m_commitIncrement );
+	ptrdiff_t commitIncrement 		= pNewCommitLimit - m_pCommitLimit;
 	
-	if( m_pCommitLimit + commitSize > m_pAllocLimit )
+	if( m_pCommitLimit + commitIncrement > m_pAllocLimit )
 	{
+#if !defined( NO_MALLOC_OVERRIDE )
+		g_pMemAlloc->OutOfMemory( commitIncrement );
+#endif
 		return false;
 	}
 
@@ -297,18 +319,19 @@ bool CMemoryStack::CommitTo( byte *pNextAlloc ) RESTRICT
 		RegisterDeallocation(false);
 		bool bAllocationSucceeded = false;
 #ifdef _WIN32
-		bAllocationSucceeded = !!VirtualAlloc( m_pCommitLimit, commitSize, VA_COMMIT_FLAGS, PAGE_READWRITE );
+		bAllocationSucceeded = !!VirtualAlloc( m_pCommitLimit, commitIncrement, VA_COMMIT_FLAGS, PAGE_READWRITE );
 #else
-		bAllocationSucceeded = m_pVirtualMemorySection->CommitPages( m_pCommitLimit, commitSize );
+		bAllocationSucceeded = m_pVirtualMemorySection->CommitPages( m_pCommitLimit, commitIncrement );
 #endif
 		if ( !bAllocationSucceeded )
 		{
 #if !defined( NO_MALLOC_OVERRIDE )
-			g_pMemAlloc->OutOfMemory( commitSize );
+			g_pMemAlloc->OutOfMemory( commitIncrement );
 #endif
 			return false;
 		}
 		m_pCommitLimit = pNewCommitLimit;
+
 		RegisterAllocation();
 	}
 	else if ( pNewCommitLimit < m_pCommitLimit )
@@ -316,17 +339,17 @@ bool CMemoryStack::CommitTo( byte *pNextAlloc ) RESTRICT
 		if  ( m_pNextAlloc > pNewCommitLimit )
 		{
 			Warning( "ATTEMPTED TO DECOMMIT OWNED MEMORY STACK SPACE\n" );
-			pNewCommitLimit = AlignValue( m_pNextAlloc, m_commitSize );
+			pNewCommitLimit = AlignValue( m_pNextAlloc, m_commitIncrement );
 		}
 
 		if ( pNewCommitLimit < m_pCommitLimit )
 		{
 			RegisterDeallocation(false);
-			unsigned decommitSize = m_pCommitLimit - pNewCommitLimit;
+			ptrdiff_t decommitIncrement = m_pCommitLimit - pNewCommitLimit;
 #ifdef _WIN32
-			VirtualFree( pNewCommitLimit, decommitSize, MEM_DECOMMIT );
+			VirtualFree( pNewCommitLimit, decommitIncrement, MEM_DECOMMIT );
 #else
-			m_pVirtualMemorySection->DecommitPages( pNewCommitLimit, decommitSize );
+			m_pVirtualMemorySection->DecommitPages( pNewCommitLimit, decommitIncrement );
 #endif
 			m_pCommitLimit = pNewCommitLimit;
 			RegisterAllocation();
@@ -426,12 +449,56 @@ void CMemoryStack::Access( void **ppRegion, unsigned *pBytes )
 	*pBytes = ( m_pNextAlloc - m_pBase);
 }
 
+const char* CMemoryStack::GetMemoryName() const
+{
+	return m_pszAllocOwner;
+}
+
+size_t CMemoryStack::GetAllocatedBytes() const
+{
+	return GetUsed();
+}
+
+size_t CMemoryStack::GetCommittedBytes() const
+{
+	return GetSize();
+}
+
+size_t CMemoryStack::GetReservedBytes() const
+{
+	return GetMaxSize();
+}
+
+size_t CMemoryStack::GetHighestBytes() const
+{
+	size_t highest = m_pHighestAllocLimit - m_pBase;
+	return highest;
+}
+
 //-------------------------------------
 
-void CMemoryStack::PrintContents()
+void CMemoryStack::PrintContents() const
 {
-	Msg( "Total used memory:      %d\n", GetUsed() );
-	Msg( "Total committed memory: %d\n", GetSize() );
+	size_t highest = m_pHighestAllocLimit - m_pBase;
+#ifdef PLATFORM_WINDOWS_PC
+	MEMORY_BASIC_INFORMATION info;
+	char moduleName[260];
+	strcpy( moduleName, "unknown module" );
+	// Because this code is statically linked into each DLL, this function and the PrintStatus
+	// function will be in the DLL that constructed the CMemoryStack object. We can then
+	// retrieve the DLL name to give slightly more verbose memory dumps.
+	if ( VirtualQuery( &PrintStatus, &info, sizeof( info ) ) == sizeof( info ) )
+	{
+		GetModuleFileName( (HMODULE) info.AllocationBase, moduleName, _countof( moduleName ) );
+		moduleName[ _countof( moduleName )-1 ] = 0;
+	}
+	Msg( "CMemoryStack %s in %s\n", m_pszAllocOwner, moduleName );
+#else
+	Msg( "CMemoryStack %s\n", m_pszAllocOwner );
+#endif
+	Msg( "    Total used memory:      %d KB\n", GetUsed() / 1024 );
+	Msg( "    Total committed memory: %d KB\n", GetSize() / 1024 );
+	Msg( "    Max committed memory: %u KB out of %d KB\n", (unsigned)highest / 1024, GetMaxSize() / 1024 );
 }
 
 #ifdef _X360 

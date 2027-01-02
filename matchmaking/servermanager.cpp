@@ -282,7 +282,7 @@ void CServerManager::OnEvent( KeyValues *pEvent )
 				return;
 
 			// Coalesce it into its XUID online id
-			XUID xuidOnline = uint64( netAddress.GetIP() ) | ( uint64( netAddress.GetPort() ) << 32ull );
+			XUID xuidOnline = uint64( netAddress.GetIPHostByteOrder() ) | ( uint64( netAddress.GetPort() ) << 32ull );
 
 			// Prepare the settings
 			KeyValues *pSettings = pGameDetailsServer->MakeCopy();
@@ -308,7 +308,7 @@ void CServerManager::OnEvent( KeyValues *pEvent )
 				pServer->m_xuid = xuidOnline;
 #if !defined( NO_STEAM ) && !defined( SWDS )
 				servernetadr_t serverNetAddr;
-				serverNetAddr.Init( netAddress.addr_htonl(), netAddress.GetPort(), netAddress.GetPort() );
+				serverNetAddr.Init( netAddress.GetIPNetworkByteOrder(), netAddress.GetPort(), netAddress.GetPort() );
 				pServer->m_netAdr = serverNetAddr;
 #endif
 				m_Servers.AddToTail( pServer );
@@ -364,7 +364,7 @@ void CServerManager::ServerResponded( HServerListRequest hReq, int iServer )
 	netAddress.SetFromString( gsi->m_NetAdr.GetConnectionAddressString() );
 
 	// Coalesce it into its XUID online id
-	XUID xuidOnline = uint64( netAddress.GetIP() ) | ( uint64( netAddress.GetPort() ) << 32ull );
+	XUID xuidOnline = uint64( netAddress.GetIPHostByteOrder() ) | ( uint64( netAddress.GetPort() ) << 32ull );
 
 	// Check if we have a pinging record for this server
 	CServerPinging *pServer = ( CServerPinging * ) GetServerRecordByOnlineId( m_ServersPinging, xuidOnline );

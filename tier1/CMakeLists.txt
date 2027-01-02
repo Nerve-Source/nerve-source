@@ -1,5 +1,5 @@
 #######################################################################
-#  COPYRIGHT (C) 2026 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
+#  COPYRIGHT (C) 2026-2027 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
 #
 #  Redistribution and use in source and binary forms, with or without modification, 
 #  are permitted provided that the following conditions are met:
@@ -36,9 +36,11 @@ add_library(tier1 STATIC
     datamanager.cpp
     diff.cpp
     exprevaluator.cpp
+    fileio.cpp
     generichash.cpp
     interface.cpp
     keyvalues.cpp
+    keyvaluesjson.cpp
     kvpacker.cpp
     lzmadecoder.cpp
     lzss.cpp
@@ -49,6 +51,7 @@ add_library(tier1 STATIC
     netadr.cpp
     newbitbuf.cpp
     rangecheckedvar.cpp
+    sparsematrix.cpp
     splitstring.cpp
     stringpool.cpp
     strtools_unicode.cpp

@@ -472,12 +472,14 @@ public:
 					 : x(_x), y(_y), z(_z), w(_w)
 	{}
 
+#if !defined(__SPU__)
 	// four rotations around the same axis. angles should be in radians.
 	FourQuaternions ( const fltx4 &axis, 
 		const float &angle0, const float &angle1, const float &angle2, const float &angle3)
 	{
 		FromAxisAndAngles( axis, angle0, angle1, angle2, angle3 );
 	}
+#endif
 
 	FourQuaternions( FourQuaternions const &src )
 	{
@@ -520,6 +522,7 @@ public:
 
 	FORCEINLINE FourQuaternions SlerpNoAlign( const FourQuaternions &originalto, const fltx4 &t );
 
+#if !defined(__SPU__)
 	/// given an axis and four angles, populate this quaternion with the equivalent rotations
 	/// (ie, make these four quaternions represent four different rotations around the same axis)
 	/// angles should be in RADIANS
@@ -531,9 +534,11 @@ public:
 	{
 		return FromAxisAndAngles( axis, MulSIMD(angles, Four_DegToRad));
 	}
+#endif
 
 	// rotate (in place) a FourVectors by this quaternion. there's a corresponding RotateBy in FourVectors.
 	FORCEINLINE void RotateFourVectors( FourVectors * RESTRICT vecs ) const RESTRICT ;
+
 
 	/// LoadAndSwizzleAligned - load 4 QuaternionAligneds into a FourQuaternions, performing transpose op.
 	/// all 4 vectors must be 128 bit boundary
@@ -702,6 +707,8 @@ public:
 	}
 };
 
+
+
 FORCEINLINE FourQuaternions FourQuaternions::Conjugate(  ) const
 {
 	return FourQuaternions( NegSIMD(x),  NegSIMD(y),  NegSIMD(z),  w );
@@ -808,7 +815,7 @@ FORCEINLINE const FourQuaternions QuaternionNormalize( const FourQuaternions &q 
 }
 
 
-
+#if !defined(__SPU__)
 FORCEINLINE FourQuaternions &FourQuaternions::FromAxisAndAngles( const fltx4 &axis, 
 											   const float &angle0, const float &angle1,	const float &angle2, const float &angle3 )
 {
@@ -835,7 +842,7 @@ FORCEINLINE FourQuaternions &FourQuaternions::FromAxisAndAngles( const fltx4 &ax
 
 	return *this;
 }
-
+#endif
 
 
 /// this = this * q;
@@ -1250,6 +1257,7 @@ inline void FourVectors::RotateBy( const FourQuaternions &quats )
 	quats.RotateFourVectors( this );
 }
 */
+
 
 #endif // SSEQUATMATH_H
 

@@ -1,4 +1,4 @@
-//====== Copyright ©, Valve Corporation, All rights reserved. =======
+//====== Copyright ï¿½, Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
@@ -456,7 +456,7 @@ void CDOTALobbyManager::ServerAvailable( const CSteamID &serverSteamID )
 	netadr_t serverPublicIPAddr( pGSSession->m_unServerPublicIPAddr, pGSSession->m_unServerPort );
 	netadr_t serverPrivateIPAddr( pGSSession->m_unServerPrivateIPAddr, pGSSession->m_unServerPort );
 
-	if ( serverPublicIPAddr.GetIP() != serverPrivateIPAddr.GetIP() && serverPrivateIPAddr.GetIP() )
+	if ( serverPublicIPAddr.GetIPHostByteOrder() != serverPrivateIPAddr.GetIPHostByteOrder() && serverPrivateIPAddr.GetIPHostByteOrder() )
 	{
 		pLobby->SetConnect( CFmtStr( "%s %s", serverPublicIPAddr.ToString(), serverPrivateIPAddr.ToString() ) );
 	}

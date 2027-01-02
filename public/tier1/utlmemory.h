@@ -45,12 +45,20 @@
 template< class T, class I = intp >
 class CUtlMemory
 {
+	template< class A, class B> friend class CUtlVector;
+	template< class A, size_t B> friend class CUtlVectorFixedGrowableCompat;
 public:
 	// constructor, destructor
 	CUtlMemory( int nGrowSize = 0, int nInitSize = 0 );
 	CUtlMemory( T* pMemory, int numElements );
 	CUtlMemory( const T* pMemory, int numElements );
 	~CUtlMemory();
+
+	CUtlMemory( const CUtlMemory& ) = delete;
+	CUtlMemory& operator=( const CUtlMemory& ) = delete;
+
+	CUtlMemory( CUtlMemory&& moveFrom );
+	CUtlMemory& operator=( CUtlMemory&& moveFrom );
 
 	// Set the size by which the memory grows
 	void Init( int nGrowSize = 0, int nInitSize = 0 );
@@ -159,7 +167,7 @@ protected:
 // The CUtlMemory class:
 // A growable memory class which doubles in size by default.
 //-----------------------------------------------------------------------------
-template< class T, size_t SIZE, class I = int >
+template< class T, size_t SIZE, class I = intp >
 class CUtlMemoryFixedGrowable : public CUtlMemory< T, I >
 {
 	typedef CUtlMemory< T, I > BaseClass;
@@ -182,7 +190,7 @@ public:
 
 	void EnsureCapacity( int num )
 	{
-		if ( BaseClass::m_nAllocationCount >= num )
+		if ( CUtlMemory<T>::m_nAllocationCount >= num )
 			return;
 
 		if ( this->IsExternallyAllocated() )
@@ -440,13 +448,42 @@ CUtlMemory<T,I>::~CUtlMemory()
 	Purge();
 
 #ifdef _DEBUG
-#if PLATFORM_64BITS
-	m_pMemory = reinterpret_cast< T* >( 0xFEFEBAADDEADBEEF );
-#else
 	m_pMemory = reinterpret_cast< T* >( 0xFEFEBAAD );
-#endif
 	m_nAllocationCount = 0x7BADF00D;
 #endif
+}
+
+template< class T, class I >
+CUtlMemory<T,I>::CUtlMemory( CUtlMemory&& moveFrom )
+: m_pMemory(moveFrom.m_pMemory)
+, m_nAllocationCount(moveFrom.m_nAllocationCount)
+, m_nGrowSize(moveFrom.m_nGrowSize)
+{
+	moveFrom.m_pMemory = nullptr;
+	moveFrom.m_nAllocationCount = 0;
+	moveFrom.m_nGrowSize = 0;
+}
+
+template< class T, class I >
+CUtlMemory<T,I>& CUtlMemory<T,I>::operator=( CUtlMemory&& moveFrom )
+{
+	// Copy member variables to locals before purge to handle self-assignment
+	T* pMemory = moveFrom.m_pMemory;
+	int nAllocationCount = moveFrom.m_nAllocationCount;
+	int nGrowSize = moveFrom.m_nGrowSize;
+
+	moveFrom.m_pMemory = nullptr;
+	moveFrom.m_nAllocationCount = 0;
+	moveFrom.m_nGrowSize = 0;
+
+	// If this is a self-assignment, Purge() is a no-op here
+	Purge();
+
+	m_pMemory = pMemory;
+	m_nAllocationCount = nAllocationCount;
+	m_nGrowSize = nGrowSize;
+
+	return *this;
 }
 
 template< class T, class I >
@@ -688,6 +725,11 @@ inline int UtlMemory_CalcNewAllocationCount( int nAllocationCount, int nGrowSize
 		{
 			// Compute an allocation which is at least as big as a cache line...
 			nAllocationCount = (31 + nBytesItem) / nBytesItem;
+			// If the requested amount is larger then compute an allocation which
+			// is exactly the right size. Otherwise we can end up with wasted memory
+			// when CUtlVector::EnsureCount(n) is called.
+			if ( nAllocationCount < nNewSize )
+				nAllocationCount = nNewSize;
 		}
 
 		while (nAllocationCount < nNewSize)

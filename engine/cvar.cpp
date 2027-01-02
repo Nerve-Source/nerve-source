@@ -481,7 +481,7 @@ bool CCvarUtilities::IsCommand( const CCommand &args, const int iSplitscreenSlot
 		//  if the message came from console, don't process the command
 		if ( !sv.IsActive() &&
 			!sv.IsLoading() &&
-			(cmd_source == src_command) 
+			(cmd_source == kCommandSrcUserInput) 
 #ifndef DEDICATED
 			&& GetBaseLocalClient().IsConnected() 
 #endif
@@ -493,7 +493,7 @@ bool CCvarUtilities::IsCommand( const CCommand &args, const int iSplitscreenSlot
 #endif
 
 		// FIXME:  Do we need a case where cmd_source == src_client?
-		Assert( cmd_source != src_client );
+		Assert( cmd_source != kCommandSrcClientCmd );
 	}
 
 	// Note that we don't want the tokenized list, send down the entire string
@@ -606,7 +606,7 @@ bool CCvarUtilities::IsValidToggleCommand( const char *cmd )
 		//  if the message came from console, don't process the command
 		if ( !sv.IsActive() &&
 			!sv.IsLoading() &&
-			(cmd_source == src_command) 
+			(cmd_source == kCommandSrcUserInput) 
 #ifndef DEDICATED
 			&& GetBaseLocalClient().IsConnected() 
 #endif
@@ -619,7 +619,7 @@ bool CCvarUtilities::IsValidToggleCommand( const char *cmd )
 	}
 
 	// FIXME:  Do we need a case where cmd_source == src_client?
-	Assert( cmd_source != src_client );
+	Assert( cmd_source != kCommandSrcClientCmd );
 	return true;
 }
 

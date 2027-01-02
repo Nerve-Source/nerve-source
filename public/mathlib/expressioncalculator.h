@@ -28,8 +28,6 @@ class CExpressionCalculator
 public:
 	CExpressionCalculator( const char *expr = NULL ) : m_expr( expr ) {}
 
-	// Copy constructors: unavailable
-private:
 	CExpressionCalculator( const CExpressionCalculator& x );
 	CExpressionCalculator& operator=( const CExpressionCalculator& x );
 	
@@ -41,6 +39,8 @@ public:
 
 	void SetVariable( const char *var, float value );
 	void SetVariable( int nVariableIndex, float value );
+	void ModifyVariable( const char *var, float value );
+
 	int FindVariableIndex( const char *var );
 
 	bool Evaluate( float &value );

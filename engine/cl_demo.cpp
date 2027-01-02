@@ -6,6 +6,7 @@
 //=============================================================================//
 
 #include "client_pch.h"
+#include "convar.h"
 #include "enginestats.h"
 #include "iprediction.h"
 #include "cl_demo.h"
@@ -2148,7 +2149,7 @@ static bool ComputeNextIncrementalDemoFilename( char *name, int namesize )
 //-----------------------------------------------------------------------------
 void CL_ListDemo_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	// Find the file
@@ -2202,7 +2203,7 @@ void CL_ListDemo_f( const CCommand &args )
 //-----------------------------------------------------------------------------
 CON_COMMAND( stop, "Finish recording demo." )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( !demorecorder->IsRecording() )
@@ -2317,7 +2318,7 @@ CON_COMMAND_F( _record, "Record a demo incrementally.", FCVAR_DONTRECORD )
 //-----------------------------------------------------------------------------
 void CL_PlayDemo_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( args.ArgC() != 2 )
@@ -2380,7 +2381,7 @@ void CL_TimeDemo_Helper( const char *pDemoName, const char *pStatsFileName, cons
 //-----------------------------------------------------------------------------
 void CL_TimeDemo_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( args.ArgC() < 2 || args.ArgC() > 3 )
@@ -2393,7 +2394,7 @@ void CL_TimeDemo_f( const CCommand &args )
 
 void CL_TimeDemo_VProfRecord_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( args.ArgC() != 3  )
@@ -2412,7 +2413,7 @@ void CL_TimeDemoQuit_f( const CCommand &args )
 
 void CL_BenchFrame_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( args.ArgC() != 4 )

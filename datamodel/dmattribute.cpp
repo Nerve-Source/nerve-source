@@ -164,6 +164,9 @@ public:
 //-----------------------------------------------------------------------------
 CUtlMemoryPool g_DataAlloc4( 4, 1024, CUtlMemoryPool::GROW_SLOW, "4-byte data pool" );
 CUtlMemoryPool g_DataAlloc8( 8, 1024, CUtlMemoryPool::GROW_SLOW, "8-byte data pool" );
+#if defined( PLATFORM_64BITS )
+CUtlMemoryPool g_DataAlloc16( 16, 1024, CUtlMemoryPool::GROW_SLOW, "16-byte data pool" );
+#endif
 
 template< class T > void* NewData()
 {
@@ -198,7 +201,11 @@ struct CSizeTest
 		COMPILE_TIME_ASSERT( sizeof( float )		== 4 );
 		COMPILE_TIME_ASSERT( sizeof( bool )			<= 4 );
 		COMPILE_TIME_ASSERT( sizeof( Color )		== 4 );
+#if defined( PLATFORM_64BITS )
+		COMPILE_TIME_ASSERT( sizeof( DmElementAttribute_t ) <= 16 );
+#else
 		COMPILE_TIME_ASSERT( sizeof( DmElementAttribute_t ) <= 8 );
+#endif
 		COMPILE_TIME_ASSERT( sizeof( Vector2D )		== 8 );
 	}
 };
@@ -210,7 +217,11 @@ static CSizeTest g_sizeTest;
 USE_SPECIAL_ALLOCATOR( bool, g_DataAlloc4 )
 USE_SPECIAL_ALLOCATOR( int, g_DataAlloc4 )
 USE_SPECIAL_ALLOCATOR( float, g_DataAlloc4 )
+#if defined( PLATFORM_64BITS )
+USE_SPECIAL_ALLOCATOR( DmElementHandle_t, g_DataAlloc16 )
+#else
 USE_SPECIAL_ALLOCATOR( DmElementHandle_t, g_DataAlloc8 )
+#endif
 USE_SPECIAL_ALLOCATOR( Color, g_DataAlloc4 )
 USE_SPECIAL_ALLOCATOR( DmeTime_t, g_DataAlloc4 )
 USE_SPECIAL_ALLOCATOR( Vector2D, g_DataAlloc8 )
@@ -521,7 +532,7 @@ template< class T > bool CompareAttrValuesHelper( const T& A, const T& B )
 	return ( A == B );
 }
 
-template< class T > bool CompareAttrValuesHelper<>( const CUtlVector<T>& A, const CUtlVector<T>& B )
+template< class T > bool CompareAttrValuesHelper( const CUtlVector<T>& A, const CUtlVector<T>& B )
 {
 	if ( A.Count() != B.Count() )
 		return false;
@@ -779,7 +790,7 @@ public:
 		{
 			::Serialize( serialized, m_Value );
 		}
-		Q_snprintf( buf, sizeof( buf ), "%s(%s) = %s", base, m_symAttribute.String(), serialized.Base() ? serialized.Base() : "\"\"" );
+		V_sprintf_safe( buf, "%s(%s) = %s", base, m_symAttribute.String(), serialized.Base() ? (const char*)serialized.Base() : "\"\"" );
 		return buf;
 	}
 

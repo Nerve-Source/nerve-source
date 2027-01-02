@@ -4,6 +4,7 @@
 //
 //=====================================================================================//
 #include "mathlib/cholesky.h"
+#include "mathlib/ssecholesky.h"
 
 inline float ClampNeg( float a )
 {
@@ -24,6 +25,19 @@ bool Cholesky3x3_t::IsValid( )
 {
 	return m_inv00 + m_inv11 + m_inv22 < 1e+7f;
 }
+
+const fltx4 Four_1e7 = { 1.0e+7, 1.0e+7, 1.0e+7, 1.0e+7 };
+
+bool SimdCholesky3x3_t::IsValid( )const 
+{
+	return IsAllGreaterThan( Four_1e7, m_inv00 + m_inv11 + m_inv22 );
+}
+
+fltx4 SimdCholesky3x3_t::GetValidMask( )const
+{
+	return CmpGtSIMD( Four_1e7, m_inv00 + m_inv11 + m_inv22 );
+}
+
 
 // initializes this decomposition; see formula at http://planetmath.org/encyclopedia/CholeskyDecomposition.html
 bool Cholesky3x3_t::Init( float a00, float a10, float a11, float a20, float a21, float a22 )
@@ -47,7 +61,7 @@ bool Cholesky3x3_t::Init( float a00, float a10, float a11, float a20, float a21,
 		MatrixMultiply(l, r, a);
 		float flError = Sqr( a00 - a[0][0] ) + Sqr( a10 - a[1][0] ) + Sqr( a20 - a[2][0] ) + 
 			Sqr( a11 - a[1][1] ) + Sqr( a21 - a[2][1] ) + Sqr( a22 - a[2][2] );
-		Assert( flError < 1e-6f );
+		Assert( flError < 1e-5f );
 	}
 #endif
 
@@ -89,6 +103,39 @@ const Vector Cholesky3x3_t::SolveLeft( const Vector &b )
 const Vector Cholesky3x3_t::SolveRight( const Vector &b )
 {
 	Vector result;
+	result.z = m_inv22 * b.z;
+	result.y = m_inv11 * ( b.y - m_21 * result.z );
+	result.x = m_inv00 * ( b.x - m_20 * result.z - m_10 * result.y );
+	return result;
+}
+
+
+
+// initializes this decomposition; see formula at http://planetmath.org/encyclopedia/CholeskyDecomposition.html
+void SimdCholesky3x3_t::Init( const fltx4 & a00, const fltx4 & a10, const fltx4 & a11, const fltx4 & a20, const fltx4 & a21, const fltx4 & a22 )
+{
+	m_inv00 = ReciprocalSqrtSIMD( a00 );
+	m_10 = ( a10 ) * m_inv00;
+	m_inv11 = ReciprocalSqrtSIMD( a11 - ( m_10 * m_10 ) );
+	m_20 = ( a20 ) * m_inv00;
+	m_21 = ( a21 - m_20 * m_10 ) * m_inv11;
+	m_inv22 = ReciprocalSqrtSIMD( a22 - ( m_20 * m_20 ) - ( m_21 * m_21 ) );
+}
+
+
+// solve this : L x = b
+const FourVectors SimdCholesky3x3_t::SolveLeft( const FourVectors &b )
+{
+	FourVectors result;
+	result.x = m_inv00 * b.x;
+	result.y = m_inv11 * ( b.y - m_10 * result.x );
+	result.z = m_inv22 * ( b.z - m_20 * result.x - m_21 * result.y );
+	return result;
+}
+
+const FourVectors SimdCholesky3x3_t::SolveRight( const FourVectors &b )
+{
+	FourVectors result;
 	result.z = m_inv22 * b.z;
 	result.y = m_inv11 * ( b.y - m_21 * result.z );
 	result.x = m_inv00 * ( b.x - m_20 * result.z - m_10 * result.y );

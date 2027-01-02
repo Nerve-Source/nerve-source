@@ -16,12 +16,18 @@
 #include "tier0/vprof.h"
 //#define _VPROF_MATHLIB
 
+#if !defined(__SPU__)
 #pragma warning(disable:4244)   // "conversion from 'const int' to 'float', possible loss of data"
 #pragma warning(disable:4730)	// "mixing _m64 and floating point expressions may result in incorrect code"
+#endif
 
 #include "mathlib/mathlib.h"
 #include "mathlib/vector.h"
 #include "mathlib/vplane.h"
+#if !defined(__SPU__)
+#include "mathlib/vmatrix.h"
+#endif
+
 #if !defined( _X360 )
 #include "sse.h"
 #endif
@@ -44,6 +50,13 @@ const Quaternion quat_identity(0,0,0,1);
 const Vector vec3_invalid( FLT_MAX, FLT_MAX, FLT_MAX );
 const int nanmask = 255<<23;
 
+const matrix3x4a_t g_MatrixIdentity(
+	1,0,0,0,
+	0,1,0,0,
+	0,0,1,0
+);
+
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Standard C implementations of optimized routines:
 //-----------------------------------------------------------------------------
@@ -103,6 +116,7 @@ float _InvRSquared(const float* v)
 	return r2 < 1.f ? 1.f : 1/r2;
 }
 
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Function pointers selecting the appropriate implementation
 //-----------------------------------------------------------------------------
@@ -116,6 +130,8 @@ void InitSinCosTable()
 		SinCosTable[i] = sin(i * 2.0 * M_PI / SIN_TABLE_SIZE);
 	}
 }
+#endif // !defined(__SPU__)
+
 
 qboolean VectorsEqual( const float *v1, const float *v2 )
 {
@@ -124,7 +140,7 @@ qboolean VectorsEqual( const float *v1, const float *v2 )
 		     ( v1[1] == v2[1] ) &&
 			 ( v1[2] == v2[2] ) );
 }
-
+#endif // #if !defined(__SPU__)
 
 //-----------------------------------------------------------------------------
 // Purpose: Generates Euler angles given a left-handed orientation matrix. The
@@ -247,15 +263,39 @@ void MatrixAngles( const matrix3x4_t& matrix, float *angles )
 	}
 }
 
+Vector MatrixNormalize( const matrix3x4_t &in, matrix3x4_t &out )
+{
+	Vector vScale;
+	vScale.x = sqrt( in[ 0 ][ 0 ] * in[ 0 ][ 0 ] + in[ 1 ][ 0 ] * in[ 1 ][ 0 ] + in[ 2 ][ 0 ] * in[ 2 ][ 0 ] );
+	vScale.y = sqrt( in[ 0 ][ 1 ] * in[ 0 ][ 1 ] + in[ 1 ][ 1 ] * in[ 1 ][ 1 ] + in[ 2 ][ 1 ] * in[ 2 ][ 1 ] );
+	vScale.z = sqrt( in[ 0 ][ 2 ] * in[ 0 ][ 2 ] + in[ 1 ][ 2 ] * in[ 1 ][ 2 ] + in[ 2 ][ 2 ] * in[ 2 ][ 2 ] );
 
+	matrix3x4_t norm;
+	float flInvScaleX = 1.0f / vScale.x;
+	float flInvScaleY = 1.0f / vScale.y;
+	float flInvScaleZ = 1.0f / vScale.z;
+	out[ 0 ][ 0 ] = in[ 0 ][ 0 ] * flInvScaleX; out[ 1 ][ 0 ] = in[ 1 ][ 0 ] * flInvScaleX; out[ 2 ][ 0 ] = in[ 2 ][ 0 ] * flInvScaleX;
+	out[ 0 ][ 1 ] = in[ 0 ][ 1 ] * flInvScaleY; out[ 1 ][ 1 ] = in[ 1 ][ 1 ] * flInvScaleY; out[ 2 ][ 1 ] = in[ 2 ][ 1 ] * flInvScaleY;
+	out[ 0 ][ 2 ] = in[ 0 ][ 2 ] * flInvScaleZ; out[ 1 ][ 2 ] = in[ 1 ][ 2 ] * flInvScaleZ; out[ 2 ][ 2 ] = in[ 2 ][ 2 ] * flInvScaleZ;
+	out[ 0 ][ 3 ] = in[ 0 ][ 3 ]; out[ 1 ][ 3 ] = in[ 1 ][ 3 ]; out[ 2 ][ 3 ] = in[ 2 ][ 3 ];
+
+	return vScale;
+}
+
+
+
+#if !defined(__SPU__)
 // transform in1 by the matrix in2
 void VectorTransform (const float * RESTRICT in1, const matrix3x4_t& in2, float * RESTRICT out)
 {
 	Assert( s_bMathlibInitialized );
-	Assert( in1 != out );
-	out[0] = DotProduct(in1, in2[0]) + in2[0][3];
-	out[1] = DotProduct(in1, in2[1]) + in2[1][3];
-	out[2] = DotProduct(in1, in2[2]) + in2[2][3];
+	float x = DotProduct(in1, in2[0]) + in2[0][3];
+	float y = DotProduct(in1, in2[1]) + in2[1][3];
+	float z = DotProduct(in1, in2[2]) + in2[2][3];
+
+	out[ 0 ] = x;
+	out[ 1 ] = y;
+	out[ 2 ] = z;
 }
 
 
@@ -269,22 +309,30 @@ void VectorITransform (const float *in1, const matrix3x4_t& in2, float *out)
 	in1t[1] = in1[1] - in2[1][3];
 	in1t[2] = in1[2] - in2[2][3];
 
-	out[0] = in1t[0] * in2[0][0] + in1t[1] * in2[1][0] + in1t[2] * in2[2][0];
-	out[1] = in1t[0] * in2[0][1] + in1t[1] * in2[1][1] + in1t[2] * in2[2][1];
-	out[2] = in1t[0] * in2[0][2] + in1t[1] * in2[1][2] + in1t[2] * in2[2][2];
-}
+	float x = in1t[0] * in2[0][0] + in1t[1] * in2[1][0] + in1t[2] * in2[2][0];
+	float y = in1t[0] * in2[0][1] + in1t[1] * in2[1][1] + in1t[2] * in2[2][1];
+	float z = in1t[0] * in2[0][2] + in1t[1] * in2[1][2] + in1t[2] * in2[2][2];
 
+	out[ 0 ] = x;
+	out[ 1 ] = y;
+	out[ 2 ] = z;
+}
+#endif // #if !defined(__SPU__)
 
 // assume in2 is a rotation and rotate the input vector
 void VectorRotate( const float * RESTRICT in1, const matrix3x4_t& in2, float * RESTRICT out )
 {
 	Assert( s_bMathlibInitialized );
-	Assert( in1 != out );
-	out[0] = DotProduct( in1, in2[0] );
-	out[1] = DotProduct( in1, in2[1] );
-	out[2] = DotProduct( in1, in2[2] );
+	float x = DotProduct( in1, in2[ 0 ] );
+	float y = DotProduct( in1, in2[ 1 ] );
+	float z = DotProduct( in1, in2[ 2 ] );
+
+	out[ 0 ] = x;
+	out[ 1 ] = y;
+	out[ 2 ] = z;
 }
 
+#if !defined(__SPU__)
 // assume in2 is a rotation and rotate the input vector
 void VectorRotate( const Vector &in1, const QAngle &in2, Vector &out )
 {
@@ -389,6 +437,8 @@ bool MatricesAreEqual( const matrix3x4_t &src1, const matrix3x4_t &src2, float f
 	}
 	return true;
 }
+#endif // #if !defined(__SPU__)
+
 
 // NOTE: This is just the transpose not a general inverse
 void MatrixInvert( const matrix3x4_t& in, matrix3x4_t& out )
@@ -441,7 +491,7 @@ void MatrixSetColumn( const Vector &in, int column, matrix3x4_t& out )
 	out[2][column] = in.z;
 }
 
-
+#if !defined(__SPU__)
 int VectorCompare (const float *v1, const float *v2)
 {
 	Assert( s_bMathlibInitialized );
@@ -475,6 +525,14 @@ size_t Q_log2( unsigned int val )
 		answer++;
 	return answer;
 #endif
+}
+
+// Matrix is right-handed x=forward, y=left, z=up.  We a left-handed convention for vectors in the game code (forward, right, up)
+void MatrixVectorsFLU( const matrix3x4_t &matrix, Vector* pForward, Vector *pLeft, Vector *pUp )
+{
+	MatrixGetColumn( matrix, FORWARD_AXIS, *pForward );
+	MatrixGetColumn( matrix, LEFT_AXIS, *pLeft );
+	MatrixGetColumn( matrix, UP_AXIS, *pUp );
 }
 
 // Matrix is right-handed x=forward, y=left, z=up.  We a left-handed convention for vectors in the game code (forward, right, up)
@@ -533,6 +591,51 @@ void VectorPerpendicularToVector( Vector const &in, Vector *pvecOut )
 	float flDot = DotProduct( *pvecOut, in );
 	*pvecOut -= flDot * in;
 	pvecOut->NormalizeInPlace();
+}
+
+//-----------------------------------------------------------------------------
+// Euler QAngle -> Basis Vectors.  Each vector is optional
+//-----------------------------------------------------------------------------
+void AngleVectorsFLU( const QAngle &angles, Vector *pForward, Vector *pLeft, Vector *pUp )
+{
+	Assert( s_bMathlibInitialized );
+
+	float sr, sp, sy, cr, cp, cy;
+
+#ifdef _X360
+	fltx4 radians, scale, sine, cosine;
+	radians = LoadUnaligned3SIMD( angles.Base() );
+	scale = ReplicateX4( M_PI_F / 180.f ); 
+	radians = MulSIMD( radians, scale );
+	SinCos3SIMD( sine, cosine, radians ); 	
+	sp = SubFloat( sine, 0 );	sy = SubFloat( sine, 1 );	sr = SubFloat( sine, 2 );
+	cp = SubFloat( cosine, 0 );	cy = SubFloat( cosine, 1 );	cr = SubFloat( cosine, 2 );
+#else
+	SinCos( DEG2RAD( angles[YAW] ), &sy, &cy );
+	SinCos( DEG2RAD( angles[PITCH] ), &sp, &cp );
+	SinCos( DEG2RAD( angles[ROLL] ), &sr, &cr );
+#endif
+
+	if ( pForward )
+	{
+		(*pForward)[FORWARD_AXIS] = cp*cy;
+		(*pForward)[LEFT_AXIS] = cp*sy;
+		(*pForward)[UP_AXIS] = -sp;
+	}
+
+	if ( pLeft )
+	{
+		(*pLeft)[FORWARD_AXIS] = (sr*sp*cy+cr*-sy);
+		(*pLeft)[LEFT_AXIS] = (sr*sp*sy+cr*cy);
+		(*pLeft)[UP_AXIS] = sr*cp;
+	}
+
+	if ( pUp )
+	{
+		(*pUp)[FORWARD_AXIS] = (cr*sp*cy+-sr*-sy);
+		(*pUp)[LEFT_AXIS] = (cr*sp*sy+-sr*cy);
+		(*pUp)[UP_AXIS] = cr*cp;
+	}
 }
 
 void VectorAngles( const float *forward, float *angles )
@@ -595,6 +698,8 @@ void ConcatRotations (const float in1[3][3], const float in2[3][3], float out[3]
 	out[2][2] = in1[2][0] * in2[0][2] + in1[2][1] * in2[1][2] +
 				in1[2][2] * in2[2][2];
 }
+#endif // #if !defined(__SPU__)
+
 
 void ConcatTransforms_Aligned( const matrix3x4a_t &m0, const matrix3x4a_t &m1, matrix3x4a_t &out )
 {
@@ -730,7 +835,7 @@ numer and denom, both of which should contain no fractional part. The
 quotient must fit in 32 bits.
 ====================
 */
-
+#if !defined(__SPU__)
 void FloorDivMod (double numer, double denom, int *quotient,
 		int *rem)
 {
@@ -1076,6 +1181,8 @@ void VectorAngles( const Vector &forward, const Vector &pseudoup, QAngle &angles
 	}	
 }
 
+#endif // #if !defined(__SPU__)
+
 void SetIdentityMatrix( matrix3x4_t& matrix )
 {
 	memset( matrix.Base(), 0, sizeof(float)*3*4 );
@@ -1085,6 +1192,7 @@ void SetIdentityMatrix( matrix3x4_t& matrix )
 }
 
 
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Builds a scale matrix
 //-----------------------------------------------------------------------------
@@ -1163,7 +1271,7 @@ void MatrixTranspose( const matrix3x4_t& src, matrix3x4_t& dst )
 	dst[1][0] = src[0][1]; dst[1][1] = src[1][1]; dst[1][2] = src[2][1]; dst[1][3] = 0.0f;
 	dst[2][0] = src[0][2]; dst[2][1] = src[1][2]; dst[2][2] = src[2][2]; dst[2][3] = 0.0f;
 }
-
+#endif // #if !defined(__SPU__)
 
 //-----------------------------------------------------------------------------
 // Purpose: converts engine euler angles into a matrix
@@ -1236,6 +1344,7 @@ void AngleMatrix( const QAngle &angles, matrix3x4_t& matrix )
 	matrix[2][3] = 0.0f;
 }
 
+#if !defined(__SPU__)
 void AngleIMatrix( const RadianEuler& angles, matrix3x4_t& matrix )
 {
 	QAngle quakeEuler( RAD2DEG( angles.y ), RAD2DEG( angles.z ), RAD2DEG( angles.x ) );
@@ -1276,8 +1385,9 @@ void AngleIMatrix (const QAngle &angles, const Vector &position, matrix3x4_t &ma
 	vecTranslation *= -1.0f;
 	MatrixSetColumn( vecTranslation, 3, mat );
 }
+#endif // #if !defined(__SPU__)
 
-
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Bounding box construction methods
 //-----------------------------------------------------------------------------
@@ -1523,6 +1633,8 @@ float SmoothCurve_Tweak( float x, float flPeakPos, float flPeakSharpness )
 	return SmoothCurve( flSharpened );
 }
 
+#endif  // !defined(__SPU__)
+
 //-----------------------------------------------------------------------------
 // make sure quaternions are within 180 degrees of one another, if not, reverse q
 //-----------------------------------------------------------------------------
@@ -1678,7 +1790,7 @@ void QuaternionSlerpNoAlign( const Quaternion &p, const Quaternion &q, float t, 
 	Assert( qt.IsValid() );
 }
 
-
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Purpose: Returns the angular delta between the two normalized quaternions in degrees.
 //-----------------------------------------------------------------------------
@@ -1749,6 +1861,18 @@ void QuaternionInvert( const Quaternion &p, Quaternion &q )
 		q.w *= inv;
 	}
 }
+
+void QuaternionMultiply( const Quaternion &q, const Vector &v, Vector &result )
+{
+	Vector t, t2;
+	CrossProduct( q.ImaginaryPart(), v, t );
+	t *= 2.0f;
+	VectorMA( v, q.RealPart(), t, result );
+	CrossProduct( q.ImaginaryPart(), t, t2 );
+	result += t2;
+}
+
+#endif // #if !defined(__SPU__)
 
 //-----------------------------------------------------------------------------
 // Make sure the quaternion is of unit length
@@ -1878,6 +2002,9 @@ void QuaternionMult( const Quaternion &p, const Quaternion &q, Quaternion &qt )
 	qt.w = -p.x * q2.x - p.y * q2.y - p.z * q2.z + p.w * q2.w;
 }
 
+
+#if !defined(__SPU__)
+
 void QuaternionExp( const Quaternion &p, Quaternion &q )
 {
 	float r  = sqrt(p[0]*p[0]+p[1]*p[1]+p[2]*p[2]);
@@ -1991,6 +2118,8 @@ void QuaternionLookAt( const Vector &vecForward, const Vector &referenceUp, Quat
 	*/
 } 
 
+#endif // !defined(__SPU__)
+
 void QuaternionMatrix( const Quaternion &q, const Vector &pos, matrix3x4_t& matrix )
 {
 	Assert( pos.IsValid() );
@@ -2001,6 +2130,21 @@ void QuaternionMatrix( const Quaternion &q, const Vector &pos, matrix3x4_t& matr
 	matrix[1][3] = pos.y;
 	matrix[2][3] = pos.z;
 }
+
+void QuaternionMatrix( const Quaternion &q, const Vector &pos, const Vector &vScale, matrix3x4_t& mat )
+{
+	Assert( pos.IsValid() );
+	Assert( q.IsValid() );
+	Assert( vScale.IsValid() );
+
+	QuaternionMatrix( q, mat );
+
+	mat[ 0 ][ 0 ] *= vScale.x; mat[ 1 ][ 0 ] *= vScale.x; mat[ 2 ][ 0 ] *= vScale.x;
+	mat[ 0 ][ 1 ] *= vScale.y; mat[ 1 ][ 1 ] *= vScale.y; mat[ 2 ][ 1 ] *= vScale.y;
+	mat[ 0 ][ 2 ] *= vScale.z; mat[ 1 ][ 2 ] *= vScale.z; mat[ 2 ][ 2 ] *= vScale.z;
+	mat[ 0 ][ 3 ] = pos.x; mat[ 1 ][ 3 ] = pos.y; mat[ 2 ][ 3 ] = pos.z;
+}
+
 
 void QuaternionMatrix( const Quaternion &q, matrix3x4_t& matrix )
 {
@@ -2065,6 +2209,109 @@ void QuaternionMatrix( const Quaternion &q, matrix3x4_t& matrix )
 }
 
 
+const Vector Quaternion::GetForward()const
+{
+	Vector vAxisX;
+	vAxisX.x = 1.0 - 2.0 * y * y - 2.0 * z * z;
+	vAxisX.y = 2.0 * x * y + 2.0 * w * z;
+	vAxisX.z = 2.0 * x * z - 2.0 * w * y;
+	return vAxisX;
+}
+
+
+const Vector Quaternion::GetLeft()const
+{
+	Vector vAxisY;
+	vAxisY.x = 2.0f * x * y - 2.0f * w * z;
+	vAxisY.y = 1.0f - 2.0f * x * x - 2.0f * z * z;
+	vAxisY.z = 2.0f * y * z + 2.0f * w * x;
+	return vAxisY;
+}
+
+
+
+const Vector Quaternion::GetUp()const
+{
+	Vector vAxisZ;
+	vAxisZ.x = 2.0f * x * z + 2.0f * w * y;
+	vAxisZ.y = 2.0f * y * z - 2.0f * w * x;
+	vAxisZ.z = 1.0f - 2.0f * x * x - 2.0f * y * y;
+	return vAxisZ;
+}
+
+
+
+const Quaternion RotateBetween( const Vector& v1, const Vector& v2 )
+{
+	// Find quaternion that rotates v1 into v2
+	Quaternion qOut;
+
+	Vector vBisector = 0.5f * ( v1 + v2 );
+	if ( vBisector.LengthSqr() > 1e-9f )
+	{
+		qOut.Init( CrossProduct( v1, vBisector ), DotProduct( v1, vBisector ) );
+	}
+	else
+	{
+		// Anti-parallel: Use a perpendicular vector
+		if ( fabsf( v1.x ) > 0.5f )
+		{
+			qOut.x = v1.y;
+			qOut.y = -v1.x;
+			qOut.z = 0.0f;
+		}
+		else
+		{
+			qOut.x = 0.0f;
+			qOut.y = v1.z;
+			qOut.z = -v1.y;
+		}
+
+		qOut.w = 0.0f;
+	}
+
+	// The algorithm is simplified and made more accurate by normalizing at the end
+	QuaternionNormalize( qOut );
+
+	Assert( ( VectorTransform( v1, QuaternionMatrix( qOut ) ) - v2 ).Length() < 2e-3f );
+
+	return qOut;
+}
+
+
+void UnitTestQuatExpLog()
+{
+	for ( int i = 0; i < 300000; ++i )
+	{
+		Quaternion q = RandomQuaternion();
+		Vector l = QuaternionLog( q );
+		Quaternion q2 = Exp( l );
+		Assert( QuaternionLength( q - q2 ) < 0.0001f );
+	}
+}
+
+
+void UnitTestRotateBetween()
+{
+	RandomSeed( 1 );
+	float flMaxError = 0;
+	int nMaxError;
+	for ( int i = 0; i < 3000000; ++i )
+	{
+		Vector u = RandomVectorOnUnitSphere(), v = RandomVectorOnUnitSphere();
+		Quaternion q = RotateBetween( u, v );
+
+		float flError = ( VectorTransform( u, QuaternionMatrix( q ) ) - v ).Length();
+		if ( flMaxError < flError )
+		{
+			flMaxError = flError;
+			nMaxError = i;
+		}
+	}
+	Assert( flMaxError < 0.001f );
+}
+
+
 //-----------------------------------------------------------------------------
 // Purpose: Converts a quaternion into engine angles
 // Input  : *quaternion - q3 + q0.i + q1.j + q2.k
@@ -2102,6 +2349,97 @@ void QuaternionAngles( const Quaternion &q, QAngle &angles )
 	Assert( angles.IsValid() );
 }
 
+
+float QuaternionionGetYaw( const Quaternion &q )
+{
+	// FIXME: doing it this way calculates too much data, need to do an optimized version...
+	QAngle angles;
+	matrix3x4_t matrix;
+	QuaternionMatrix( q, matrix );
+	MatrixAngles( matrix, angles );
+	return angles[ YAW ];
+}
+
+float QuaternionionGetPitch( const Quaternion &q )
+{
+	// FIXME: doing it this way calculates too much data, need to do an optimized version...
+	QAngle angles;
+	matrix3x4_t matrix;
+	QuaternionMatrix( q, matrix );
+	MatrixAngles( matrix, angles );
+	return angles[ PITCH ];
+}
+
+float QuaternionionGetRoll( const Quaternion &q )
+{
+	// FIXME: doing it this way calculates too much data, need to do an optimized version...
+	QAngle angles;
+	matrix3x4_t matrix;
+	QuaternionMatrix( q, matrix );
+	MatrixAngles( matrix, angles );
+	return angles[ ROLL ];
+}
+
+
+//-----------------------------------------------------------------------------
+// Purpose: Converts a quaternion into FLU vectors
+// Input  : *quaternion - q3 + q0.i + q1.j + q2.k
+//			basis vectors, each vector is optional
+//-----------------------------------------------------------------------------
+void QuaternionVectorsFLU( Quaternion const &q, Vector *pForward, Vector *pLeft, Vector *pUp )
+{
+	Assert( s_bMathlibInitialized );
+	Assert( q.IsValid() );
+
+#ifdef _VPROF_MATHLIB
+	// @TODO: VPROF_BUDGET( "QuaternionVectorsFLU", "Mathlib" );
+#endif
+
+	// Note: it's pretty much identical to just computing the quaternion matrix and assigning its columns to the vectors
+	*pForward = q.GetForward();
+	*pLeft = q.GetLeft();
+	*pUp = q.GetUp();
+#ifdef DBGFLAG_ASSERT
+	matrix3x4_t matrix;
+	QuaternionMatrix( q, matrix );
+	Vector forward, left, up;
+	MatrixVectorsFLU( matrix, &forward, &left, &up );
+	Assert( ( forward - *pForward ).Length() + ( left - *pLeft ).Length() + ( up - *pUp ).Length() < 1e-4f );
+#endif
+}
+
+void QuaternionVectorsForward( const Quaternion& q, Vector *pForward )
+{
+	Assert( s_bMathlibInitialized );
+	Assert( q.IsValid() );
+
+#ifdef _VPROF_MATHLIB
+	// @TODO: VPROF_BUDGET( "QuaternionVectorsForward", "Mathlib" );
+#endif
+
+	*pForward = q.GetForward();
+#ifdef DBGFLAG_ASSERT
+	matrix3x4_t matrix;
+	QuaternionMatrix( q, matrix );
+	Assert( ( MatrixGetColumn( matrix, FORWARD_AXIS ) - *pForward ).Length() < 1e-4f );
+#endif
+}
+
+
+void UnitTestVectorFLU()
+{
+	for ( int i = 0; i < 100000; ++i )
+	{
+		Quaternion q = RandomQuaternion();
+		Vector forward, left, up;
+		QuaternionVectorsForward( q, &forward );
+		QuaternionVectorsFLU( q, &forward, &left, &up );
+	}
+}
+
+
+
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Purpose: Converts a quaternion to an axis / angle in degrees
 //			(exponential map)
@@ -2133,7 +2471,7 @@ void AxisAngleQuaternion( const Vector &axis, float angle, Quaternion &q )
 	q.z = axis.z * sa;
 	q.w = ca;
 }
-
+#endif // #if !defined(__SPU__)
 
 //-----------------------------------------------------------------------------
 // Purpose: Converts radian-euler axis aligned angles to a quaternion
@@ -2288,7 +2626,7 @@ void AngleQuaternion( const QAngle &angles, Quaternion &outQuat )
 	outQuat.w = crXcp*cy+srXsp*sy; // W (real component)
 }
 
-
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Purpose: Converts a basis to a quaternion
 //-----------------------------------------------------------------------------
@@ -2374,7 +2712,116 @@ void MatrixQuaternion( const matrix3x4_t &mat, Quaternion &q )
 	MatrixAngles( mat, angles );
 	AngleQuaternion( angles, q );
 }
+#endif // #if !defined(__SPU__)
 
+void MatrixQuaternionFast( const matrix3x4_t &mat, Quaternion &q )
+{
+	float t;
+	if ( mat[ 2 ][ 2 ] < 0 )
+	{
+		if ( mat[ 0 ][ 0 ] > mat[ 1 ][ 1 ] )
+		{
+			t = 1 + mat[ 0 ][ 0 ] - mat[ 1 ][ 1 ] - mat[ 2 ][ 2 ];
+			q.Init( t, mat[ 0 ][ 1 ] + mat[ 1 ][ 0 ], mat[ 2 ][ 0 ] + mat[ 0 ][ 2 ], mat[ 2 ][ 1 ] - mat[ 1 ][ 2 ] );
+		}
+		else
+		{
+			t = 1 - mat[ 0 ][ 0 ] + mat[ 1 ][ 1 ] - mat[ 2 ][ 2 ];
+			q.Init( mat[ 0 ][ 1 ] + mat[ 1 ][ 0 ], t, mat[ 1 ][ 2 ] + mat[ 2 ][ 1 ], mat[ 0 ][ 2 ] - mat[ 2 ][ 0 ] );
+		}
+	}
+	else
+	{
+		if ( mat[ 0 ][ 0 ] < -mat[ 1 ][ 1 ] )
+		{
+			t = 1 - mat[ 0 ][ 0 ] - mat[ 1 ][ 1 ] + mat[ 2 ][ 2 ];
+			q.Init( mat[ 2 ][ 0 ] + mat[ 0 ][ 2 ], mat[ 1 ][ 2 ] + mat[ 2 ][ 1 ], t, mat[ 1 ][ 0 ] - mat[ 0 ][ 1 ] );
+		}
+		else
+		{
+			t = 1 + mat[ 0 ][ 0 ] + mat[ 1 ][ 1 ] + mat[ 2 ][ 2 ];
+			q.Init( mat[ 2 ][ 1 ] - mat[ 1 ][ 2 ], mat[ 0 ][ 2 ] - mat[ 2 ][ 0 ], mat[ 1 ][ 0 ] - mat[ 0 ][ 1 ], t );
+		}
+	}
+	q = q * ( 0.5f / sqrtf( t ) );
+}
+
+
+float MatrixQuaternionTest( uint nCount )
+{
+	float flMaxError = 0, flSumError = 0;
+	for ( uint i = 0; i < nCount; ++i )
+	{
+		Quaternion q = RandomQuaternion(), r;
+		Assert( fabsf( q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1 ) < 1e-5f );
+		matrix3x4_t mat;
+		QuaternionMatrix( q, mat );
+		MatrixQuaternion( mat, r );
+		if ( QuaternionDotProduct( q, r ) < 0 )
+		{
+			r = -r;
+		}
+		float flError = Sqr( q.x - r.x ) + Sqr( q.y - r.y ) + Sqr( q.z - r.z ) + Sqr( q.w - r.w );
+		flSumError += flError;
+		if ( flError > flMaxError )
+		{
+			flMaxError = flError;
+		}
+	}
+	NOTE_UNUSED( flMaxError ); NOTE_UNUSED( flSumError );
+	return flSumError / nCount;
+}
+
+float MatrixQuaternionFastTest( uint nCount )
+{
+	float flMaxError = 0, flSumError = 0;
+	for ( uint i = 0; i < nCount; ++i )
+	{
+		Quaternion q = RandomQuaternion(), r;
+		Assert( fabsf( q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1 ) < 1e-5f );
+		matrix3x4_t mat;
+		QuaternionMatrix( q, mat );
+		MatrixQuaternionFast( mat, r );
+		if ( QuaternionDotProduct( q, r ) < 0 )
+		{
+			r = -r;
+		}
+		float flError = Sqr( q.x - r.x ) + Sqr( q.y - r.y ) + Sqr( q.z - r.z ) + Sqr( q.w - r.w );
+		flSumError += flError;
+		if ( flError > flMaxError )
+		{
+			flMaxError = flError;
+		}
+	}
+	NOTE_UNUSED( flMaxError ); NOTE_UNUSED( flSumError );
+	return flSumError / nCount;
+}
+
+// the same as MatrixQuaternionTest, but uses inline helper functions that return matrix and quaternion instead of using return-by-reference versions
+// on MSVC10, this generates the same code as MatrixQuaternionTest, but it's easier to read, write and maintain code
+float MatrixQuaternionTest2( uint nCount )
+{
+	float flMaxError = 0, flSumError = 0;
+	for ( uint i = 0; i < nCount; ++i )
+	{
+		Quaternion q = RandomQuaternion(), r;
+		Assert( fabsf( q.x*q.x + q.y*q.y + q.z*q.z + q.w*q.w - 1 ) < 1e-5f );
+		matrix3x4_t mat = QuaternionMatrix( q );
+		r = MatrixQuaternion( mat );
+		if ( QuaternionDotProduct( q, r ) < 0 )
+		{
+			r = -r;
+		}
+		float flError = Sqr( q.x - r.x ) + Sqr( q.y - r.y ) + Sqr( q.z - r.z ) + Sqr( q.w - r.w );
+		flSumError += flError;
+		if ( flError > flMaxError )
+		{
+			flMaxError = flError;
+		}
+	}
+	NOTE_UNUSED( flMaxError ); NOTE_UNUSED( flSumError );
+	return flSumError / nCount;
+}
 
 //-----------------------------------------------------------------------------
 // Purpose: Converts a quaternion into engine angles
@@ -2394,6 +2841,7 @@ void QuaternionAngles( const Quaternion &q, RadianEuler &angles )
 	Assert( angles.IsValid() );
 }
 
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Purpose: A helper function to normalize p2.x->p1.x and p3.x->p4.x to 
 //  be the same length as p2.x->p3.x
@@ -2428,7 +2876,9 @@ void Spline_Normalize(
 		}
 	}
 }
+#endif // #if !defined(__SPU__)
 
+#if !defined(__SPU__)
 //-----------------------------------------------------------------------------
 // Purpose: 
 // Input  : 
@@ -2632,6 +3082,7 @@ void Catmull_Rom_Spline_NormalizeX(
 	Catmull_Rom_Spline( p1n, p2, p3, p4n, t, output );
 }
 
+#endif // !defined(__SPU__)
 
 //-----------------------------------------------------------------------------
 // Purpose: basic hermite spline.  t = 0 returns p1, t = 1 returns p2, 
@@ -2713,7 +3164,9 @@ void Hermite_SplineBasis( float t, float basis[4] )
 //-----------------------------------------------------------------------------
 
 // BUG: the VectorSubtract()'s calls go away if the global optimizer is enabled
+#if !defined(__SPU__)
 #pragma optimize( "g", off )
+#endif
 
 void Hermite_Spline( const Vector &p0, const Vector &p1, const Vector &p2, float t, Vector& output )
 {
@@ -2723,7 +3176,9 @@ void Hermite_Spline( const Vector &p0, const Vector &p1, const Vector &p2, float
 	Hermite_Spline( p1, p2, e10, e21, t, output );
 }
 
+#if !defined(__SPU__)
 #pragma optimize( "", on )
+#endif
 
 float Hermite_Spline( float p0, float p1, float p2,	float t )
 {
@@ -2748,6 +3203,8 @@ void Hermite_Spline( const Quaternion &q0, const Quaternion &q1, const Quaternio
 	QuaternionNormalize( output );
 }
 
+
+#if !defined(__SPU__)
 // See http://en.wikipedia.org/wiki/Kochanek-Bartels_curves
 // 
 // Tension:  -1 = Round -> 1 = Tight
@@ -4285,7 +4742,9 @@ float CalcFovX( float flFovY, float flAspect )
 	return RAD2DEG( atan( tan( DEG2RAD( flFovY ) * 0.5f ) * flAspect ) ) * 2.0f;
 }
 
+#endif // !defined(__SPU__)
 
+#if !defined(__SPU__) 
 //-----------------------------------------------------------------------------
 // Generate a frustum based on perspective view parameters
 //-----------------------------------------------------------------------------
@@ -4407,7 +4866,7 @@ void fourplanes_t::Set2Planes( const VPlane *pPlanes )
 	ComputeSignbits();
 }
 
-void fourplanes_t::Get4Planes( VPlane *pPlanesOut )
+void fourplanes_t::Get4Planes( VPlane *pPlanesOut ) const
 {
 	fltx4 p0 = nX;
 	fltx4 p1 = nY;
@@ -4420,7 +4879,7 @@ void fourplanes_t::Get4Planes( VPlane *pPlanesOut )
 	StoreUnalignedSIMD( &pPlanesOut[3].m_Normal.x, p3 );
 }
 
-void fourplanes_t::Get2Planes( VPlane *pPlanesOut )
+void fourplanes_t::Get2Planes( VPlane *pPlanesOut ) const
 {
 	fltx4 p0 = nX;
 	fltx4 p1 = nY;
@@ -4467,7 +4926,7 @@ void Frustum_t::SetPlanes( const VPlane *pPlanes )
 	planes[1].Set2Planes(pPlanes+4);
 }
 
-void Frustum_t::GetPlanes( VPlane *pPlanesOut )
+void Frustum_t::GetPlanes( VPlane *pPlanesOut ) const
 {
 	planes[0].Get4Planes(pPlanesOut);
 	planes[1].Get2Planes(pPlanesOut+4);
@@ -4494,7 +4953,7 @@ bool Frustum_t::CullBox( const Vector &mins, const Vector &maxs ) const
 		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
 		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
 		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
-		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+		if  ( IsVector4LessThan( dotBack, planes[i].dist ) )
 			return true;
 	}
 	return false;
@@ -4518,7 +4977,7 @@ bool Frustum_t::CullBox( const fltx4 &mins4, const fltx4 &maxs4 ) const
 		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
 		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
 		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
-		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+		if  ( IsVector4LessThan( dotBack, planes[i].dist ) )
 			return true;
 	}
 	return false;
@@ -4543,7 +5002,7 @@ bool Frustum_t::CullBoxCenterExtents( const Vector &center, const Vector &extent
 		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
 		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
 		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
-		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+		if  ( IsVector4LessThan( dotBack, planes[i].dist ) )
 			return true;
 	}
 	return false;
@@ -4567,10 +5026,420 @@ bool Frustum_t::CullBoxCenterExtents( const fltx4 &fl4Center, const fltx4 &fl4Ex
 		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
 		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
 		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
-		if  ( IsVector3LessThan( dotBack, planes[i].dist ) )
+		if  ( IsVector4LessThan( dotBack, planes[i].dist ) )
 			return true;
 	}
 	return false;
+}
+
+// Return true if this bounding volume is contained in the frustum, false if it is not
+// TODO SIMDIFY
+bool Frustum_t::Contains( const Vector &mins, const Vector &maxs ) const
+{
+	// Get box corners 
+	Vector vCorners[8];
+	vCorners[0] = mins;
+	vCorners[1] = Vector( mins.x, mins.y, maxs.z );
+	vCorners[2] = Vector( mins.x, maxs.y, mins.z );
+	vCorners[3] = Vector( mins.x, maxs.y, maxs.z );
+
+	vCorners[4] = Vector( maxs.x, mins.y, mins.z );
+	vCorners[5] = Vector( maxs.x, mins.y, maxs.z );
+	vCorners[6] = Vector( maxs.x, maxs.y, mins.z );
+	vCorners[7] = maxs;
+
+
+	// if we are in with all points, then we are fully in
+	for ( int j = 0; j < FRUSTUM_NUMPLANES; ++j ) 
+	{
+		for( int i = 0; i < 8; ++i ) 
+		{		
+			// compute the dot product of the normal and the corner
+			Vector vNormal;
+			float dist;
+			GetPlane( i, &vNormal, &dist );
+			if ( DotProduct( vCorners[j], vNormal ) <= 0 ) 
+			{
+				return false;
+			}
+		}		
+	}	
+
+	return true;	// all pts were inside
+}
+
+// Brute force SAT frustum intersection between two frustums
+bool Frustum_t::Intersects( Frustum_t &otherFrustum ) const
+{
+	Vector pPointsA[8];
+	bool bResult = false;
+	bResult = GetCorners( pPointsA );
+	Assert( bResult );
+	VPlane pPlanesA[FRUSTUM_NUMPLANES];
+	GetPlanes( pPlanesA );
+
+	Vector pPointsB[8];
+	bResult = otherFrustum.GetCorners( pPointsB );
+	Assert( bResult );
+	VPlane pPlanesB[FRUSTUM_NUMPLANES];
+	otherFrustum.GetPlanes( pPlanesB );
+
+	// See if all points in B are on one side of any plane in A
+	for ( int p=0; p<6; ++p )
+	{
+		bool bPointsOnOutside = true;
+		for ( int i=0; i<8; ++i )
+		{
+			float flDist = pPlanesA[ p ].DistTo( pPointsB[ i ] );
+
+			// If dist is pos, we are not on the outside
+			if ( flDist > 0 )
+			{
+				bPointsOnOutside = false;
+				break;
+			}
+		}
+
+		// We never hit a negative case, we have a separating axis
+		if ( bPointsOnOutside )
+		{
+			return false;
+		}
+	}
+
+	// See if all points in A are on one side of any plane in B
+	for ( int p=0; p<6; ++p )
+	{
+		bool bPointsOnOutside = true;
+		for ( int i=0; i<8; ++i )
+		{
+			float flDist = pPlanesB[ p ].DistTo( pPointsA[ i ] );
+
+			// If dist is pos, we are not on the outside
+			if ( flDist > 0 )
+			{
+				bPointsOnOutside = false;
+				break;
+			}
+		}
+
+		// We never hit a negative case, we have a separating axis
+		if ( bPointsOnOutside )
+		{
+			return false;
+		}
+	}
+
+	// They intersect
+	return true;
+}
+
+// Return true if this bounding volume intersects the frustum, false if it is outside
+bool Frustum_t::Intersects( const Vector &mins, const Vector &maxs ) const
+{
+	fltx4 mins4 = LoadUnalignedSIMD( &mins.x );
+	fltx4 minx = SplatXSIMD(mins4);
+	fltx4 miny = SplatYSIMD(mins4);
+	fltx4 minz = SplatZSIMD(mins4);
+	fltx4 maxs4 = LoadUnalignedSIMD( &maxs.x );
+	fltx4 maxx = SplatXSIMD(maxs4);
+	fltx4 maxy = SplatYSIMD(maxs4);
+	fltx4 maxz = SplatZSIMD(maxs4);
+
+	// compute the dot product of the normal and the farthest corner
+	// dotBack0 = DotProduct( normal, normals.x < 0 ? mins.x : maxs.x );
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = MulSIMD( planes[i].nX, MaskedAssign( planes[i].xSign, minx, maxx ) );
+		fltx4 yTotalBack = MulSIMD( planes[i].nY, MaskedAssign( planes[i].ySign, miny, maxy ) );
+		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+#if _X360
+		if  ( !XMVector3GreaterOrEqual( dotBack, planes[i].dist ) )
+			return false;
+#elif defined( _PS3 )
+		bi32x4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#else
+		fltx4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#endif
+	}
+	return true;
+}
+
+bool Frustum_t::Intersects( const fltx4 &mins4, const fltx4 &maxs4 ) const
+{
+	fltx4 minx = SplatXSIMD(mins4);
+	fltx4 miny = SplatYSIMD(mins4);
+	fltx4 minz = SplatZSIMD(mins4);
+	fltx4 maxx = SplatXSIMD(maxs4);
+	fltx4 maxy = SplatYSIMD(maxs4);
+	fltx4 maxz = SplatZSIMD(maxs4);
+
+	// compute the dot product of the normal and the farthest corner
+	// dotBack0 = DotProduct( normal, normals.x < 0 ? mins.x : maxs.x );
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = MulSIMD( planes[i].nX, MaskedAssign( planes[i].xSign, minx, maxx ) );
+		fltx4 yTotalBack = MulSIMD( planes[i].nY, MaskedAssign( planes[i].ySign, miny, maxy ) );
+		fltx4 zTotalBack = MulSIMD( planes[i].nZ, MaskedAssign( planes[i].zSign, minz, maxz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+#if _X360
+		if  ( !XMVector4GreaterOrEqual( dotBack, planes[i].dist ) )
+			return false;
+#elif defined( _PS3 )
+		bi32x4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#else
+		fltx4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#endif
+	}
+	return true;
+}
+
+bool Frustum_t::IntersectsCenterExtents( const Vector &center, const Vector &extents ) const
+{
+	fltx4 center4 = LoadUnalignedSIMD( &center.x );
+	fltx4 centerx = SplatXSIMD(center4);
+	fltx4 centery = SplatYSIMD(center4);
+	fltx4 centerz = SplatZSIMD(center4);
+	fltx4 extents4 = LoadUnalignedSIMD( &extents.x );
+	fltx4 extx = SplatXSIMD(extents4);
+	fltx4 exty = SplatYSIMD(extents4);
+	fltx4 extz = SplatZSIMD(extents4);
+
+	// compute the dot product of the normal and the farthest corner
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = AddSIMD( MulSIMD( planes[i].nX, centerx ), MulSIMD(planes[i].nXAbs, extx ) );
+		fltx4 yTotalBack = AddSIMD( MulSIMD( planes[i].nY, centery ), MulSIMD(planes[i].nYAbs, exty ) );
+		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+#if _X360
+		if  ( !XMVector4GreaterOrEqual( dotBack, planes[i].dist ) )
+			return false;
+#elif defined( _PS3 )
+		bi32x4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#else
+		fltx4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#endif
+	}
+	return true;
+}
+
+
+bool Frustum_t::IntersectsCenterExtents( const fltx4 &fl4Center, const fltx4 &fl4Extents ) const
+{
+	fltx4 centerx = SplatXSIMD(fl4Center);
+	fltx4 centery = SplatYSIMD(fl4Center);
+	fltx4 centerz = SplatZSIMD(fl4Center);
+	fltx4 extx = SplatXSIMD(fl4Extents);
+	fltx4 exty = SplatYSIMD(fl4Extents);
+	fltx4 extz = SplatZSIMD(fl4Extents);
+
+	// compute the dot product of the normal and the farthest corner
+	for ( int i = 0; i < 2; i++ )
+	{
+		fltx4 xTotalBack = AddSIMD( MulSIMD( planes[i].nX, centerx ), MulSIMD(planes[i].nXAbs, extx ) );
+		fltx4 yTotalBack = AddSIMD( MulSIMD( planes[i].nY, centery ), MulSIMD(planes[i].nYAbs, exty ) );
+		fltx4 zTotalBack = AddSIMD( MulSIMD( planes[i].nZ, centerz ), MulSIMD(planes[i].nZAbs, extz ) );
+		fltx4 dotBack = AddSIMD( xTotalBack, AddSIMD(yTotalBack, zTotalBack) );
+		// if plane of the farthest corner is behind the plane, then the box is completely outside this plane
+#if _X360
+		if  ( !XMVector3GreaterOrEqual( dotBack, planes[i].dist ) )
+			return false;
+#elif defined( _PS3 )
+		bi32x4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#else
+		fltx4 isOut = CmpLtSIMD( dotBack, planes[i].dist );
+		if ( IsAnyNegative(isOut) )
+			return false;
+#endif
+	}
+	return true;
+}
+
+//-----------------------------------------------------------------------------
+// Generate a frustum based on orthographic parameters
+//-----------------------------------------------------------------------------
+void GenerateOrthoFrustumFLU( const Vector &origin, const Vector &forward, const Vector &vLeft, const Vector &up, float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar, VPlane *pPlanesOut )
+{
+	// YUP_ACTIVE: FIXME : This is actually producing incorrect planes (see the VectorMA below)
+	Vector vRight = vLeft;
+	vRight *= -1.0f;
+
+	float flIntercept = DotProduct( origin, forward );
+
+	pPlanesOut[FRUSTUM_NEARZ].Init( forward, flZNear + flIntercept );
+	pPlanesOut[FRUSTUM_FARZ].Init( -forward, -flZFar - flIntercept );
+
+	flIntercept = DotProduct( origin, vRight );
+
+	pPlanesOut[FRUSTUM_RIGHT].Init( -vRight, -flRight - flIntercept );
+	pPlanesOut[FRUSTUM_LEFT].Init( vRight, flLeft + flIntercept );
+
+	flIntercept = DotProduct( origin, up );
+
+	pPlanesOut[FRUSTUM_BOTTOM].Init( up, flBottom + flIntercept );
+	pPlanesOut[FRUSTUM_TOP].Init( -up, -flTop - flIntercept );
+}
+
+//-----------------------------------------------------------------------------
+// Generate a frustum based on perspective view parameters
+//-----------------------------------------------------------------------------
+void GeneratePerspectiveFrustumFLU( const Vector& origin, const Vector &forward, 
+	const Vector &vLeft, const Vector &up, float flZNear, float flZFar, 
+	float flFovX, float flAspect, VPlane *pPlanesOut )
+{
+	// YUP_ACTIVE: FIXME : This is actually producing incorrect planes (see the VectorMA below)
+	Vector vRight = vLeft;
+	vRight *= -1.0f;
+
+	float flIntercept = DotProduct( origin, forward );
+
+	// Setup the near and far planes.
+	pPlanesOut[FRUSTUM_FARZ].Init( -forward, -flZFar - flIntercept );
+	pPlanesOut[FRUSTUM_NEARZ].Init( forward, flZNear + flIntercept );
+
+	flFovX *= 0.5f;
+
+	float flTanX = tan( DEG2RAD( flFovX ) );
+	float flTanY = flTanX / flAspect;
+
+	// OPTIMIZE: Normalizing these planes is not necessary for culling
+	Vector normalPos, normalNeg;
+
+	// NOTE: This should be using left and not right to produce correct planes, not changing it quite yet
+	// because I'm not able to test whether fixing this breaks anything.
+	VectorMA( vRight, flTanX, forward, normalPos );
+	VectorMA( normalPos, -2.0f, vRight, normalNeg );
+
+	VectorNormalize( normalPos );
+	VectorNormalize( normalNeg );
+
+	pPlanesOut[FRUSTUM_LEFT].Init( normalPos, normalPos.Dot( origin ) );
+	pPlanesOut[FRUSTUM_RIGHT].Init( normalNeg, normalNeg.Dot( origin ) );
+
+	VectorMA( up, flTanY, forward, normalPos );
+	VectorMA( normalPos, -2.0f, up, normalNeg );
+
+	VectorNormalize( normalPos );
+	VectorNormalize( normalNeg );
+
+	pPlanesOut[FRUSTUM_BOTTOM].Init( normalPos, normalPos.Dot( origin ) );
+	pPlanesOut[FRUSTUM_TOP].Init( normalNeg, normalNeg.Dot( origin ) );
+}
+
+// Generate a frustum based on perspective view parameters
+void Frustum_t::CreatePerspectiveFrustumFLU( const Vector &vOrigin, const Vector &vForward, 
+	const Vector &vLeft, const Vector &vUp, float flZNear, float flZFar, 
+	float flFovX, float flAspect )
+{
+	VPlane planes[FRUSTUM_NUMPLANES];
+	GeneratePerspectiveFrustumFLU( vOrigin, vForward, vLeft, vUp, flZNear, flZFar, flFovX, flAspect, planes );
+	SetPlanes( planes );
+}
+
+//#ifndef YUP_ACTIVE
+void Frustum_t::CreatePerspectiveFrustum( const Vector& origin, const Vector &forward, 
+	const Vector &right, const Vector &up, float flZNear, float flZFar, 
+	float flFovX, float flAspect )
+{
+	Vector vLeft = right;
+	vLeft *= -1.0f;
+	CreatePerspectiveFrustumFLU( origin, forward, vLeft, up, flZNear, flZFar, flFovX, flAspect );
+}
+//#endif
+
+// Version that accepts angles instead of vectors
+void Frustum_t::CreatePerspectiveFrustum( const Vector& origin, const QAngle &angles, float flZNear, float flZFar, float flFovX, float flAspectRatio )
+{
+	VPlane planes[FRUSTUM_NUMPLANES];
+	Vector vecForward, vecLeft, vecUp;
+	AngleVectorsFLU( angles, &vecForward, &vecLeft, &vecUp );
+	GeneratePerspectiveFrustumFLU( origin, vecForward, vecLeft, vecUp, flZNear, flZFar, flFovX, flAspectRatio, planes );
+	SetPlanes( planes );
+}
+
+// Generate a frustum based on orthographic parameters
+void Frustum_t::CreateOrthoFrustumFLU( const Vector &origin, const Vector &forward, const Vector &vLeft, const Vector &up, float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar )
+{
+	VPlane planes[FRUSTUM_NUMPLANES];
+	GenerateOrthoFrustumFLU( origin, forward, vLeft, up, flLeft, flRight, flBottom, flTop, flZNear, flZFar, planes );
+	SetPlanes( planes );
+}
+
+//#ifndef YUP_ACTIVE
+void Frustum_t::CreateOrthoFrustum( const Vector &origin, const Vector &forward, const Vector &right, const Vector &up, float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar )
+{
+	Vector vLeft = right;
+	vLeft *= -1.0f;
+	CreateOrthoFrustumFLU( origin, forward, vLeft, up, flLeft, flRight, flBottom, flTop, flZNear, flZFar );
+}
+
+// The points returned correspond to the corners of the frustum faces 
+// Points 0 to 3 correspond to the near face 
+// Points 4 to 7 correspond to the far face 
+// Returns points in a face in this order:
+//  2--3
+//	|  |
+//	0--1
+bool Frustum_t::GetCorners( Vector *pPoints ) const
+{
+	VPlane planes[FRUSTUM_NUMPLANES];
+	GetPlanes( planes );
+
+	// Near face
+	// Bottom Left
+	if ( !PlaneIntersection( planes[FRUSTUM_NEARZ], planes[FRUSTUM_LEFT], planes[FRUSTUM_BOTTOM], pPoints[0] ) )
+		return false;
+
+	// Bottom right
+	if ( !PlaneIntersection( planes[FRUSTUM_NEARZ], planes[FRUSTUM_RIGHT], planes[FRUSTUM_BOTTOM], pPoints[1] ) )
+		return false;
+
+	// Upper Left
+	if ( !PlaneIntersection( planes[FRUSTUM_NEARZ], planes[FRUSTUM_LEFT], planes[FRUSTUM_TOP], pPoints[2] ) )
+		return false;
+
+	// Upper right
+	if ( !PlaneIntersection( planes[FRUSTUM_NEARZ], planes[FRUSTUM_RIGHT], planes[FRUSTUM_TOP], pPoints[3] ) )
+		return false;
+
+	// Far face
+	// Bottom Left
+	if ( !PlaneIntersection( planes[FRUSTUM_FARZ], planes[FRUSTUM_LEFT], planes[FRUSTUM_BOTTOM], pPoints[4] ) )
+		return false;
+
+	// Bottom right
+	if ( !PlaneIntersection( planes[FRUSTUM_FARZ], planes[FRUSTUM_RIGHT], planes[FRUSTUM_BOTTOM], pPoints[5] ) )
+		return false;
+
+	// Upper Left
+	if ( !PlaneIntersection( planes[FRUSTUM_FARZ], planes[FRUSTUM_LEFT], planes[FRUSTUM_TOP], pPoints[6] ) )
+		return false;
+
+	// Upper right
+	if ( !PlaneIntersection( planes[FRUSTUM_FARZ], planes[FRUSTUM_RIGHT], planes[FRUSTUM_TOP], pPoints[7] ) )
+		return false;
+
+
+	return true;
 }
 
 // NOTE: This routine was taken (and modified) from NVidia's BlinnReflection demo
@@ -4784,6 +5653,35 @@ void GetInterpolationData( float const *pKnotPositions,
 }
 
 
+static Vector RandomVectorOnUnitSphere( float u, float v )
+{
+	float flPhi = acos( 1 - 2 * u );
+	float flTheta = 2 * M_PI * v;
+
+	float flSinPhi, flCosPhi;
+	float flSinTheta, flCosTheta;
+	SinCos( flPhi, &flSinPhi, &flCosPhi );
+	SinCos( flTheta, &flSinTheta, &flCosTheta );
+
+	return Vector( flSinPhi * flCosTheta, flSinPhi * flSinTheta, flCosPhi );
+}
+
+
+Vector RandomVectorOnUnitSphere()
+{
+	// Guarantee uniform random distribution on a sphere
+	// Graphics gems III contains this algorithm ("Nonuniform random point sets via warping")
+	float u = RandomFloat( 0., 1. );
+	float v = RandomFloat( 0., 1. );
+	return RandomVectorOnUnitSphere( u, v );
+}
+
+
+Vector RandomVectorOnUnitSphere( IUniformRandomStream *pRnd )
+{
+	return RandomVectorOnUnitSphere( pRnd->RandomFloat(), pRnd->RandomFloat() );
+}
+
 float RandomVectorInUnitSphere( Vector *pVector )
 {
 	// Guarantee uniform random distribution within a sphere
@@ -4807,6 +5705,27 @@ float RandomVectorInUnitSphere( Vector *pVector )
 	return flRadius;
 }
 
+
+Vector RandomVectorInUnitSphere()
+{
+	Vector vOut;
+	RandomVectorInUnitSphere( &vOut );
+	return vOut;
+}
+
+Vector RandomVectorInUnitSphere( IUniformRandomStream *pRnd )
+{
+	float w = pRnd->RandomFloat();
+	float flRadius = powf( w, 1.0f / 3.0f );
+
+	Vector v = RandomVectorOnUnitSphere( pRnd ) * flRadius;
+
+	return v;
+}
+
+
+
+
 float RandomVectorInUnitCircle( Vector2D *pVector )
 {
 	// Guarantee uniform random distribution within a sphere
@@ -4824,3 +5743,92 @@ float RandomVectorInUnitCircle( Vector2D *pVector )
 	pVector->y = flRadius * flSinTheta;
 	return flRadius;
 }
+
+
+const Quaternion RandomQuaternion()
+{
+	// Guarantee uniform distribution within S^3. Found on the internet, looked through the proof very briefly, looks sound enough to tentatively trust it before testing or checking the proof for real.
+	// http://mathproofs.blogspot.com/2005/05/uniformly-distributed-random-unit.html
+	float u = RandomFloat( 0, 2 * M_PI ), flSinU = sinf( u );
+	float v = acosf( RandomFloat( -1, 1 ) ), flSinV = sinf( v );
+	float w = 0.5f * ( RandomFloat( 0, M_PI ) + acosf( RandomFloat( 0, 1 ) ) + M_PI / 2 ), flSinW = sinf( w );
+	return Quaternion( cosf( u ), flSinU * cosf( v ), flSinU * flSinV * cosf( w ), flSinU * flSinV * flSinW );
+}
+
+const Quaternion RandomQuaternion( IUniformRandomStream *pRnd )
+{
+	// Guarantee uniform distribution within S^3. Found on the internet, looked through the proof very briefly, looks sound enough to tentatively trust it before testing or checking the proof for real.
+	// http://mathproofs.blogspot.com/2005/05/uniformly-distributed-random-unit.html
+	float u = pRnd->RandomFloat( 0, 2 * M_PI ), flSinU = sinf( u );
+	float v = acosf( pRnd->RandomFloat( -1, 1 ) ), flSinV = sinf( v );
+	float w = 0.5f * ( pRnd->RandomFloat( 0, M_PI ) + acosf( pRnd->RandomFloat( 0, 1 ) ) + M_PI / 2 ), flSinW = sinf( w );
+	return Quaternion( cosf( u ), flSinU * cosf( v ), flSinU * flSinV * cosf( w ), flSinU * flSinV * flSinW );
+}
+
+// Originally from hammer_mathlib.cpp
+//
+// Generate the corner points of a box:
+// +y       _+z
+// ^        /|
+// |       /
+// |  3---7   
+//   /|  /|
+//  / | / |
+// 2---6  |
+// |  1|--5
+// | / | /
+// |/  |/
+// 0---4   --> +x
+//
+void PointsFromBox( const Vector &mins, const Vector &maxs, Vector *points )
+{
+	points[ 0 ][ 0 ] = mins[ 0 ];
+	points[ 0 ][ 1 ] = mins[ 1 ];
+	points[ 0 ][ 2 ] = mins[ 2 ];
+
+	points[ 1 ][ 0 ] = mins[ 0 ];
+	points[ 1 ][ 1 ] = mins[ 1 ];
+	points[ 1 ][ 2 ] = maxs[ 2 ];
+
+	points[ 2 ][ 0 ] = mins[ 0 ];
+	points[ 2 ][ 1 ] = maxs[ 1 ];
+	points[ 2 ][ 2 ] = mins[ 2 ];
+
+	points[ 3 ][ 0 ] = mins[ 0 ];
+	points[ 3 ][ 1 ] = maxs[ 1 ];
+	points[ 3 ][ 2 ] = maxs[ 2 ];
+
+	points[ 4 ][ 0 ] = maxs[ 0 ];
+	points[ 4 ][ 1 ] = mins[ 1 ];
+	points[ 4 ][ 2 ] = mins[ 2 ];
+
+	points[ 5 ][ 0 ] = maxs[ 0 ];
+	points[ 5 ][ 1 ] = mins[ 1 ];
+	points[ 5 ][ 2 ] = maxs[ 2 ];
+
+	points[ 6 ][ 0 ] = maxs[ 0 ];
+	points[ 6 ][ 1 ] = maxs[ 1 ];
+	points[ 6 ][ 2 ] = mins[ 2 ];
+
+	points[ 7 ][ 0 ] = maxs[ 0 ];
+	points[ 7 ][ 1 ] = maxs[ 1 ];
+	points[ 7 ][ 2 ] = maxs[ 2 ];
+}
+
+void BuildTransformedBox( Vector *v2, Vector const &bbmin, Vector const &bbmax, const matrix3x4_t& m )
+{
+	Vector v[ 8 ];
+	PointsFromBox( bbmin, bbmax, v );
+
+	VectorTransform( v[ 0 ], m, v2[ 0 ] );
+	VectorTransform( v[ 1 ], m, v2[ 1 ] );
+	VectorTransform( v[ 2 ], m, v2[ 2 ] );
+	VectorTransform( v[ 3 ], m, v2[ 3 ] );
+	VectorTransform( v[ 4 ], m, v2[ 4 ] );
+	VectorTransform( v[ 5 ], m, v2[ 5 ] );
+	VectorTransform( v[ 6 ], m, v2[ 6 ] );
+	VectorTransform( v[ 7 ], m, v2[ 7 ] );
+}
+
+
+#endif // !defined(__SPU__)

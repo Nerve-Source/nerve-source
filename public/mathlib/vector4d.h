@@ -38,9 +38,9 @@ public:
 	vec_t x, y, z, w;
 
 	// Construction/destruction
-	Vector4D(void);
+	Vector4D();
 	Vector4D(vec_t X, vec_t Y, vec_t Z, vec_t W);
-	Vector4D(const float *pFloat);
+	explicit Vector4D(const float *pFloat);
 
 	// Initialization
 	void Init(vec_t ix=0.0f, vec_t iy=0.0f, vec_t iz=0.0f, vec_t iw=0.0f);
@@ -209,7 +209,7 @@ void Vector4DLerp(Vector4D const& src1, Vector4D const& src2, vec_t t, Vector4D&
 // constructors
 //-----------------------------------------------------------------------------
 
-inline Vector4D::Vector4D(void)									
+inline Vector4D::Vector4D()									
 { 
 #ifdef _DEBUG
 	// Initialize to NAN to catch errors
@@ -256,7 +256,7 @@ inline void Vector4D::Init( const Vector& src, vec_t iw )
 	Assert( IsValid() );
 }
 
-
+#if !defined(__SPU__)
 inline void Vector4D::Random( vec_t minVal, vec_t maxVal )
 {
 	x = RandomFloat( minVal , maxVal );
@@ -264,6 +264,7 @@ inline void Vector4D::Random( vec_t minVal, vec_t maxVal )
 	z = RandomFloat( minVal , maxVal );
 	w = RandomFloat( minVal , maxVal );
 }
+#endif
 
 inline void Vector4DClear( Vector4D& a )
 {

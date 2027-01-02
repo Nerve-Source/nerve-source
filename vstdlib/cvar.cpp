@@ -850,7 +850,7 @@ void CCvar::DisplayQueuedMessages( )
 		}
 		nStringLength = m_TempConsoleBuffer.PeekStringLength();
 		char* pTemp = (char*)stackalloc( nStringLength + 1 );
-		m_TempConsoleBuffer.GetString( pTemp );
+		m_TempConsoleBuffer.GetString( pTemp, nStringLength );
 
 		switch( nType )
 		{

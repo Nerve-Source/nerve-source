@@ -1,4 +1,4 @@
-//====== Copyright ï¿½ 1996-2004, Valve Corporation, All rights reserved. =======
+//====== Copyright © 1996-2004, Valve Corporation, All rights reserved. =======
 //
 // Purpose: 
 //
@@ -35,11 +35,7 @@ const DmElementHandle_t DMELEMENT_HANDLE_INVALID;
 
 #else // PERFORM_HANDLE_TYPECHECKING
 
-#if PLATFORM_64BITS
-enum DmElementHandle_t : uint64
-#else
 enum DmElementHandle_t
-#endif
 {
 	DMELEMENT_HANDLE_INVALID = 0xffffffff
 };

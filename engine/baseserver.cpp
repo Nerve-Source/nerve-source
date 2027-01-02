@@ -20,7 +20,8 @@
 #include <netinet/in.h>
 #elif defined(LINUX)
 #include <time.h>                  
-#include <sys/resource.h>
+#include <sys/resource.h>
+
 #include <sys/sysinfo.h>          
 #include <asm/param.h> // for HZ
 #include <netinet/in.h>
@@ -959,7 +960,7 @@ bool CBaseServer::ProcessConnectionlessPacket(netpacket_t * packet)
 				Steam3Server().SteamGameServer()->HandleIncomingPacket( 
 					packet->message.GetBasePointer(), 
 					packet->message.TotalBytesAvailable(),
-					BigLong( packet->from.GetIP() ),
+					BigLong( packet->from.GetIPHostByteOrder() ),
 					packet->from.GetPort()
 					);
 			
@@ -2028,7 +2029,7 @@ bool CBaseServer::CheckChallengeType( CBaseClient * client, int nNewUserID, neta
 		netadr_t checkAdr = adr;
 		if ( adr.GetType() == NA_LOOPBACK || adr.IsLocalhost() )
 		{
-			checkAdr.SetIP( net_local_adr.addr_htonl() );
+			checkAdr.SetIP( net_local_adr.GetIPNetworkByteOrder() );
 		}
 
 		if ( !Steam3Server().NotifyClientConnect( client, nNewUserID, checkAdr, pchLogonCookie, cbCookie ) 

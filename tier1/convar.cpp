@@ -25,11 +25,14 @@
 
 
 // Comment this out when we release.
-//#define ALLOW_DEVELOPMENT_CVARS
+#if defined ( CSTRIKE15 )
+	#if !defined ( _CERT )
+// 		#define ALLOW_DEVELOPMENT_CVARS
+	#endif
+#endif
+
 // This enables the l4d style of culling all cvars that are not marked FCVAR_RELEASE :
-// #define CULL_ALL_CVARS_NOT_FCVAR_RELEASE
-
-
+#define CULL_ALL_CVARS_NOT_FCVAR_RELEASE
 
 //-----------------------------------------------------------------------------
 // Statically constructed list of ConCommandBases, 
@@ -348,7 +351,7 @@ CCommand::CCommand()
 	Reset();
 }
 
-CCommand::CCommand( int nArgC, const char **ppArgV )
+CCommand::CCommand( int nArgC, const char **ppArgV, cmd_source_t source )
 {
 	Assert( nArgC > 0 );
 
@@ -391,6 +394,8 @@ CCommand::CCommand( int nArgC, const char **ppArgV )
 			*pSBuf++ = ' ';
 		}
 	}
+
+	m_source = source;
 }
 
 void CCommand::Reset()
@@ -398,6 +403,7 @@ void CCommand::Reset()
 	m_nArgc = 0;
 	m_nArgv0Size = 0;
 	m_pArgSBuffer[0] = 0;
+	m_source = kCommandSrcInvalid;
 }
 
 characterset_t* CCommand::DefaultBreakSet()
@@ -405,9 +411,11 @@ characterset_t* CCommand::DefaultBreakSet()
 	return &s_BreakSet;
 }
 
-bool CCommand::Tokenize( const char *pCommand, characterset_t *pBreakSet )
+bool CCommand::Tokenize( const char *pCommand, cmd_source_t source, characterset_t *pBreakSet )
 {
 	Reset();
+	m_source = source;
+
 	if ( !pCommand )
 		return false;
 
@@ -724,7 +732,7 @@ void ConVar::InstallChangeCallback( FnChangeCallback_t callback, bool bInvoke /*
 	// Call it immediately to set the initial value...
 	if ( bInvoke )
 	{
-		callback( this, m_Value.m_pszString, m_Value.m_fValue );
+		callback( this, m_Value.m_pszString, ObscureConvarValue( m_Value.m_fValue, ( intp ) this ) );
 	}
 }
 
@@ -829,8 +837,11 @@ bool ConVar::InternalSetColorFromString( const char *value )
 			pColorElement[2] = nRGBA[2];
 			pColorElement[3] = nRGBA[3];
 
+			// Obscure the value.
+			m_Value.m_nValue = ObscureConvarValue( m_Value.m_nValue, ( intp ) this );
+
 			// Copy that value into a float (even though this has little meaning)
-			m_Value.m_fValue = ( float )( m_Value.m_nValue );
+			m_Value.m_fValue = ObscureConvarValue( ( float )( m_Value.m_nValue ), ( intp ) this );
 		}
 	}
 
@@ -857,7 +868,7 @@ void ConVar::InternalSetValue( const char *value )
 
 	Assert(m_pParent == this); // Only valid for root convars.
 
-	float flOldValue = m_Value.m_fValue;
+	float flOldValue = ObscureConvarValue( m_Value.m_fValue, ( intp ) this );
 	val = (char *)value;
 	if ( !val )
 		val = "";
@@ -865,22 +876,26 @@ void ConVar::InternalSetValue( const char *value )
 	if ( !InternalSetColorFromString( value ) )
 	{
 		// Not a color, do the standard thing
-		float fNewValue = ( float )atof( value );
+		double dblValue = V_atod( value ); // Use double to avoid 24-bit restriction on integers and allow storing timestamps or dates in convars
+
+		float fNewValue = ( float ) dblValue;
 		if ( !IsFinite( fNewValue ) )
 		{
 			Warning( "Warning:  %s = '%s' is infinite, clamping value.\n", GetName(), value );
 			fNewValue = FLT_MAX;
+			dblValue = FLT_MAX;
 		}
 
 		if ( ClampValue( fNewValue ) )
 		{
+			dblValue = fNewValue;
 			Q_snprintf( tempVal,sizeof(tempVal), "%f", fNewValue );
 			val = tempVal;
 		}
 
 		// Redetermine value
-		m_Value.m_fValue = fNewValue;
-		m_Value.m_nValue = ( int )( m_Value.m_fValue );
+		m_Value.m_fValue = ObscureConvarValue( fNewValue, (intp) this );
+		m_Value.m_nValue = ObscureConvarValue( ( int ) dblValue, (intp) this ); // convert double to int to avoid precision loss
 	}
 
 	if ( !( m_nFlags & FCVAR_NEVER_AS_STRING ) )
@@ -957,7 +972,7 @@ bool ConVar::ClampValue( float& value )
 //-----------------------------------------------------------------------------
 void ConVar::InternalSetFloatValue( float fNewValue )
 {
-	if ( fNewValue == m_Value.m_fValue )
+	if ( fNewValue == ObscureConvarValue( m_Value.m_fValue, ( intp ) this ) )
 		return;
 
 	if ( IsFlagSet( FCVAR_MATERIAL_THREAD_MASK ) )
@@ -975,14 +990,14 @@ void ConVar::InternalSetFloatValue( float fNewValue )
 	ClampValue( fNewValue );
 
 	// Redetermine value
-	float flOldValue = m_Value.m_fValue;
-	m_Value.m_fValue		= fNewValue;
-	m_Value.m_nValue		= ( int )m_Value.m_fValue;
+	float flOldValue = ObscureConvarValue( m_Value.m_fValue, ( intp ) this );
+	m_Value.m_fValue		= ObscureConvarValue( fNewValue, ( intp) this );
+	m_Value.m_nValue		= ObscureConvarValue( ( int )fNewValue, ( intp) this );
 
 	if ( !( m_nFlags & FCVAR_NEVER_AS_STRING ) )
 	{
 		char tempVal[ 32 ];
-		Q_snprintf( tempVal, sizeof( tempVal), "%f", m_Value.m_fValue );
+		Q_snprintf( tempVal, sizeof( tempVal), "%f", fNewValue );
 		ChangeStringValue( tempVal, flOldValue );
 	}
 	else
@@ -997,7 +1012,7 @@ void ConVar::InternalSetFloatValue( float fNewValue )
 //-----------------------------------------------------------------------------
 void ConVar::InternalSetIntValue( int nValue )
 {
-	if ( nValue == m_Value.m_nValue )
+	if ( nValue == ObscureConvarValue( m_Value.m_nValue, (intp) this ) )
 		return;
 
 	if ( IsFlagSet( FCVAR_MATERIAL_THREAD_MASK ) )
@@ -1018,14 +1033,14 @@ void ConVar::InternalSetIntValue( int nValue )
 	}
 
 	// Redetermine value
-	float flOldValue = m_Value.m_fValue;
-	m_Value.m_fValue		= fValue;
-	m_Value.m_nValue		= nValue;
+	float flOldValue = ObscureConvarValue( m_Value.m_fValue, ( intp ) this );
+	m_Value.m_fValue		= ObscureConvarValue( fValue, ( intp) this );
+	m_Value.m_nValue		= ObscureConvarValue( nValue, ( intp) this );
 
 	if ( !( m_nFlags & FCVAR_NEVER_AS_STRING ) )
 	{
 		char tempVal[ 32 ];
-		Q_snprintf( tempVal, sizeof( tempVal ), "%d", m_Value.m_nValue );
+		Q_snprintf( tempVal, sizeof( tempVal ), "%d", nValue );
 		ChangeStringValue( tempVal, flOldValue );
 	}
 	else
@@ -1084,39 +1099,39 @@ void ConVar::Create( const char *pName, const char *pDefaultValue, int flags /*=
 
 	if ( !InternalSetColorFromString( m_Value.m_pszString ) )
 	{
-		m_Value.m_fValue = ( float )atof( m_Value.m_pszString );
-		if ( !IsFinite( m_Value.m_fValue ) )
+		double dblValue = V_atod( m_Value.m_pszString ); // Use double to avoid 24-bit restriction on integers and allow storing timestamps or dates in convars
+
+		float fValue = ( float ) dblValue;
+		if ( !IsFinite( fValue ) )
 		{
 			Warning( "ConVar(%s) defined with infinite float value (%s)\n", pName, m_Value.m_pszString );
-			m_Value.m_fValue = FLT_MAX;
+			fValue = FLT_MAX;
 			Assert( 0 );
 		}
 
 		// Bounds Check, should never happen, if it does, no big deal
-		if ( m_bHasMin && ( m_Value.m_fValue < m_fMinVal ) )
+		if ( m_bHasMin && ( fValue < m_fMinVal ) )
 		{
 			Assert( 0 );
 		}
 
-		if ( m_bHasMax && ( m_Value.m_fValue > m_fMaxVal ) )
+		if ( m_bHasMax && ( fValue > m_fMaxVal ) )
 		{
 			Assert( 0 );
 		}
 
-		m_Value.m_nValue = ( int )m_Value.m_fValue;
+		m_Value.m_fValue = ObscureConvarValue( fValue, ( intp ) this );
+		m_Value.m_nValue = ObscureConvarValue( ( int ) dblValue, ( intp) this );
 	}
 
 	//If we're not tagged as cheat, archive or release then hide us.
-#if CULL_ALL_CVARS_NOT_FCVAR_RELEASE
+#if defined( CULL_ALL_CVARS_NOT_FCVAR_RELEASE )
 // FIXMEL4DTOMAINMERGE: will need to assess if this hides too many convars for TF and other projects in main
 	if ( !( flags & ( FCVAR_CHEAT | FCVAR_ARCHIVE | FCVAR_RELEASE | FCVAR_USERINFO ) ) )
 	{
 		flags |= FCVAR_DEVELOPMENTONLY;
 	}
-#else
-	
 #endif
-
 
 	BaseClass::Create( pName, pHelpString, flags );
 }
@@ -1344,13 +1359,15 @@ void SplitScreenConVarRef::Init( const char *pName, bool bIgnoreMissing )
 
 SplitScreenConVarRef::SplitScreenConVarRef( IConVar *pConVar )
 {
-	cv_t &info = m_Info[ 0 ];
-	info.m_pConVar = pConVar ? pConVar : &s_EmptyConVar;
-	info.m_pConVarState = static_cast< ConVar * >( info.m_pConVar );
+	{
+		cv_t &info = m_Info[ 0 ];
+		info.m_pConVar = pConVar ? pConVar : &s_EmptyConVar;
+		info.m_pConVarState = static_cast< ConVar * >( info.m_pConVar );
+	}
 
 	for ( int i = 1; i < MAX_SPLITSCREEN_CLIENTS; ++i )
 	{
-		info = m_Info[ i ];
+		cv_t &info = m_Info[ i ];
 		char pchName[ 256 ];
 		Q_snprintf( pchName, sizeof( pchName ), "%s%d", pConVar->GetName(), i + 1 );
 

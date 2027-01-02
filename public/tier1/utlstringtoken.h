@@ -38,6 +38,19 @@ public:
 	{
 		return ( other.m_nHashCode != m_nHashCode );
 	}
+	
+	FORCEINLINE bool operator<( CUtlStringToken const &other ) const
+	{
+		return ( m_nHashCode < other.m_nHashCode );
+	}
+
+
+	/// access to the hash code for people who need to store thse as 32-bits, regardless of the
+	/// setting of DEBUG_STRINGTOKENS (for instance, for atomic operations).
+	FORCEINLINE uint32 GetHashCode( void ) const { return m_nHashCode; }
+
+	FORCEINLINE void SetHashCode( uint32 nCode ) { m_nHashCode = nCode; }
+
 
 #ifndef _DEBUG												// the auto-generated things are too big when not inlined and optimized away
 #include "tier1/utlstringtoken_generated_contructors.h"

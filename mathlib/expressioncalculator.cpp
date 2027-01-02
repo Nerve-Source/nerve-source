@@ -110,6 +110,19 @@ void CExpressionCalculator::SetVariable( const char *var, float value )
 	}
 }
 
+void CExpressionCalculator::ModifyVariable( const char *var, float value )
+{
+	int vi = FindString( m_varNames, var );
+	if ( vi >= 0 )
+	{
+		m_varValues[ vi ] += value;
+	}
+	else
+	{
+		SetVariable( var, value );
+	}
+}
+
 int CExpressionCalculator::FindVariableIndex( const char *var )
 {
 	return FindString( m_varNames, var );
@@ -473,11 +486,11 @@ bool CExpressionCalculator::ParsePrimary( const char *&expr )
 		return false;
 
 	// Variables can't start with a number
-	if ( isdigit( *expr ) )
+	if ( V_isdigit( *expr ) )
 		return false;
 
 	const char *pStart = expr;
-	while ( isalnum( *expr ) || *expr == '_' )
+	while ( V_isalnum( *expr ) || *expr == '_' )
 	{
 		++expr;
 	}
@@ -769,6 +782,21 @@ bool CExpressionCalculator::Parse5ArgFunc( const char *&expr )
 		return true;
 	}
 	return false;
+}
+
+CExpressionCalculator::CExpressionCalculator( const CExpressionCalculator& x )
+{
+	*this = x;
+}
+
+CExpressionCalculator& CExpressionCalculator::operator=( const CExpressionCalculator& x )
+{
+	m_expr = x.m_expr;
+	m_varNames = x.m_varNames;
+	m_varValues = x.m_varValues;
+	m_stack.CopyFrom( x.m_stack );
+	m_bIsBuildingArgumentList = x.m_bIsBuildingArgumentList;
+	return *this;
 }
 
 float EvaluateExpression( char const *pExpr, float flValueToReturnIfFailure )

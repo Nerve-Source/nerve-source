@@ -7,6 +7,11 @@
 #include "strtools.h"
 #include "utlvector.h"
 
+CSplitString::CSplitString()
+{
+	m_szBuffer = nullptr;
+}
+
 CSplitString::CSplitString(const char *pString, const char **pSeparators, int nSeparators)
 {
 	Construct(pString, pSeparators, nSeparators);
@@ -21,6 +26,12 @@ CSplitString::~CSplitString()
 {
 	if(m_szBuffer)
 		delete [] m_szBuffer;
+}
+
+void CSplitString::Set(const char *pString, const char **pSeparators, int nSeparators)
+{
+	delete[] m_szBuffer;
+	Construct(pString, pSeparators, nSeparators);
 }
 
 void CSplitString::Construct( const char *pString, const char **pSeparators, int nSeparators )

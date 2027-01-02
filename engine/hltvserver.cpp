@@ -2239,7 +2239,7 @@ CON_COMMAND( tv_msg, "Send a screen message to all clients." )
 //-----------------------------------------------------------------------------
 void EditDemo_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( args.ArgC() < 2 )

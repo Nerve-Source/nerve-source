@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -96,14 +96,14 @@ public:
          X[i] = P[i];
       normalize(X);
 
-// Its y axis is perpendicular to P, so Y = unit( E - X(E·X) ).
+// Its y axis is perpendicular to P, so Y = unit( E - X(Eï¿½X) ).
 
       float dDOTx = dot(D,X);
       for (i = 0 ; i < 3 ; i++)
          Y[i] = D[i] - dDOTx * X[i];
       normalize(Y);
 
-// Its z axis is perpendicular to both X and Y, so Z = X×Y.
+// Its z axis is perpendicular to both X and Y, so Z = Xï¿½Y.
 
       cross(X,Y,Z);
 
@@ -1676,9 +1676,9 @@ void CIKContext::SolveDependencies( Vector pos[], Quaternion q[], matrix3x4a_t b
 			//mstudioikchain_t *pchain = m_pStudioHdr->pIKChain( m_target[i].chain );
 			ikchainresult_t *pChainResult = &chainResult[ pTarget->chain ];
 
-			AngleMatrix(pTarget->offset.q, pTarget->offset.pos, local );
+			AngleMatrix(RadianEuler(pTarget->offset.q), pTarget->offset.pos, local );
 
-			AngleMatrix( pTarget->est.q, pTarget->est.pos, worldFootpad );
+			AngleMatrix( RadianEuler(pTarget->est.q), pTarget->est.pos, worldFootpad );
 
 			ConcatTransforms_Aligned( worldFootpad, local, worldTarget );
 

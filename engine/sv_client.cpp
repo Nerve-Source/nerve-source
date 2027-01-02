@@ -1,9 +1,10 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
 //===========================================================================//
 
+#include "convar.h"
 #include "server_pch.h"
 #include "framesnapshot.h"
 #include "checksum_engine.h"
@@ -1258,7 +1259,7 @@ bool CGameClient::ExecuteStringCommand( const char *pCommandString )
 
 	if ( IsEngineClientCommand( args ) )
 	{
-		Cmd_ExecuteCommand( CBUF_SERVER, args, src_client, m_nClientSlot );
+		Cmd_ExecuteCommand( CBUF_SERVER, args, kCommandSrcClientCmd, m_nClientSlot );
 		return true;
 	}
 	

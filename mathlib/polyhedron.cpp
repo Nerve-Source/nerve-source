@@ -1258,8 +1258,7 @@ static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedPointLL *DestructPoint(
 }
 static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedPointLL *DestructPoint( GeneratePolyhedronFromPlanes_Point *pKillPoint, CClipLinkedGeometryDestructors &destructors )
 {
-#ifdef COMPILER_CLANG
-	/// ^ mathlib\polyhedron.cpp(1265,23): error: static assertion expression is not an integral constant expression
+#ifdef OSX
 	Assert( &(((GeneratePolyhedronFromPlanes_UnorderedPointLL *)pKillPoint)->point) == pKillPoint );
 #else
 	// This COMPILE_TIME_ASSERT was breaking gcc under OSX
@@ -1298,7 +1297,7 @@ static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedLineLL *DestructLine( G
 }
 static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedLineLL *DestructLine( GeneratePolyhedronFromPlanes_Line *pKillLine, CClipLinkedGeometryDestructors &destructors )
 {
-#ifdef COMPILER_CLANG
+#ifdef OSX
 	Assert( &(((GeneratePolyhedronFromPlanes_UnorderedLineLL *)pKillLine)->line) == pKillLine );
 #else
 	// This COMPILE_TIME_ASSERT was breaking gcc under OSX
@@ -1362,7 +1361,7 @@ static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedPolygonLL *DestructPoly
 
 static FORCEINLINE GeneratePolyhedronFromPlanes_UnorderedPolygonLL *DestructPolygon( GeneratePolyhedronFromPlanes_Polygon *pKillPolygon, CClipLinkedGeometryDestructors &destructors )
 {
-#ifdef COMPILER_CLANG
+#ifdef OSX
 	Assert( &(((GeneratePolyhedronFromPlanes_UnorderedPolygonLL *)pKillPolygon)->polygon) == pKillPolygon );
 #else
 	// This COMPILE_TIME_ASSERT was breaking gcc under OSX

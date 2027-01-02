@@ -526,7 +526,7 @@ CON_COMMAND( status, "Display map and connection status." )
 	int j;
 	void (*print) (const char *fmt, ...) = Host_Client_PrintfStub;
 
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		if ( !sv.IsActive() )
 		{
@@ -663,7 +663,7 @@ CON_COMMAND( status, "Display map and connection status." )
 
 	// the header for the status rows
 	print( "# userid name uniqueid connected ping loss state rate" );
-	if (cmd_source == src_command)
+	if (args.Source() == kCommandSrcUserInput)
 	{
 		print( " adr" ); 
 	}
@@ -676,7 +676,7 @@ CON_COMMAND( status, "Display map and connection status." )
 		if ( !client->IsConnected() )
 			continue; // not connected yet, maybe challenging
 		
-		Host_Status_PrintClient( client, (cmd_source == src_command), print );
+		Host_Status_PrintClient( client, (args.Source() == kCommandSrcUserInput), print );
 	}
 	print( "#end\n" );
 
@@ -972,7 +972,7 @@ CON_COMMAND( vx_screenshot, "" )
 //-----------------------------------------------------------------------------
 CON_COMMAND( ping, "Display ping to server." )
 {
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		Cmd_ForwardToServer( args );
 		return;
@@ -1075,7 +1075,7 @@ void Host_Map_Helper( const CCommand &args, EMapFlags flags )
 {
 	char	name[MAX_QPATH];
 
-	if ( cmd_source != src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 		return;
 	
 	if (args.ArgC() < 2)
@@ -1230,7 +1230,7 @@ CON_COMMAND( restart, "Restart the game on the same level (add setpos to jump to
 	if ( sv.IsMultiplayer() )
 		return;
 
-	if ( cmd_source != src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 		return;
 
 	bool bRememberLocation = ( args.ArgC() == 2 && !Q_stricmp( args[1], "setpos" ) );
@@ -1278,7 +1278,7 @@ CON_COMMAND( reload, "Reload the most recent saved game (add setpos to jump to c
 	if ( !serverGameDLL->SupportsSaveRestore() )
 		return;
 
-	if (cmd_source != src_command)
+	if (args.Source() != kCommandSrcUserInput)
 		return;
 
 	bool remember_location = false;
@@ -1559,7 +1559,7 @@ CON_COMMAND( pause, "Toggle the server pause state." )
 	}
 #endif
 
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		Cmd_ForwardToServer( args );
 		return;
@@ -1588,7 +1588,7 @@ CON_COMMAND( setpause, "Set the pause state of the server." )
 	}
 #endif
 
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		Cmd_ForwardToServer( args );
 		return;
@@ -1617,7 +1617,7 @@ CON_COMMAND( unpause, "Unpause the game." )
 	}
 #endif
 
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		Cmd_ForwardToServer( args );
 		return;
@@ -1744,7 +1744,7 @@ CON_COMMAND( kickid, "Kick a player by userid or uniqueid, with a message." )
 			client = client->GetSplitScreenOwner();
 		}
 
-		if ( cmd_source != src_command )
+		if ( args.Source() == kCommandSrcUserInput )
 		{
 			who = host_client->m_Name;
 		}
@@ -1839,7 +1839,7 @@ CON_COMMAND( kick, "Kick a player by name." )
 				client = client->GetSplitScreenOwner();
 			}
 
-			if ( cmd_source != src_command )
+			if ( args.Source() != kCommandSrcUserInput )
 			{
 				who = host_client->m_Name;
 			}
@@ -2524,7 +2524,7 @@ CON_COMMAND( vx_datacache_list, "vx_datacache_list" )
 // NOTE: As of shipping the 360 version of L4D, this command will not work correctly. See changelist 612757 (terror src) for why.
 CON_COMMAND_F( ss_connect, "If connected with available split screen slots, connects a split screen player to this machine.", FCVAR_DEVELOPMENTONLY )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 	{
 		return;
 	}
@@ -2576,7 +2576,7 @@ CON_COMMAND_F( ss_connect, "If connected with available split screen slots, conn
 
 CON_COMMAND_F( ss_disconnect, "If connected with available split screen slots, connects a split screen player to this machine.", FCVAR_DEVELOPMENTONLY )
 {
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		// Get the first valid slot
 		int nSlot = -1;

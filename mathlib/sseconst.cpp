@@ -1,8 +1,17 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
 //===========================================================================//
+
+#if defined(__SPU__)
+#include "platform.h"
+#include "basetypes.h"
+#include "mathlib/mathlib.h"
+#include "mathlib/math_pfns.h"
+// #include "mathlib/fltx4.h"
+#include "ps3/spu_job_shared.h"
+#endif
 
 #include "mathlib/ssemath.h"
 #include "mathlib/ssequaternion.h"
@@ -11,7 +20,7 @@
 // NOTE: This has to be the last file included!
 #include "tier0/memdbgon.h"
 
-
+#if !defined(__SPU__)
 const fltx4 Four_PointFives={0.5,0.5,0.5,0.5};
 #ifndef _X360
 const fltx4 Four_Zeros={0.0,0.0,0.0,0.0};
@@ -55,6 +64,8 @@ const fltx4 g_QuatMultRowSign[4] =
 	{  1.0f, -1.0f,  1.0f, 1.0f },
 	{ -1.0f, -1.0f, -1.0f, 1.0f }
 };
+#endif
+
 
 const int32 ALIGN16 g_SIMD_clear_signmask[4] ALIGN16_POST = {0x7fffffff,0x7fffffff,0x7fffffff,0x7fffffff};
 const int32 ALIGN16 g_SIMD_signmask[4] ALIGN16_POST = { (int32)0x80000000, (int32)0x80000000, (int32)0x80000000, (int32)0x80000000 };
@@ -77,9 +88,9 @@ const fltx4 g_SIMD_Identity[4] =
 const int32 ALIGN16 g_SIMD_SkipTailMask[4][4] ALIGN16_POST =
 {
 	{ (int32)0xffffffff, (int32)0xffffffff, (int32)0xffffffff, (int32)0xffffffff },
-	{ (int32)0xffffffff, 0x00000000, 0x00000000, 0x00000000 },
-	{ (int32)0xffffffff, (int32)0xffffffff, 0x00000000, 0x00000000 },
-	{ (int32)0xffffffff, (int32)0xffffffff, (int32)0xffffffff, 0x00000000 },
+	{ (int32)0xffffffff, (int32)0x00000000, (int32)0x00000000, (int32)0x00000000 },
+	{ (int32)0xffffffff, (int32)0xffffffff, (int32)0x00000000, (int32)0x00000000 },
+	{ (int32)0xffffffff, (int32)0xffffffff, (int32)0xffffffff, (int32)0x00000000 },
 };
 
 const int32 ALIGN16 g_SIMD_EveryOtherMask[4] = { 0, ~0, 0, ~0 };
@@ -213,7 +224,7 @@ const fltx4 g_SIMD_Quat48_Unpack_Magic_Constants = { UnpackMul16s , UnpackAdd16s
 // function is more than one screen long, yours is probably not one
 // of those occasions.
 
-
+#if !defined(__SPU__)
 
 /// You can use this to rotate a long array of FourVectors all by the same
 /// matrix. The first parameter is the head of the array. The second is the
@@ -1459,4 +1470,9 @@ void TransformManyPointsBy(VectorAligned * RESTRICT pVectors, unsigned int numVe
 	
 
 }
+
+#endif // #if !defined(__SPU__)
+
+
+
 #endif

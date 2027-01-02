@@ -23,7 +23,6 @@
 // compiler would handle generating good code for the intrinsics.
 
 #if USE_STDC_FOR_SIMD
-
 #error "hello"
 typedef union
 {
@@ -49,7 +48,11 @@ typedef union
 	vec_float4	vmxf;
 	vec_int4	vmxi;
 	vec_uint4	vmxui;
+#if defined(__SPU__)
+	vec_uint4	vmxbi;
+#else
 	__vector bool vmxbi;
+#endif
 
 	struct 
 	{
@@ -68,7 +71,13 @@ typedef union
 typedef vec_float4 fltx4;
 typedef vec_uint4  u32x4;
 typedef vec_int4   i32x4;
+
+#if defined(__SPU__)
+typedef vec_uint4 bi32x4;
+#else
 typedef __vector bool bi32x4;
+#endif
+
 #define DIFFERENT_NATIVE_VECTOR_TYPES // true if the compiler has different types for float4, uint4, int4, etc
 
 #elif ( defined( _X360 ) )
@@ -90,19 +99,8 @@ typedef fltx4 bi32x4;
 typedef __m128 fltx4;
 typedef __m128 i32x4;
 typedef __m128 u32x4;
+typedef __m128i shortx8;
 typedef fltx4 bi32x4;
-
-// llvm gets grumpy trying to call a d'tor on an SSE type, but other compilers are happy with it
-#if 0
-template <>
-inline void Destruct<>( fltx4* pMemory )
-{
-#ifdef _DEBUG
-	memset( pMemory, 0xDD, sizeof(fltx4) );
-#endif    
-}
-
-#endif
 
 #endif
 

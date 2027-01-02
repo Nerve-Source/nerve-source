@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // Purpose: 
 //
@@ -463,7 +463,7 @@ static void CalcLocalHierarchyAnimation(
 	BuildBoneChainPartial( pStudioHdr, rootXform, pos, q, iNewParent, boneToWorld, boneComputed, iRoot1 );
 
 	matrix3x4a_t localXform;
-	AngleMatrix( localQ, localPos, localXform );
+	AngleMatrix( RadianEuler(localQ), localPos, localXform );
 
 	ConcatTransforms_Aligned( boneToWorld[iNewParent], localXform, boneToWorld[iBone] );
 

@@ -16,6 +16,7 @@ template <class T>
 class CUtlStringMap
 {
 public:
+	typedef UtlSymId_t IndexType_t;
 	CUtlStringMap( bool caseInsensitive = true, int initsize = 32 ) : 
 	  m_SymbolTable( 0, 32, caseInsensitive ),
 		  m_Vector( initsize )
@@ -47,6 +48,12 @@ public:
 		return m_Vector[n];
 	}
 
+	unsigned int Count() const
+	{
+		Assert( m_Vector.Count() == m_SymbolTable.GetNumStrings() );
+		return m_Vector.Count();
+	}
+
 	bool Defined( const char *pString ) const
 	{
 		return m_SymbolTable.Find( pString ) != UTL_INVAL_SYMBOL;
@@ -66,6 +73,47 @@ public:
 			m_Vector.EnsureCount( index + 1 );
 		}
 		return symbol;
+	}
+
+	/// Add a string to the map and also insert an item at 
+	/// its location in the same operation. Returns the 
+	/// newly created index (or the one that was just 
+	/// overwritten, if pString already existed.)
+	UtlSymId_t Insert( const char *pString, const T &item )
+	{
+		CUtlSymbol symbol = m_SymbolTable.AddString( pString );
+		UtlSymId_t index = symbol; // implicit coercion
+		if ( m_Vector.Count() > index ) 
+		{
+			// this string is already in the dictionary.
+
+		}
+		else if ( m_Vector.Count() == index )
+		{
+			// this is the expected case when we've added one more to the tail.
+			m_Vector.AddToTail( item );
+		}
+		else // ( m_Vector.Count() < index )
+		{
+			// this is a strange shouldn't-happen case.
+			AssertMsg( false, "CUtlStringMap insert unexpected entries." );
+			m_Vector.EnsureCount( index + 1 );
+			m_Vector[index] = item;
+		}
+		return index;
+	}
+
+	/// iterate, not in any particular order.
+	IndexType_t First() const 
+	{
+		if ( Count() > 0 )
+		{
+			return 0;
+		}
+		else
+		{
+			return InvalidIndex();
+		}
 	}
 
 	static UtlSymId_t InvalidIndex()
@@ -120,6 +168,18 @@ public:
 private:
 	CUtlVector<T> m_Vector;
 	CUtlSymbolTable m_SymbolTable;
+};
+
+
+template< class T >
+class CUtlStringMapAutoPurge : public CUtlStringMap < T >
+{
+public:
+	~CUtlStringMapAutoPurge( void )
+	{
+		this->PurgeAndDeleteElements();
+	}
+
 };
 
 #endif // UTLSTRINGMAP_H

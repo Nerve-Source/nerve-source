@@ -37,95 +37,94 @@ DEFINE_TESTCASE( CommandBufferTestSimple, CommandBufferTestSuite )
 	buffer.AddText( "test_command15 test_arg10" );
 	buffer.AddText( "test_command16 test_arg11:test_arg12" );
 
-	int argc;
-	const char **argv;
+	CCommand command;
 	buffer.BeginProcessingCommands( 1 );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 3 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-	Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "test_arg1 test_arg2" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 3 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+	Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "test_arg1 test_arg2" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command2" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg3" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "test_arg3" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command2" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg3" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "test_arg3" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command3" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg4" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "test_arg4" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command3" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg4" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "test_arg4" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 1 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command4" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 1 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command4" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 1 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command5" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 1 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command5" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 1 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command6" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 1 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command6" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 1 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command8" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 1 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command8" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 1 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command10" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 1 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command10" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command11" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg5 test_arg6" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "\"test_arg5 test_arg6\"" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command11" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg5 test_arg6" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "\"test_arg5 test_arg6\"" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command12" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "\"\"" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command12" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "\"\"" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command13" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg7" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "\"test_arg7\"" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command13" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg7" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "\"test_arg7\"" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 3 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command14" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg8" ) );
-	Shipping_Assert( !Q_stricmp( argv[2], "test_arg9" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "\"test_arg8\"test_arg9" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 3 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command14" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg8" ) );
+	Shipping_Assert( !Q_stricmp( command[2], "test_arg9" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "\"test_arg8\"test_arg9" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 2 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command15" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg10" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "test_arg10" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 2 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command15" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg10" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "test_arg10" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 4 );
-	Shipping_Assert( !Q_stricmp( argv[0], "test_command16" ) );
-	Shipping_Assert( !Q_stricmp( argv[1], "test_arg11" ) );
-	Shipping_Assert( !Q_stricmp( argv[2], ":" ) );
-	Shipping_Assert( !Q_stricmp( argv[3], "test_arg12" ) );
-	Shipping_Assert( !Q_stricmp( buffer.ArgS(), "test_arg11:test_arg12" ) );
+	Verify( buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 4 );
+	Shipping_Assert( !Q_stricmp( command[0], "test_command16" ) );
+	Shipping_Assert( !Q_stricmp( command[1], "test_arg11" ) );
+	Shipping_Assert( !Q_stricmp( command[2], ":" ) );
+	Shipping_Assert( !Q_stricmp( command[3], "test_arg12" ) );
+	Shipping_Assert( !Q_stricmp( command.ArgS(), "test_arg11:test_arg12" ) );
 
-	argc = buffer.DequeueNextCommand( argv );
-	Shipping_Assert( argc == 0 );
+	Verify( !buffer.DequeueNextCommand( &command ) );
+	Shipping_Assert( command.ArgC() == 0 );
 
 	buffer.EndProcessingCommands( );
 }
@@ -138,65 +137,64 @@ DEFINE_TESTCASE( CommandBufferTestTiming, CommandBufferTestSuite )
 	CCommandBuffer buffer;
 
 	buffer.AddText( "test_command test_arg1 test_arg2" );
-	buffer.AddText( "test_command2 test_arg1 test_arg2 test_arg3", 1 );
+	buffer.AddText( "test_command2 test_arg1 test_arg2 test_arg3", kCommandSrcUserInput, 1 );
 	buffer.AddText( "test_command3;wait;test_command4;wait 2;test_command5" );
 
-	int argc;
-	const char **argv;
+	CCommand command;
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 3 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 3 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command3" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command3" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 4 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command2" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
-		Shipping_Assert( !Q_stricmp( argv[3], "test_arg3" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 4 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command2" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
+		Shipping_Assert( !Q_stricmp( command[3], "test_arg3" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command4" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command4" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
-
-		buffer.EndProcessingCommands( );
-	}
-	{
-		buffer.BeginProcessingCommands( 1 );
-
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command5" ) );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		buffer.EndProcessingCommands( );
+	}
+	{
+		buffer.BeginProcessingCommands( 1 );
+
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command5" ) );
+
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
@@ -211,47 +209,46 @@ DEFINE_TESTCASE( CommandBufferTestNested, CommandBufferTestSuite )
 	buffer.AddText( "test_command test_arg1 test_arg2" );
 	buffer.AddText( "test_command2 test_arg3 test_arg4 test_arg5", 2 );
 
-	int argc;
-	const char **argv;
+	CCommand command;
 	{
 		buffer.BeginProcessingCommands( 2 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 3 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 3 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.AddText( "test_command3;test_command4", 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command3" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command3" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command4" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command4" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 4 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command2" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg3" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg4" ) );
-		Shipping_Assert( !Q_stricmp( argv[3], "test_arg5" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 4 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command2" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg3" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg4" ) );
+		Shipping_Assert( !Q_stricmp( command[3], "test_arg5" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
@@ -270,45 +267,44 @@ DEFINE_TESTCASE( CommandBufferTestOverflow, CommandBufferTestSuite )
 	bOk = buffer.AddText( "test_command2 test_arg3 test_arg4 test_arg5", 2 );	// 43 chars
 	Shipping_Assert( !bOk );
 
-	int argc;
-	const char **argv;
+	CCommand command;
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 3 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 3 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
 
 		bOk = buffer.AddText( "test_command3 test_arg6;wait;test_command4" );
 		Shipping_Assert( bOk );
 
 		// This makes sure that AddText doesn't cause argv to become bogus after
 		// compacting memory
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg1" ) );
-		Shipping_Assert( !Q_stricmp( argv[2], "test_arg2" ) );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg1" ) );
+		Shipping_Assert( !Q_stricmp( command[2], "test_arg2" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 2 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command3" ) );
-		Shipping_Assert( !Q_stricmp( argv[1], "test_arg6" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 2 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command3" ) );
+		Shipping_Assert( !Q_stricmp( command[1], "test_arg6" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}
 	{
 		buffer.BeginProcessingCommands( 1 );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 1 );
-		Shipping_Assert( !Q_stricmp( argv[0], "test_command4" ) );
+		Verify( buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 1 );
+		Shipping_Assert( !Q_stricmp( command[0], "test_command4" ) );
 
-		argc = buffer.DequeueNextCommand( argv );
-		Shipping_Assert( argc == 0 );
+		Verify( !buffer.DequeueNextCommand( &command ) );
+		Shipping_Assert( command.ArgC() == 0 );
 
 		buffer.EndProcessingCommands( );
 	}

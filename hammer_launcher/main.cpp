@@ -6,7 +6,7 @@
 
 #include <windows.h>
 #include <eh.h>
-#include "appframework/AppFramework.h"
+#include "appframework/appframework.h"
 #include "ihammer.h"
 #include "tier0/dbg.h"
 #include "vstdlib/cvar.h"
@@ -30,6 +30,7 @@
 IHammer *g_pHammer;
 IFileSystem *g_pFileSystem;
 
+#if 0
 extern "C" void WriteMiniDumpUsingExceptionInfo
 ( 
  unsigned int			uStructuredExceptionCode, 
@@ -39,6 +40,7 @@ struct _EXCEPTION_POINTERS * pExceptionInfo
 	// TODO: dynamically set the minidump comment from contextual info about the crash (i.e current VPROF node)?
 	SteamWriteMiniDumpUsingExceptionInfoWithBuildId( uStructuredExceptionCode, pExceptionInfo, 0 );
 }
+#endif
 
 
 //-----------------------------------------------------------------------------

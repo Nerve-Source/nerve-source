@@ -38,6 +38,7 @@
 class IBaseFileSystem;
 class CUtlBuffer;
 class Color;
+class CKeyValuesTokenReader;
 class KeyValues;
 class IKeyValuesDumpContext;
 typedef void * FileHandle_t;
@@ -82,6 +83,8 @@ class CKeyValuesGrowableStringTable;
 //-----------------------------------------------------------------------------
 class KeyValues
 {
+	friend class CKeyValuesTokenReader;
+
 public:
 	//	By default, the KeyValues class uses a string table for the key names that is
 	//	limited to 4MB. The game will exit in error if this space is exhausted. In
@@ -110,8 +113,10 @@ public:
 	public:
 		explicit inline AutoDelete( KeyValues *pKeyValues ) : m_pKeyValues( pKeyValues ) {}
 		explicit inline AutoDelete( const char *pchKVName ) : m_pKeyValues( new KeyValues( pchKVName ) ) {}
-		inline ~AutoDelete( void ) { if( m_pKeyValues ) m_pKeyValues->deleteThis(); }
+		inline ~AutoDelete( void ) { delete m_pKeyValues; }
 		inline void Assign( KeyValues *pKeyValues ) { m_pKeyValues = pKeyValues; }
+		/// behaves more like an auto pointer detach ( flags itself to not delete the contained object, and returns a pointer to it)
+		inline KeyValues * Detach() { KeyValues *retval = m_pKeyValues; Assign( NULL ); return retval; }
 		KeyValues *operator->()	{ return m_pKeyValues; }
 		operator KeyValues *()	{ return m_pKeyValues; }
 	private:
@@ -142,6 +147,9 @@ public:
 	KeyValues( const char *setName, const char *firstKey, const char *firstValue, const char *secondKey, const char *secondValue );
 	KeyValues( const char *setName, const char *firstKey, int firstValue, const char *secondKey, int secondValue );
 
+	// destruct
+	~KeyValues();
+
 	// Section name
 	const char *GetName() const;
 	void SetName( const char *setName);
@@ -153,7 +161,7 @@ public:
 	// File access. Set UsesEscapeSequences true, if resource file/buffer uses Escape Sequences (eg \n, \t)
 	void UsesEscapeSequences(bool state); // default false
 	bool LoadFromFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID = NULL, GetSymbolProc_t pfnEvaluateSymbolProc = NULL);
-	bool SaveToFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID = NULL);
+	bool SaveToFile( IBaseFileSystem *filesystem, const char *resourceName, const char *pathID = NULL, bool bWriteEmptySubkeys = false);
 
 	// Read from a buffer...  Note that the buffer must be null terminated
 	bool LoadFromBuffer( char const *resourceName, const char *pBuffer, IBaseFileSystem* pFileSystem = NULL, const char *pPathID = NULL, GetSymbolProc_t pfnEvaluateSymbolProc = NULL );
@@ -172,16 +180,28 @@ public:
 	bool ContainsSubKey( KeyValues *pSubKey ); // Returns true if this key values contains the specified sub key, false otherwise.
 	void SwapSubKey( KeyValues *pExistingSubKey, KeyValues *pNewSubKey );	// Swaps an existing subkey for a new one, DOES NOT DELETE THE OLD ONE but takes ownership of the new one
 	void ElideSubKey( KeyValues *pSubKey );	// Removes a subkey but inserts all of its children in its place, in-order (flattens a tree, like firing a manager!)
-	
+	KeyValues* CreateKey( const char *keyName );
+	KeyValues* CreatePeerKey( const char *keyName );
+
 	// Key iteration.
 	//
 	// NOTE: GetFirstSubKey/GetNextKey will iterate keys AND values. Use the functions 
 	// below if you want to iterate over just the keys or just the values.
 	//
-	KeyValues *GetFirstSubKey();	// returns the first subkey in the list
-	KeyValues *GetNextKey();		// returns the next subkey
+	KeyValues *GetFirstSubKey() const;	// returns the first subkey in the list
+	KeyValues *GetNextKey() const;		// returns the next subkey
 	void SetNextKey( KeyValues * pDat);
 
+	KeyValues *FindLastSubKey();	// returns the LAST subkey in the list.  This requires a linked list iteration to find the key.  Returns NULL if we don't have any children
+
+	bool BInteriorNode() const
+	{
+		return GetFirstSubKey() != NULL;
+	}
+	bool BLeafNode() const
+	{
+		return GetFirstSubKey() == NULL;
+	}
 	//
 	// These functions can be used to treat it like a true key/values tree instead of 
 	// confusing values with keys.
@@ -242,6 +262,8 @@ public:
 
 	KeyValues& operator=( KeyValues& src );
 
+	bool IsEqual( KeyValues *pRHS );
+
 	// Adds a chain... if we don't find stuff in this keyvalue, we'll look
 	// in the one we're chained to.
 	void ChainKeyValue( KeyValues* pChain );
@@ -249,7 +271,11 @@ public:
 	void RecursiveSaveToFile( CUtlBuffer& buf, int indentLevel );
 
 	bool WriteAsBinary( CUtlBuffer &buffer ) const;
-	bool ReadAsBinary( CUtlBuffer &buffer );
+	bool ReadAsBinary( CUtlBuffer &buffer, int nStackDepth = 0 );
+
+	// Same as the other binary functions, but filter out and remove empty keys (like when seralizing to a file )
+	bool WriteAsBinaryFiltered( CUtlBuffer &buffer );
+	bool ReadAsBinaryFiltered( CUtlBuffer &buffer, int nStackDepth = 0 );
 
 	// Allocate & create a new copy of the keys
 	KeyValues *MakeCopy( void ) const;
@@ -277,8 +303,9 @@ public:
 		TYPE_NUMTYPES, 
 	};
 	types_t GetDataType(const char *keyName = NULL);
+	types_t GetDataType() const;
 
-	// Virtual deletion function - ensures that KeyValues object is deleted from correct heap
+	// for backward compat
 	void deleteThis();
 
 	void SetStringValue( char const *strValue );
@@ -305,14 +332,18 @@ public:
 	// Assign keyvalues from a string
 	static KeyValues * FromString( char const *szName, char const *szStringVal, char const **ppEndOfParse = NULL );
 		
-protected:
+	/// Create a child key, given that we know which child is currently the last child.
+	/// This avoids the O(N^2) behaviour when adding children in sequence to KV,
+	/// when CreateKey() wil have to re-locate the end of the list each time.  This happens,
+	/// for example, every time we load any KV file whatsoever.
+
+	KeyValues* CreateKeyUsingKnownLastChild( const char *keyName, KeyValues *pLastChild );
+	void AddSubkeyUsingKnownLastChild( KeyValues *pSubKey, KeyValues *pLastChild );
+
+private:
 	KeyValues( KeyValues& );	// prevent copy constructor being used
 
-	// prevent delete being called except through deleteThis()
-	~KeyValues();
 
-	KeyValues* CreateKey( const char *keyName );
-	
 	void RecursiveCopyKeyValues( KeyValues& src );
 	void RemoveEverything();
 //	void RecursiveSaveToFile( IBaseFileSystem *filesystem, CUtlBuffer &buffer, int indentLevel );
@@ -320,10 +351,10 @@ protected:
 	
 	// NOTE: If both filesystem and pBuf are non-null, it'll save to both of them.
 	// If filesystem is null, it'll ignore f.
-	void RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, int indentLevel );
+	void RecursiveSaveToFile( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, int indentLevel, bool bWriteEmptySubkeys = false );
 	void WriteConvertedString( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, const char *pszString );
 	
-	void RecursiveLoadFromBuffer( char const *resourceName, CUtlBuffer &buf, GetSymbolProc_t pfnEvaluateSymbolProc );
+	void RecursiveLoadFromBuffer( char const *resourceName, CKeyValuesTokenReader &buf, GetSymbolProc_t pfnEvaluateSymbolProc );
 
 	// for handling #include "filename"
 	void AppendIncludedKeys( CUtlVector< KeyValues * >& includedKeys );
@@ -339,7 +370,6 @@ protected:
 	void InternalWrite( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, const void *pData, int len );
 	
 	void Init();
-	const char * ReadToken( CUtlBuffer &buf, bool &wasQuoted, bool &wasConditional );
 	void WriteIndents( IBaseFileSystem *filesystem, FileHandle_t f, CUtlBuffer *pBuf, int indentLevel );
 
 	void FreeAllocatedValue();

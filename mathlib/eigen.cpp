@@ -1,6 +1,8 @@
 #include <basetypes.h>
 #include <float.h>
+#include "tier1/utlvector.h"
 #include "eigen.h"
+#include "mathlib/aabb.h"
 
 static matrix3x4_t Transpose(const matrix3x4_t &a)
 {
@@ -8,15 +10,7 @@ static matrix3x4_t Transpose(const matrix3x4_t &a)
 		a[0][1],a[1][1],a[2][1],0,
 		a[0][2],a[1][2],a[2][2],0 );
 }
-static matrix3x4_t operator *(const matrix3x4_t &a,const matrix3x4_t &b)
-{
-	// only works with 3x3 part!!!
-	matrix3x4_t m(0,0,0,0, 0,0,0,0, 0,0,0,0);
-	VectorIRotate(a[0],b,m[0]);
-	VectorIRotate(a[1],b,m[1]);
-	VectorIRotate(a[2],b,m[2]);
-	return m;	
-}
+
 
 
 Quaternion Diagonalizer( const matrix3x4_t &A, Vector &d )
@@ -63,3 +57,113 @@ Quaternion Diagonalizer( const matrix3x4_t &A, Vector &d )
 	return q;
 }
 
+
+//-----------------------------------------------------------------------------
+// Computes the mean point of a set of points, used by ComputeCovariantMatrix
+//-----------------------------------------------------------------------------
+extern Vector ComputeMeanPoint( const Vector *pPointList, int nPointCount )
+{
+	Vector vMean( 0.0f, 0.0f, 0.0f );
+
+	for ( int ii = 0; ii < nPointCount; ++ii )
+	{
+		vMean += pPointList[ii];
+	}
+
+	vMean /= static_cast< float >( nPointCount );
+
+	return vMean;
+}
+
+
+//-----------------------------------------------------------------------------
+// Computes a covariance matrix for a set of points which measures spatial
+// dispersion of the points against the mean of the points,
+// the covariance matrix is symmetric and suitable for use in Diagonalizer()
+//-----------------------------------------------------------------------------
+void ComputeCovarianceMatrix( matrix3x4_t &covarianceMatrix, const Vector *pPointList, int nPointCount )
+{
+	SetIdentityMatrix( covarianceMatrix );
+
+	if ( nPointCount <= 0 )
+		return;
+
+	const Vector vMean = ComputeMeanPoint( pPointList, nPointCount );
+
+	CUtlVector< Vector > skewedPointList;
+	skewedPointList.CopyArray( pPointList, nPointCount );
+
+	for ( int ii = 0; ii < nPointCount; ++ii )
+	{
+		skewedPointList[ ii ] -= vMean;
+	}
+
+	const float flPointCount = static_cast< float >( nPointCount );
+
+	for ( int ii = 0; ii < 3; ++ii )
+	{
+		for ( int jj = 0; jj < 3; ++jj )
+		{
+			float flCovariance = 0.0f;
+
+			for ( int kk = 0; kk < nPointCount; ++kk )
+			{
+				flCovariance += skewedPointList[kk][ii] * skewedPointList[kk][jj];
+			}
+
+			covarianceMatrix[ii][jj] = flCovariance / flPointCount;
+		}
+	}
+}
+
+
+//-----------------------------------------------------------------------------
+// Computes the center and scale using qEigenVectors as the orientation to
+// transform a unit cube at the origin to contain the specified point list,
+// calls ComputeCovarianceMatrix(), Diagonalizer()
+//-----------------------------------------------------------------------------
+void ComputeExtents( Vector &vCenter, Vector &vScale, const Quaternion &qEigen, const Vector *pPointList, int nPointCount )
+{
+	if ( nPointCount <= 0 )
+		return;
+
+	AABB_t bbox;
+
+	// Compute bounding box in inverse eigen space
+	const Quaternion qEigenInverse = QuaternionInvert( qEigen );
+	const matrix3x4_t mEigenInverse = QuaternionMatrix( qEigenInverse );	// VectorRotate with a quaternion does this each call
+
+	Vector vTmp;
+	VectorRotate( pPointList[0], mEigenInverse, vTmp );
+
+	bbox.SetToPoint( vTmp );
+
+	for ( int ii = 1; ii < nPointCount; ++ii )
+	{
+		VectorRotate( pPointList[ii], mEigenInverse, vTmp );
+		bbox |= vTmp;
+	}
+
+	VectorRotate( bbox.GetCenter(), qEigen, vCenter );	// Transform center back to eigen space
+	vScale = bbox.GetSize();
+}
+
+
+//-----------------------------------------------------------------------------
+//
+//-----------------------------------------------------------------------------
+extern void ComputeBoundingBoxMatrix( matrix3x4_t &boundingBoxMatrix, const Vector *pPointList, int nPointCount )
+{
+	matrix3x4_t covarianceMatrix;
+	ComputeCovarianceMatrix( covarianceMatrix, pPointList, nPointCount );
+
+	Vector vEigenValues;
+	const Quaternion qEigenVectors = Diagonalizer( covarianceMatrix, vEigenValues );
+
+	Vector vCenter( 0.0f, 0.0f, 0.0f );
+	Vector vScale( 1.0f, 1.0f, 1.0f );
+
+	ComputeExtents( vCenter, vScale, qEigenVectors, pPointList, nPointCount );
+
+	QuaternionMatrix( qEigenVectors, vCenter, vScale, boundingBoxMatrix );
+}

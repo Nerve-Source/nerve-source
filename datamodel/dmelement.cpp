@@ -1399,7 +1399,7 @@ bool GenerateUniqueName( char *name, int memsize, const char *prefix, const CUtl
 int SplitStringIntoBaseAndIntegerSuffix( const char *pName, int len, char *pBaseName )
 {
 	int baselen = len;
-	while ( baselen > 0 && isdigit( pName[ baselen - 1 ] ) )
+	while ( baselen > 0 && V_isdigit( pName[ baselen - 1 ] ) )
 	{
 		--baselen;
 	}

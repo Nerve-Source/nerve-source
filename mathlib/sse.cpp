@@ -12,14 +12,6 @@
 #include "mathlib/vector.h"
 #include "sse.h"
 
-#define LETS_USE_XMMINTRIN 0
-
-#if PLATFORM_64BITS || LETS_USE_XMMINTRIN
-#include <immintrin.h>
-#include <xmmintrin.h>
-#include <emmintrin.h>
-#endif
-
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
@@ -52,8 +44,8 @@ static const uint32 _sincos_inv_masks[] = { (uint32)~0x0, (uint32)0x0 };
 	#define _EPI32_CONST(Name, Val) \
 		static const int32 _epi32_##Name[4]  __attribute__((aligned(16))) = { Val, Val, Val, Val }
 
-	#define _PS_CONST(Name, Val) \
-		static const float _ps_##Name[4]  __attribute__((aligned(16))) = { Val, Val, Val, Val }
+ 	#define _PS_CONST(Name, Val) \
+ 		static const float _ps_##Name[4]  __attribute__((aligned(16))) = { Val, Val, Val, Val }
 #endif
 
 _PS_EXTERN_CONST(am_0, 0.0f);
@@ -88,15 +80,17 @@ void  __cdecl _SSE_VectorMA( const float *start, float scale, const float *direc
 // SSE implementations of optimized routines:
 //-----------------------------------------------------------------------------
 
+
+
 float FASTCALL _SSE_VectorNormalize (Vector& vec)
 {
 	Assert( s_bMathlibInitialized );
 
 	// NOTE: This is necessary to prevent an memory overwrite...
 	// sice vec only has 3 floats, we can't "movaps" directly into it.
-#ifdef COMPILER_MSVC
+#ifdef _WIN32
 	__declspec(align(16)) float result[4];
-#elif COMPILER_GCC
+#elif POSIX
 	 float result[4] __attribute__((aligned(16)));
 #endif
 
@@ -108,7 +102,7 @@ float FASTCALL _SSE_VectorNormalize (Vector& vec)
 	// be much of a performance win, considering you will very likely miss 3 branch predicts in a row.
 	if ( v[0] || v[1] || v[2] )
 	{
-#if COMPILER_MSVC32
+#if defined( _WIN32 ) && !defined( _WIN64 )
 	_asm
 		{
 			mov			eax, v
@@ -133,7 +127,14 @@ float FASTCALL _SSE_VectorNormalize (Vector& vec)
 			mulps		xmm4, xmm1			// r4 = vx * 1/radius, vy * 1/radius, vz * 1/radius, X
 			movaps		[edx], xmm4			// v = vx * 1/radius, vy * 1/radius, vz * 1/radius, X
 		}
-#elif COMPILER_GCC && !LETS_USE_XMMINTRIN
+#elif _WIN64
+		// Inline assembly isn't allowed in 64-bit MSVC. Sadness.
+		float recipSqrt = FastRSqrt(  vec.x * vec.x + vec.y * vec.y + vec.z * vec.z );
+		r[ 0 ] = vec.x * recipSqrt;
+		r[ 1 ] = vec.y * recipSqrt;
+		r[ 2 ] = vec.z * recipSqrt;
+
+#elif POSIX
 		__asm__ __volatile__(
 #ifdef ALIGNED_VECTOR
             "movaps          %2, %%xmm4 \n\t"
@@ -157,29 +158,6 @@ float FASTCALL _SSE_VectorNormalize (Vector& vec)
             : "=m" (radius), "=m" (result)
             : "m" (*v)
  		);
-#elif COMPILER_MSVC64 || LETS_USE_XMMINTRIN
-		///
-		/// [samuelfzormeister]: Shitty, hacky, botched, ugly, disgusting, utterly appalling, brutally awful translation of the stupid
-		///						 inline assembly for win32 and GCC-aligned compilers.
-		///
-		__m128 xmm1, xmm2, xmm3, xmm4;
-#ifdef ALIGNED_VECTOR
-		xmm1 = xmm4 = _mm_load_ps(v);
-#else
-		xmm1 = xmm4 = _mm_loadu_ps(v);
-#endif
-		xmm1 = _mm_mul_ps(xmm1, xmm4);
-		xmm3 = _mm_movehl_ps(xmm1, xmm1);
-		xmm2 = xmm1;
-		xmm2 = _mm_shuffle_ps(xmm2, xmm2, _MM_SHUFFLE(0, 0, 0, 1));
-		xmm1 = _mm_add_ps(xmm2, xmm1);
-		xmm1 = _mm_add_ps(xmm3, xmm1);
-		xmm1 = _mm_sqrt_ps(xmm1);
-		_mm_store_ss(&radius, xmm1);
-		xmm1 = _mm_rcp_ss(xmm1);
-		xmm1 = _mm_shuffle_ps(xmm1, xmm1, _MM_SHUFFLE(0, 0, 0, 0));
-		xmm4 = _mm_mul_ps(xmm1, xmm4);
-		_mm_store_ps(result, xmm4);
 #else
 	#error "Not Implemented"
 #endif
@@ -193,7 +171,7 @@ float FASTCALL _SSE_VectorNormalize (Vector& vec)
 }
 
 
-#if COMPILER_MSVC32
+#if defined( _WIN32 ) && !defined( _WIN64 )
 void FastSinCos( float x, float* s, float* c )  // any x
 {
 	float t4, t8, t12;
@@ -364,14 +342,27 @@ void FastSinCos( float x, float* s, float* c )  // any x
 	}
 }
 #endif
+#elif defined( _OSX ) || defined (LINUX) || defined( _WIN64 )
+// [will] - Note: could use optimization.
+void FastSinCos( float x, float* s, float* c )  // any x
+{
+	if( c != NULL )
+	{
+		*c = FastCos(x);
+	}
+	if( s != NULL )
+	{
+		*s = sin(x);
+	}
+}
 #endif
 
 
-#if POSIX || _WIN64
+#ifdef POSIX
 //#define _PS_CONST(Name, Val) static const ALIGN16 float _ps_##Name[4] ALIGN16_POST = { Val, Val, Val, Val }
 #define _PS_CONST_TYPE(Name, Type, Val) static const ALIGN16 Type _ps_##Name[4] ALIGN16_POST = { Val, Val, Val, Val }
 
-_PS_CONST_TYPE(sign_mask, int, (int)0x80000000);
+_PS_CONST_TYPE(sign_mask, int, 0x80000000);
 _PS_CONST_TYPE(inv_sign_mask, int, ~0x80000000);
 
 
@@ -404,7 +395,6 @@ typedef union xmm_mm_union {
 #define COPY_MM_TO_XMM(mm0_, mm1_, xmm_) { xmm_mm_union u; u.mm[0]=mm0_; u.mm[1]=mm1_; xmm_ = u.xmm; }
 
 typedef __m128 v4sf;  // vector of 4 float (sse1)
-typedef __m128i v4si;
 typedef __m64 v2si;   // vector of 2 int (mmx)
 
 #endif
@@ -412,7 +402,7 @@ typedef __m64 v2si;   // vector of 2 int (mmx)
 
 float FastCos( float x )  
 {
-#if defined( _WIN32 ) && !_WIN64
+#if defined( _WIN32 ) && !defined( _WIN64 )
 	float temp;
 	__asm
 	{
@@ -461,89 +451,8 @@ float FastCos( float x )
 		movss   x,    xmm0
 		
 	}
-#elif PLATFORM_64BITS
-	/// [samuelfzormeister]: can someone explain to me why they use mmx here.
-	v4sf xmm1, xmm2 = _mm_setzero_ps(), xmm3, y;
-	v4si imm0, imm1;
-	/* take the absolute value */
-	v4sf  xx = _mm_load_ss( &x );
-	
-	xx = _mm_and_ps(xx, *(v4sf*)_ps_inv_sign_mask);
-	
-	/* scale by 4/Pi */
-	y = _mm_mul_ps(xx, *(v4sf*)_ps_cephes_FOPI);
-	
-	// [samuelfzormeister]: get fucked we're using full sse2 now
-	imm0 = _mm_cvttps_epi32(y);
-	
-	/* j=(j+1) & (~1) (see the cephes sources) */
-	imm0 = _mm_add_epi32(imm0, *(v4si*)_pi32_1);
-	imm0 = _mm_and_si128(imm0, *(v4si*)_pi32_inv1);
-	
-	y = _mm_cvtepi32_ps(imm0);
-	
-	
-	imm0 = _mm_sub_epi32(imm0, *(v4si*)_pi32_2);
-	
-	/* get the swap sign flag in mm0:mm1 and the 
-	 polynom selection mask in mm2:mm3 */
-	
-	imm1 = _mm_andnot_si128(imm0, *(v4si*)_pi32_4);
-	imm1 = _mm_slli_epi32(imm1, 29);
-	
-	imm0 = _mm_and_si128(imm0, *(v4si*)_pi32_2);
-	
-	imm0 = _mm_cmpeq_epi32(imm0, _mm_setzero_si128());
-	
-	v4sf sign_bit, poly_mask;
-	sign_bit = _mm_castsi128_ps(imm1);
-	poly_mask = _mm_castsi128_ps(imm0);
-	
-	/* The magic pass: "Extended precision modular arithmetic" 
-	 x = ((x - y * DP1) - y * DP2) - y * DP3; */
-	xmm1 = *(v4sf*)_ps_minus_cephes_DP1;
-	xmm2 = *(v4sf*)_ps_minus_cephes_DP2;
-	xmm3 = *(v4sf*)_ps_minus_cephes_DP3;
-	xmm1 = _mm_mul_ps(y, xmm1);
-	xmm2 = _mm_mul_ps(y, xmm2);
-	xmm3 = _mm_mul_ps(y, xmm3);
-	xx = _mm_add_ps(xx, xmm1);
-	xx = _mm_add_ps(xx, xmm2);
-	xx = _mm_add_ps(xx, xmm3);
-	
-	/* Evaluate the first polynom  (0 <= x <= Pi/4) */
-	y = *(v4sf*)_ps_coscof_p0;
-	v4sf z = _mm_mul_ps(xx,xx);
-	
-	y = _mm_mul_ps(y, z);
-	y = _mm_add_ps(y, *(v4sf*)_ps_coscof_p1);
-	y = _mm_mul_ps(y, z);
-	y = _mm_add_ps(y, *(v4sf*)_ps_coscof_p2);
-	y = _mm_mul_ps(y, z);
-	y = _mm_mul_ps(y, z);
-	v4sf tmp = _mm_mul_ps(z, *(v4sf*)_ps_0p5);
-	y = _mm_sub_ps(y, tmp);
-	y = _mm_add_ps(y, *(v4sf*)_ps_1);
-	
-	/* Evaluate the second polynom  (Pi/4 <= x <= 0) */
-	
-	v4sf y2 = *(v4sf*)_ps_sincof_p0;
-	y2 = _mm_mul_ps(y2, z);
-	y2 = _mm_add_ps(y2, *(v4sf*)_ps_sincof_p1);
-	y2 = _mm_mul_ps(y2, z);
-	y2 = _mm_add_ps(y2, *(v4sf*)_ps_sincof_p2);
-	y2 = _mm_mul_ps(y2, z);
-	y2 = _mm_mul_ps(y2, xx);
-	y2 = _mm_add_ps(y2, xx);
-	
-	/* select the correct result from the two polynoms */  
-	xmm3 = poly_mask;
-	y2 = _mm_and_ps(xmm3, y2); //, xmm3);
-	y = _mm_andnot_ps(xmm3, y);
-	y = _mm_add_ps(y,y2);
-	/* update the sign */
-	
-	_mm_store_ss( &x, _mm_xor_ps(y, sign_bit) );
+#elif defined( _WIN64 )
+	return cosf( x );
 #elif POSIX
 	
 	v4sf xmm1, xmm2 = _mm_setzero_ps(), xmm3, y;
@@ -651,7 +560,7 @@ void VectorTransformSSE(const float *in1, const matrix3x4_t& in2, float *out1)
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out1 );
 
-#if defined( _WIN32 ) && !_WIN64
+#if defined( _WIN32 ) && !defined( _WIN64 )
 	__asm
 	{
 		mov eax, in1;
@@ -705,7 +614,7 @@ void VectorRotateSSE( const float *in1, const matrix3x4_t& in2, float *out1 )
 	Assert( s_bMathlibInitialized );
 	Assert( in1 != out1 );
 
-#if defined( _WIN32 ) && !_WIN64
+#if defined( _WIN32 ) && !defined( _WIN64 )
 	__asm
 	{
 		mov eax, in1;
@@ -751,7 +660,7 @@ void VectorRotateSSE( const float *in1, const matrix3x4_t& in2, float *out1 )
 #endif
 }
 
-#if defined (_WIN32) && !_WIN64
+#if defined( _WIN32 ) && !defined( _WIN64 )
 void _declspec(naked) _SSE_VectorMA( const float *start, float scale, const float *direction, float *dest )
 {
 	// FIXME: This don't work!! It will overwrite memory in the write to dest
@@ -782,7 +691,7 @@ void _declspec(naked) _SSE_VectorMA( const float *start, float scale, const floa
 }
 #endif
 
-#if defined( _WIN32 ) && !_WIN64
+#ifdef _WIN32
 #ifdef PFN_VECTORMA
 void _declspec(naked) __cdecl _SSE_VectorMA( const Vector &start, float scale, const Vector &direction, Vector &dest )
 {

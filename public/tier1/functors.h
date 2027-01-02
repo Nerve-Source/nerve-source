@@ -596,7 +596,7 @@ class CFunctorData0 : public CFunctorDataBase
 {
 public:
 	CFunctorData0( ) {}
-	virtual void ComputeValidationString( char *pString, size_t nBufLen ) const { FUNC_VALIDATION_STRING_0 }
+	virtual void ComputeValidationString( char *pString, size_t nBufLen_ ) const { int nBufLen = (int)nBufLen_; FUNC_VALIDATION_STRING_0 }
 };
 
 FUNC_GENERATE_ALL_BUT0( DEFINE_FUNCTOR_DATA_TEMPLATE );
@@ -632,7 +632,7 @@ public:
 		ValidateFunctorData( pFunctorDataBase );
 		m_pfnProxied( );
 	}
-	virtual void ComputeValidationString( char *pString, size_t nBufLen ) const { FUNC_VALIDATION_STRING_0 }
+	virtual void ComputeValidationString( char *pString, size_t nBufLen_ ) const { int nBufLen = (int)nBufLen_; FUNC_VALIDATION_STRING_0 }
 	virtual bool IsEqual( CFunctorCallback *pSrc ) const 
 	{ 
 		if ( Q_stricmp( GetImplClassName(), pSrc->GetImplClassName() ) )

@@ -68,7 +68,7 @@ CON_COMMAND( request_replay_demo, "Request a replay demo from the server." )
 		return;
 	}
 
-	if ( cmd_source == src_command )
+	if ( args.Source() == kCommandSrcUserInput )
 	{
 		Cmd_ForwardToServer( args );
 		return;

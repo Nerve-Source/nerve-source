@@ -978,10 +978,15 @@ void CDmeDag::BakeStaticTransforms( bool bRecurse /*= true*/ )
 				int nPosKeys = pPosLogLayer->GetKeyCount();
 				for ( int i = 0; i < nPosKeys; ++i )
 				{
-					pPosLogLayer->SetKeyValue( i, VectorTransform( pPosLogLayer->GetKeyValue( i ), parentMat ) );
+					Vector vec;
+					VectorTransform( pPosLogLayer->GetKeyValue( i ), parentMat, vec );
+					pPosLogLayer->SetKeyValue( i, vec );
 				}
 			}
-			pPosLog->SetDefaultValue( VectorTransform( pPosLog->GetDefaultValue(), parentMat ) ); // do we really want to transform the default???
+
+			Vector vec;
+			VectorTransform( pPosLog->GetDefaultValue(), parentMat, vec );
+			pPosLog->SetDefaultValue( vec ); // do we really want to transform the default???
 		}
 
 		if ( pRotLog )
@@ -1002,14 +1007,18 @@ void CDmeDag::BakeStaticTransforms( bool bRecurse /*= true*/ )
 		if ( pTransformControl )
 		{
 			// bake into transform control
-			pTransformControl->SetPosition   ( VectorTransform    ( pTransformControl->GetPosition   (), parentMat ) );
+			Vector posVec;
+			VectorTransform    ( pTransformControl->GetPosition   (), parentMat, posVec );
+			pTransformControl->SetPosition   ( posVec );
 			pTransformControl->SetOrientation( QuaternionTransform( pTransformControl->GetOrientation(), parentMat ) );
 
 			// we explicitly do NOT set the transform control's defaults, since the root default should still be the origin
 		}
 
 		// bake into transform
-		pTransform->SetPosition   ( VectorTransform    ( pTransform->GetPosition   (), parentMat ) );
+		Vector posVec;
+		VectorTransform    ( pTransform->GetPosition   (), parentMat, posVec );
+		pTransform->SetPosition   ( posVec );
 		pTransform->SetOrientation( QuaternionTransform( pTransform->GetOrientation(), parentMat ) );
 
 		if ( bRecurse )

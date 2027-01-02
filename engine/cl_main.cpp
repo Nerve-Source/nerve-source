@@ -1640,11 +1640,11 @@ void CL_FullyConnected( void )
  	g_ClientDLL->LevelInitPostEntity();
 
 	// communicate to tracker that we're in a game
-	int ip = GetBaseLocalClient().m_NetChannel->GetRemoteAddress().GetIP();
+	int ip = GetBaseLocalClient().m_NetChannel->GetRemoteAddress().GetIPHostByteOrder();
 	short port = GetBaseLocalClient().m_NetChannel->GetRemoteAddress().GetPort();
 	if (!port)
 	{
-		ip = net_local_adr.GetIP();
+		ip = net_local_adr.GetIPHostByteOrder();
 		port = net_local_adr.GetPort();
 	}
 
@@ -2164,7 +2164,7 @@ Sets the engine up to dump frames
 
 CON_COMMAND_F( startmovie, "Start recording movie frames.", FCVAR_DONTRECORD )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if( args.ArgC() < 2 )

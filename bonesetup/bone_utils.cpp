@@ -514,7 +514,7 @@ void WorldSpaceSlerp(
 			MatrixAngles( srcBoneToWorld[i], srcQ, srcPos );
 
 			QuaternionSlerp( destQ, srcQ, s2, targetQ );
-			AngleMatrix( targetQ, destPos, targetBoneToWorld[i] );
+			AngleMatrix( RadianEuler(targetQ), destPos, targetBoneToWorld[i] );
 
 			// back solve
 			if (n == -1)

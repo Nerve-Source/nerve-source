@@ -1048,7 +1048,7 @@ template<> void CDmeTypedLogLayer< Vector >::GetValueUsingCurveInfoSkippingKey( 
 template<> void CDmeTypedLogLayer< Quaternion >::GetValueUsingCurveInfo( DmeTime_t time, Quaternion& out ) const;
 template<> void CDmeTypedLogLayer< Quaternion >::GetValueUsingCurveInfoSkippingKey( int nKeyToSkip, Quaternion& out ) const;
 
-//template<class T> void CDmeTypedLogLayer< T >::CurveSimplify_R( float thresholdSqr, int startPoint, int endPoint, CDmeTypedLogLayer< T > *output );
+template<class T> void CDmeTypedLogLayer< T >::CurveSimplify_R( float thresholdSqr, int startPoint, int endPoint, CDmeTypedLogLayer< T > *output );
 template<> void CDmeTypedLogLayer< bool >::CurveSimplify_R( float thresholdSqr, int startPoint, int endPoint, CDmeTypedLogLayer< bool > *output );
 template<> void CDmeTypedLogLayer< int >::CurveSimplify_R( float thresholdSqr, int startPoint, int endPoint, CDmeTypedLogLayer< int > *output );
 template<> void CDmeTypedLogLayer< Color >::CurveSimplify_R( float thresholdSqr, int startPoint, int endPoint, CDmeTypedLogLayer< Color > *output );
@@ -1063,13 +1063,13 @@ template<> void CDmeTypedLog< int >::BuildNormalizedLayer( int nChannels, CDmeTy
 template<> void CDmeTypedLog< DmeTime_t >::BuildNormalizedLayer( int nChannels, CDmeTypedLogLayer< float > **pChannels, int nLayer );
 template<> void CDmeTypedLog< Quaternion >::BuildNormalizedLayer( int nChannels, CDmeTypedLogLayer< float > **pChannels, int nLayer );
 
-//template< class T >int CDmeTypedLog< T >::GetNumBookmarkComponents() const;
+template< class T >int CDmeTypedLog< T >::GetNumBookmarkComponents() const;
 template<> int CDmeTypedLog< Vector >::GetNumBookmarkComponents() const;
 template<> int CDmeTypedLog< Vector2D >::GetNumBookmarkComponents() const;
 template<> int CDmeTypedLog< Vector4D >::GetNumBookmarkComponents() const;
 template<> int CDmeTypedLog< Quaternion >::GetNumBookmarkComponents() const;
 
-//template< class T > void CDmeTypedLog< T >::InitalizeBookmarkArrays();
+template< class T > void CDmeTypedLog< T >::InitalizeBookmarkArrays();
 template<> void CDmeTypedLog< Vector >::InitalizeBookmarkArrays();
 template<> void CDmeTypedLog< Vector2D >::InitalizeBookmarkArrays();
 template<> void CDmeTypedLog< Vector4D >::InitalizeBookmarkArrays();

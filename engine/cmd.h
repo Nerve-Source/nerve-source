@@ -1,4 +1,4 @@
-//===== Copyright © 1996-2005, Valve Corporation, All rights reserved. ======//
+//===== Copyright ï¿½ 1996-2005, Valve Corporation, All rights reserved. ======//
 //
 // cmd.h -- Command buffer and command execution
 // Any number of commands can be added in a frame, from several different sources.
@@ -25,6 +25,8 @@
 //-----------------------------------------------------------------------------
 class CCommand;
 class ConCommandBase;
+
+#include "tier1/convar.h"
 
 typedef enum
 {
@@ -104,12 +106,14 @@ not apropriate.
 
 */
 
+#if 0
 enum cmd_source_t
 {
 	src_client,		// came in over a net connection as a clc_stringcmd
 					// host_client will be valid during this state.
 	src_command		// from the command buffer
 };
+#endif
 
 
 // FIXME: Move these into a field of CCommand?

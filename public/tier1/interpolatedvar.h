@@ -645,11 +645,14 @@ inline bool CInterpolatedVarArrayBase<Type, IS_ARRAY>::NoteChanged( float flCurr
 		NoteLastNetworkedValue();
 	}
 	
-#if 0
+	// Paul : I am re-instating a RemoveOldEntries()
+	// call to delete very old entries which cause glitches entering PVS (JIRA 4524)
+	// I have also changed RemoveOldEntries() to never keep entries older than 0.5s
+	// even if that means there are no remaining history samples.
 	// Since we don't clean out the old entries until Interpolate(), make sure that there
 	// aren't any super old entries hanging around.
-	RemoveOldEntries( flCurrentTime - interpolation_amount - 2.0f );
-#else
+	RemoveOldEntries( flCurrentTime - interpolation_amount - 0.5f );
+
 	// JAY: It doesn't seem like the above code is correct.  This is keeping more than two seconds of history
 	// for variables that aren't being interpolated for some reason.  For example, the player model isn't drawn
 	// in first person, so the history is only truncated here and will accumulate ~40 entries instead of 2 or 3
@@ -657,7 +660,6 @@ inline bool CInterpolatedVarArrayBase<Type, IS_ARRAY>::NoteChanged( float flCurr
 	// any data we're going to need.  Unless flCurrentTime is different when samples are added vs. when
 	// they are interpolated I can't see this having any ill effects.  
 	RemoveEntriesPreviousTo( flCurrentTime - interpolation_amount - EXTRA_INTERPOLATION_HISTORY_STORED );
-#endif
 	
 	return bRet;
 }
@@ -760,7 +762,7 @@ template< typename Type, bool IS_ARRAY >
 inline void CInterpolatedVarArrayBase<Type, IS_ARRAY>::RemoveOldEntries( float oldesttime )
 {
 	int newCount = m_VarHistory.Count();
-	for ( int i = m_VarHistory.Count(); --i > 2; )
+	for ( int i = m_VarHistory.Count(); --i > -1; )
 	{
 		if ( m_VarHistory[i].flChangeTime > oldesttime )
 			break;

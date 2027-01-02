@@ -197,7 +197,18 @@ VMatrix SetupMatrixOrgAngles(const Vector &origin, const QAngle &vAngles)
 
 #endif // VECTOR_NO_SLOW_OPERATIONS
 
-
+#if 1
+bool PlaneIntersection( const VPlane &vp1, const VPlane &vp2, const VPlane &vp3, Vector &vOut )
+{
+	Vector v2Cross3 = CrossProduct( vp2.m_Normal, vp3.m_Normal );
+	float flDenom = DotProduct( vp1.m_Normal, v2Cross3 );
+	if ( fabs( flDenom ) < FLT_EPSILON )
+		return false;
+	Vector vRet = vp1.m_Dist * v2Cross3 + vp2.m_Dist * CrossProduct( vp3.m_Normal, vp1.m_Normal ) + vp3.m_Dist * CrossProduct( vp1.m_Normal, vp2.m_Normal );
+	vOut = vRet * ( 1.0 / flDenom );
+	return true;
+}
+#else  // old slow innaccurate code
 bool PlaneIntersection( const VPlane &vp1, const VPlane &vp2, const VPlane &vp3, Vector &vOut )
 {
 	VMatrix mMat, mInverse;
@@ -208,7 +219,6 @@ bool PlaneIntersection( const VPlane &vp1, const VPlane &vp2, const VPlane &vp3,
 		vp3.m_Normal.x, vp3.m_Normal.y, vp3.m_Normal.z, -vp3.m_Dist,
 		0.0f, 0.0f, 0.0f, 1.0f
 		);
-	
 	if(mMat.InverseGeneral(mInverse))
 	{
 		//vOut = mInverse * Vector(0.0f, 0.0f, 0.0f);
@@ -220,7 +230,7 @@ bool PlaneIntersection( const VPlane &vp1, const VPlane &vp2, const VPlane &vp3,
 		return false;
 	}
 }
-
+#endif
 
 
 // ------------------------------------------------------------------------------------------- //
@@ -764,7 +774,7 @@ void Vector4DMultiplyPosition( const VMatrix& src1, Vector const& src2, Vector4D
 {
 	// Make sure it works if src2 == dst
 	Vector tmp;
-	Vector const&v = ( &src2 == &dst.AsVector3D() ) ? static_cast<const Vector&>(tmp) : src2;
+	Vector const&v = ( &src2 == &dst.AsVector3D() ) ? static_cast<const Vector>(tmp) : src2;
 
 	if (&src2 == &dst.AsVector3D())
 	{
@@ -787,7 +797,7 @@ void Vector3DMultiply( const VMatrix &src1, const Vector &src2, Vector &dst )
 {
 	// Make sure it works if src2 == dst
 	Vector tmp;
-	const Vector &v = (&src2 == &dst) ?  static_cast<const Vector&>(tmp) : src2;
+	const Vector &v = (&src2 == &dst) ?  static_cast<const Vector>(tmp) : src2;
 
 	if( &src2 == &dst )
 	{
@@ -808,7 +818,7 @@ void Vector3DMultiplyPositionProjective( const VMatrix& src1, const Vector &src2
 {
 	// Make sure it works if src2 == dst
 	Vector tmp;
-	const Vector &v = (&src2 == &dst) ? static_cast<const Vector&>(tmp): src2;
+	const Vector &v = (&src2 == &dst) ? static_cast<const Vector>(tmp): src2;
 	if( &src2 == &dst )
 	{
 		VectorCopy( src2, tmp );
@@ -835,7 +845,7 @@ void Vector3DMultiplyProjective( const VMatrix& src1, const Vector &src2, Vector
 {
 	// Make sure it works if src2 == dst
 	Vector tmp;
-	const Vector &v = (&src2 == &dst) ? static_cast<const Vector&>(tmp) : src2;
+	const Vector &v = (&src2 == &dst) ? static_cast<const Vector>(tmp) : src2;
 	if( &src2 == &dst )
 	{
 		VectorCopy( src2, tmp );
@@ -888,7 +898,7 @@ void Vector3DMultiplyTranspose( const VMatrix& src1, const Vector& src2, Vector&
 	bool srcEqualsDst = (&src2 == &dst);
 
 	Vector tmp;
-	const Vector&v = srcEqualsDst ? static_cast<const Vector&>(tmp) : src2;
+	const Vector&v = srcEqualsDst ? static_cast<const Vector>(tmp) : src2;
 
 	if (srcEqualsDst)
 	{
@@ -1230,6 +1240,7 @@ void FrustumPlanesFromMatrix( const VMatrix &clipToWorld, Frustum_t &frustum )
 	frustum.SetPlanes(planes);
 }
 
+// BEWARE: top/bottom are FLIPPED relative to D3DXMatrixOrthoOffCenterRH().
 void MatrixBuildOrtho( VMatrix& dst, double left, double top, double right, double bottom, double zNear, double zFar )
 {
 	// FIXME: This is being used incorrectly! Should read:
@@ -1289,5 +1300,54 @@ void MatrixBuildPerspectiveOffCenterX( VMatrix& dst, double flFovX, double flAsp
 				0.0f,                           0.0f,           flZFar/(flZNear-flZFar),  flZNear*flZFar/(flZNear-flZFar),
 				0.0f,                           0.0f,                             -1.0f,                            0.0f );
 }
+
+void ExtractClipPlanesFromNonTransposedMatrix( const VMatrix &viewProjMatrix, VPlane *pPlanesOut, bool bD3DClippingRange )
+{
+	// Left
+	Vector4D vPlane = MatrixGetRowAsVector4D( viewProjMatrix, 0 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	pPlanesOut[ FRUSTUM_LEFT ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	// Right
+	vPlane = -MatrixGetRowAsVector4D( viewProjMatrix, 0 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	pPlanesOut[ FRUSTUM_RIGHT ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	// Bottom
+	vPlane = MatrixGetRowAsVector4D( viewProjMatrix, 1 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	pPlanesOut[ FRUSTUM_BOTTOM ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	// Top
+	vPlane = -MatrixGetRowAsVector4D( viewProjMatrix, 1 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	pPlanesOut[ FRUSTUM_TOP ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	// Near
+	if ( bD3DClippingRange )
+	{
+		// [0,1] Z clipping range (D3D-style)
+		vPlane = MatrixGetRowAsVector4D( viewProjMatrix, 2 );
+	}
+	else
+	{
+		// [-1,1] Z clipping range (OpenGL-style)
+		vPlane = MatrixGetRowAsVector4D( viewProjMatrix, 2 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	}
+
+	pPlanesOut[ FRUSTUM_NEARZ ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	// Far
+	vPlane = -MatrixGetRowAsVector4D( viewProjMatrix, 2 ) + MatrixGetRowAsVector4D( viewProjMatrix, 3 );
+	pPlanesOut[ FRUSTUM_FARZ ].Init( vPlane.AsVector3D(), -vPlane.w );
+
+	for ( uint i = 0; i < FRUSTUM_NUMPLANES; ++i )
+	{
+		float flLen2 = pPlanesOut[i].m_Normal.x * pPlanesOut[i].m_Normal.x + pPlanesOut[i].m_Normal.y * pPlanesOut[i].m_Normal.y + pPlanesOut[i].m_Normal.z * pPlanesOut[i].m_Normal.z;
+		if ( flLen2 != 0.0f )
+		{
+			float flScale = 1.0f / sqrt( flLen2 );
+			pPlanesOut[i].m_Normal *= flScale;
+			pPlanesOut[i].m_Dist *= flScale;
+		}
+	}
+}
+
 #endif // !_STATIC_LINKED || _SHARED_LIB
 

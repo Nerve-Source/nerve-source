@@ -167,7 +167,7 @@ void CSteam3Server::Activate()
 		NET_StringToAdr( ipname.GetString(), &ipaddr );
 		if ( !ipaddr.IsLoopback() && !ipaddr.IsLocalhost() )
 		{
-			m_unIP = htonl( ipaddr.GetIP() );
+			m_unIP = htonl( ipaddr.GetIPHostByteOrder() );
 		}
 	}
 
@@ -718,7 +718,7 @@ bool CSteam3Server::NotifyClientConnect( CBaseClient *client, uint32 unUserID, n
 	CSteamID steamID;
 	
 	// Msg("S3: Sending client logon request for %x\n", steamIDClient.ConvertToUint64( ) );
-	if ( !SteamGameServer()->SendUserConnectAndAuthenticate( adr.GetIP(), pvCookie, ucbCookie, &steamID ) )
+	if ( !SteamGameServer()->SendUserConnectAndAuthenticate( adr.GetIPHostByteOrder(), pvCookie, ucbCookie, &steamID ) )
 		return false;
 
 	// first checks ok, we know now the SteamID

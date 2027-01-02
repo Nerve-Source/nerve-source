@@ -65,12 +65,7 @@ void CopyMemory3D( void *pDestAdr, void const *pSrcAdr,
 template< class T, class I > class CUtlMemory;
 template< class T, class A > class CUtlVector;
 
-const char *nexttoken( char *token, size_t nMaxTokenLen, const char *str, char sep );
-template <size_t maxLenInChars> inline const char *nexttoken( OUT_Z_ARRAY char( &pToken )[ maxLenInChars ], const char *str, char sep )
-{
-	return nexttoken( pToken, maxLenInChars, str, sep );
-}
-
+extern const char *nexttoken(char *token, const char *str, char sep);
 
 #ifdef OSX
 size_t strnlen( const char *s, size_t n );
@@ -304,17 +299,35 @@ inline bool V_isempty( const char* pszString ) { return !pszString || !pszString
 //
 // These functions could also be used for optimizations if locale
 // considerations make some of the CRT functions slow.
-
+#undef isdigit // In case this is implemented as a macro
+#define isdigit use_V_isdigit_instead_of_isdigit
 inline bool V_isalpha(char c) { return isalpha( (unsigned char)c ) != 0; }
+#undef isalpha
+#define isalpha use_V_isalpha_instead_of_isalpha
 inline bool V_isalnum(char c) { return isalnum( (unsigned char)c ) != 0; }
+#undef isalnum
+#define isalnum use_V_isalnum_instead_of_isalnum
 inline bool V_isprint(char c) { return isprint( (unsigned char)c ) != 0; }
+#undef isprint
+#define isprint use_V_isprint_instead_of_isprint
 inline bool V_isxdigit(char c) { return isxdigit( (unsigned char)c ) != 0; }
+#undef isxdigit
+#define isxdigit use_V_isxdigit_instead_of_isxdigit
 inline bool V_ispunct(char c) { return ispunct( (unsigned char)c ) != 0; }
+#undef ispunct
+#define ispunct use_V_ispunct_instead_of_ispunct
 inline bool V_isgraph(char c) { return isgraph( (unsigned char)c ) != 0; }
+#undef isgraph
+#define isgraph use_V_isgraph_instead_of_isgraph
 inline bool V_isupper(char c) { return isupper( (unsigned char)c ) != 0; }
+#undef isupper
+#define isupper use_V_isupper_instead_of_isupper
 inline bool V_islower(char c) { return islower( (unsigned char)c ) != 0; }
+#undef islower
+#define islower use_V_islower_instead_of_islower
 inline bool V_iscntrl(char c) { return iscntrl( (unsigned char)c ) != 0; }
-
+#undef iscntrl
+#define iscntrl use_V_iscntrl_instead_of_iscntrl
 
 inline bool V_isspace(int c)
 {
@@ -344,34 +357,10 @@ inline bool V_isspace(int c)
 	}
 	#endif
 }
+#undef isspace
+#define isspace use_V_isspace_instead_of_isspace
 
-// These #define are technically illega and they cause build errors on clang with C++11 enabled
-#if !__clang__
-	#undef isdigit // In case this is implemented as a macro
-	#define isdigit use_V_isdigit_instead_of_isdigit
-	#undef isalpha
-	#define isalpha use_V_isalpha_instead_of_isalpha
-	#undef isalnum
-	#define isalnum use_V_isalnum_instead_of_isalnum
-	#undef isprint
-	#define isprint use_V_isprint_instead_of_isprint
-	#undef isxdigit
-	#define isxdigit use_V_isxdigit_instead_of_isxdigit
-	#undef ispunct
-	#define ispunct use_V_ispunct_instead_of_ispunct
-	#undef isgraph
-	#define isgraph use_V_isgraph_instead_of_isgraph
-	#undef isupper
-	#define isupper use_V_isupper_instead_of_isupper
-	#undef islower
-	#define islower use_V_islower_instead_of_islower
-	#undef iscntrl
-	#define iscntrl use_V_iscntrl_instead_of_iscntrl
-	#undef isspace
-	#define isspace use_V_isspace_instead_of_isspace
-
-	#define TIER1_FORCE_USE_VSTRTOOLS
-#endif 	// __clang__
+#define TIER1_FORCE_USE_VSTRTOOLS 1
 
 #if defined (TIER1_FORCE_USE_VSTRTOOLS)
 /// [samuelfzormeister]: define redirects for GCC...
@@ -918,13 +907,13 @@ void V_SplitString( IN_Z const char *pString, IN_Z const char *pSeparator, CUtlV
 void V_SplitString( const char *pString, const char *pSeparator, CUtlVector< CUtlString, CUtlMemory<CUtlString, intp> > &outStrings, bool bIncludeEmptyStrings = false );
 
 // Just like V_SplitString, but it can use multiple possible separators.
-void V_SplitString2( const char *pString, const char **pSeparators, int nSeparators, CUtlVector<char*, CUtlMemory<char*, int> > &outStrings );
+void V_SplitString2( const char *pString, const char **pSeparators, int nSeparators, CUtlVector<char*, CUtlMemory<char*, intp> > &outStrings );
 
 // Split string for wide character strings
-void V_SplitWString( const wchar_t *pString, const wchar_t *pSeparator, CUtlVector<wchar_t*, CUtlMemory<wchar_t*, int> > &outStrings );
+void V_SplitWString( const wchar_t *pString, const wchar_t *pSeparator, CUtlVector<wchar_t*, CUtlMemory<wchar_t*, intp> > &outStrings );
 
 // Just like V_SplitString, but for wide character strings
-void V_SplitWString2( const wchar_t *pString, const wchar_t **pSeparators, int nSeparators, CUtlVector<wchar_t*, CUtlMemory<wchar_t*, int> > &outStrings );
+void V_SplitWString2( const wchar_t *pString, const wchar_t **pSeparators, int nSeparators, CUtlVector<wchar_t*, CUtlMemory<wchar_t*, intp> > &outStrings );
 
 // Returns false if the buffer is not large enough to hold the working directory name.
 bool V_GetCurrentDirectory( char *pOut, int maxLen );

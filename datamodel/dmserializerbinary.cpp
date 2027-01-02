@@ -444,7 +444,7 @@ bool CDmSerializerBinary::UnserializeAttributes( CUtlBuffer &buf, CDmElement *pE
 			}
 			else
 			{
-				buf.GetString( nameBuf );
+				buf.GetString( nameBuf, sizeof( nameBuf ) );
 				pName = nameBuf;
 			}
 		}

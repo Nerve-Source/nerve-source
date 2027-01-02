@@ -57,9 +57,6 @@
 #define Y_INDEX	1
 #define Z_INDEX	2
 
-#ifndef M_PI_F
-	#define M_PI_F		((float)(M_PI))	// Shouldn't collide with anything.
-#endif
 
 #ifdef VECTOR_PARANOIA
 #define CHECK_VALID( _v)	Assert( (_v).IsValid() )

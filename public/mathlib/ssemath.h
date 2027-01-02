@@ -12,13 +12,9 @@
 #include <vectormath/c/vectormath_aos.h>
 #include <vectormath/c/vectormath_aos_v.h>
 #else
-#if PLATFORM_ARM
-#include "sse2neon.h"		
-#else
 #include <xmmintrin.h>
 #ifndef _LINUX
 #include <emmintrin.h>
-#endif
 #endif
 #endif
 
@@ -217,7 +213,11 @@ extern const int32 ALIGN16 g_SIMD_EveryOtherMask[];				// 0, ~0, 0, ~0
 template<class T>
 inline T *AlignPointer(void * ptr)
 {
-	uintptr_t temp = (uintptr_t)ptr;
+#if defined( __clang__ )
+	uintp temp = (uintp)ptr;
+#else
+	unsigned temp = ptr;
+#endif
 	temp = ALIGN_VALUE(temp, sizeof(T));
 	return (T *)temp;
 }
@@ -917,6 +917,11 @@ FORCEINLINE void StoreUnalignedSIMD( float *pSIMD, const fltx4 & a )
 	*( reinterpret_cast< fltx4 *> ( pSIMD ) ) = a;
 }
 
+FORCEINLINE void StoreUnalignedFloat( float *pSingleFloat, const fltx4 & a )
+{
+	*pSingleFloat  = SubFloat( a, 0 );
+}
+
 FORCEINLINE void StoreUnaligned3SIMD( float *pSIMD, const fltx4 & a )
 {
 	*pSIMD     = SubFloat(a, 0);
@@ -1337,11 +1342,13 @@ FORCEINLINE u32x4 OrSIMD( const u32x4 & a, const u32x4 & b )				// a | b
 {
 	return vec_or( a, b );
 }
+
+#if !defined(__SPU__)	// bi32x4 typedef to same as u32x4 on SPU
 FORCEINLINE bi32x4 OrSIMD( const bi32x4 & a, const bi32x4 & b )				// a | b
 {
 	return vec_or( a, b );
 }
-
+#endif
 
 FORCEINLINE fltx4 NegSIMD(const fltx4 &a) // negate: -a
 {
@@ -1433,6 +1440,12 @@ FORCEINLINE int TestSignSIMD( const bi32x4 & a )								// mask of which floats 
 
 	return nRet;
 }
+
+FORCEINLINE bool IsAnyNegative( const bi32x4 & a )							// (a.x < 0) || (a.y < 0) || (a.z < 0) || (a.w < 0)
+{
+	return (0 != TestSignSIMD( a ));
+}
+
 // Squelch the w component of a vector to +0.0.
 // Most efficient when you say a = SetWToZeroSIMD(a) (avoids a copy)
 FORCEINLINE fltx4 SetWToZeroSIMD( const fltx4 & a )
@@ -1896,21 +1909,6 @@ FORCEINLINE fltx4 LoadAlignedSIMD( const VectorAligned * RESTRICT pSIMD )
 	return (fltx4)vec_and( (u32x4)out, _VEC_CLEAR_WMASK );
 }
 
-FORCEINLINE fltx4 Compress4SIMD( fltx4 const a, fltx4 const &b, fltx4 const &c, fltx4 const &d );
-// construct a fltx4 from four different scalars, which are assumed to be neither aligned nor contiguous
-FORCEINLINE fltx4 LoadGatherSIMD( const float &x, const float &y, const float &z, const float &w )
-{
-#if USING_POINTLESSLY_SLOW_SONY_CODE
-	return vmathV4MakeFromElems_V( x,y,z,w ).vec128;
-#else
-	// load the float into the low word of each vector register (this exploits the unaligned load op)
-	fltx4 vx = vec_lvlx( 0, &x );
-	fltx4 vy = vec_lvlx( 0, &y );
-	fltx4 vz = vec_lvlx( 0, &z );
-	fltx4 vw = vec_lvlx( 0, &w );
-	return Compress4SIMD( vx, vy, vz, vw );
-#endif
-}
 
 // strongly typed -- for typechecking as we transition to SIMD
 FORCEINLINE void StoreAligned3SIMD( VectorAligned * RESTRICT pSIMD, const fltx4 & a )
@@ -1953,6 +1951,24 @@ FORCEINLINE void StoreUnaligned3SIMD( float *pSIMD, const fltx4 & a )
 
 #ifndef SPU
 // No reason to support unaligned Vectors on SPU
+
+
+FORCEINLINE fltx4 Compress4SIMD( fltx4 const a, fltx4 const &b, fltx4 const &c, fltx4 const &d );
+// construct a fltx4 from four different scalars, which are assumed to be neither aligned nor contiguous
+FORCEINLINE fltx4 LoadGatherSIMD( const float &x, const float &y, const float &z, const float &w )
+{
+#if USING_POINTLESSLY_SLOW_SONY_CODE
+	return vmathV4MakeFromElems_V( x,y,z,w ).vec128;
+#else
+	// load the float into the low word of each vector register (this exploits the unaligned load op)
+	fltx4 vx = vec_lvlx( 0, &x );
+	fltx4 vy = vec_lvlx( 0, &y );
+	fltx4 vz = vec_lvlx( 0, &z );
+	fltx4 vw = vec_lvlx( 0, &w );
+	return Compress4SIMD( vx, vy, vz, vw );
+#endif
+}
+
 
 // Store the x,y,z components of the four FLTX4 parameters
 // into the four consecutive Vectors:
@@ -2483,7 +2499,9 @@ FORCEINLINE T PermuteVMX( T a, T b, U swizzleMask )
 
 // __fsel(double fComparand, double fValGE, double fLT) == fComparand >= 0 ? fValGE : fLT
 // this is much faster than if ( aFloat > 0 ) { x = .. }
+#if !defined(__SPU__)
 #define fsel __fsel
+#endif
 
 inline bool IsVector3LessThan(const fltx4 &v1, const fltx4 &v2 )
 {
@@ -3484,9 +3502,23 @@ FORCEINLINE void StoreAlignedSIMD( float * RESTRICT pSIMD, const fltx4 & a )
 	_mm_store_ps( pSIMD, a );
 }
 
+FORCEINLINE void StoreAlignedSIMD( short * RESTRICT pSIMD, const shortx8 & a )
+{
+	_mm_store_si128( (shortx8 *)pSIMD, a );
+}
 FORCEINLINE void StoreUnalignedSIMD( float * RESTRICT pSIMD, const fltx4 & a )
 {
 	_mm_storeu_ps( pSIMD, a );
+}
+
+FORCEINLINE void StoreUnalignedSIMD(short* RESTRICT pSIMD, const shortx8& a)
+{
+	_mm_storeu_si128((shortx8*)pSIMD, a);
+}
+
+FORCEINLINE void StoreUnalignedFloat( float *pSingleFloat, const fltx4 & a )
+{
+	_mm_store_ss( pSingleFloat, a );
 }
 
 
@@ -3537,6 +3569,16 @@ FORCEINLINE void StoreFourAlignedVector3SIMD( fltx4 a, fltx4 b, fltx4	c, FLTX4 d
 FORCEINLINE fltx4 LoadAlignedSIMD( const void *pSIMD )
 {
 	return _mm_load_ps( reinterpret_cast< const float *> ( pSIMD ) );
+}
+
+FORCEINLINE shortx8 LoadAlignedShortSIMD( const void *pSIMD )
+{
+	return _mm_load_si128( reinterpret_cast< const shortx8 *> ( pSIMD ) );
+}
+
+FORCEINLINE shortx8 LoadUnalignedShortSIMD( const void *pSIMD )
+{
+	return _mm_loadu_si128( reinterpret_cast< const shortx8 *> ( pSIMD ) );
 }
 
 FORCEINLINE fltx4 AndSIMD( const fltx4 & a, const fltx4 & b )				// a & b
@@ -3602,7 +3644,7 @@ FORCEINLINE fltx4 ReplicateX4( float flValue )
 	return _mm_shuffle_ps( value, value, 0 );
 }
 
-FORCEINLINE fltx4 ReplicateX4( float * flValue )
+FORCEINLINE fltx4 ReplicateX4( const float * flValue )
 {
 	__m128 value = _mm_set_ss( *flValue );
 	return _mm_shuffle_ps( value, value, 0 );
@@ -3611,7 +3653,7 @@ FORCEINLINE fltx4 ReplicateX4( float * flValue )
 FORCEINLINE float SubFloat( const fltx4 & a, int idx )
 {
 	// NOTE: if the output goes into a register, this causes a Load-Hit-Store stall (don't mix fpu/vpu math!)
-#if defined (COMPILER_MSVC) && !defined (COMPILER_CLANG)
+#if defined( COMPILER_MSVC ) && !defined( COMPILER_CLANG_CL )
 	return a.m128_f32[ idx ];
 #else
 	return (reinterpret_cast<float const *>(&a))[idx];
@@ -3620,7 +3662,7 @@ FORCEINLINE float SubFloat( const fltx4 & a, int idx )
 
 FORCEINLINE float & SubFloat( fltx4 & a, int idx )
 {
-#if defined (COMPILER_MSVC) && !defined (COMPILER_CLANG)
+#if defined( COMPILER_MSVC ) && !defined( COMPILER_CLANG_CL )
 	return a.m128_f32[ idx ];
 #else
 	return (reinterpret_cast<float *>(&a))[idx];
@@ -3634,7 +3676,7 @@ FORCEINLINE uint32 SubFloatConvertToInt( const fltx4 & a, int idx )
 
 FORCEINLINE uint32 SubInt( const fltx4 & a, int idx )
 {
-#if defined (COMPILER_MSVC) && !defined (COMPILER_CLANG)
+#if defined( COMPILER_MSVC ) && !defined( COMPILER_CLANG_CL )
 	return a.m128_u32[idx];
 #else
 	return (reinterpret_cast<uint32 const *>(&a))[idx];
@@ -3643,7 +3685,7 @@ FORCEINLINE uint32 SubInt( const fltx4 & a, int idx )
 
 FORCEINLINE uint32 & SubInt( fltx4 & a, int idx )
 {
-#if defined (COMPILER_MSVC) && !defined (COMPILER_CLANG)
+#if defined( COMPILER_MSVC ) && !defined( COMPILER_CLANG_CL )
 	return a.m128_u32[idx];
 #else
 	return (reinterpret_cast<uint32 *>(&a))[idx];
@@ -3693,6 +3735,24 @@ FORCEINLINE fltx4 SplatWSIMD( fltx4 const &a )
 {
 	return _mm_shuffle_ps( a, a, MM_SHUFFLE_REV( 3, 3, 3, 3 ) );
 }
+
+FORCEINLINE fltx4 ShuffleXXYY( const fltx4 &a )
+{
+	return _mm_shuffle_ps( a, a, MM_SHUFFLE_REV( 0, 0, 1, 1 ) );
+}
+
+FORCEINLINE fltx4 ShuffleXYXY( const fltx4 &a )
+{
+	return _mm_shuffle_ps( a, a, MM_SHUFFLE_REV( 0, 1, 0, 1 ) );
+}
+
+FORCEINLINE fltx4 ShuffleZZWW( const fltx4 &a )
+{
+	return _mm_shuffle_ps( a, a, MM_SHUFFLE_REV( 2, 2, 3, 3 ) );
+}
+
+
+
 
 FORCEINLINE fltx4 SetXSIMD( const fltx4& a, const fltx4& x )
 {
@@ -3788,15 +3848,17 @@ FORCEINLINE fltx4 MsubSIMD( const fltx4 & a, const fltx4 & b, const fltx4 & c )	
 FORCEINLINE fltx4 Dot3SIMD( const fltx4 &a, const fltx4 &b )
 {
 	fltx4 m = MulSIMD( a, b );
-	float flDot = SubFloat( m, 0 ) + SubFloat( m, 1 ) + SubFloat( m, 2 );
-	return ReplicateX4( flDot );
+	return AddSIMD( AddSIMD( SplatXSIMD(m), SplatYSIMD(m) ), SplatZSIMD(m) );
 }
 
 FORCEINLINE fltx4 Dot4SIMD( const fltx4 &a, const fltx4 &b )
 {
-	fltx4 m = MulSIMD( a, b );
-	float flDot = SubFloat( m, 0 ) + SubFloat( m, 1 ) + SubFloat( m, 2 ) + SubFloat( m, 3 );
-	return ReplicateX4( flDot );
+	// 4 instructions, serial, order of addition varies so individual elements my differ in the LSB on some CPUs
+	fltx4 fl4Product = MulSIMD( a, b );
+	fltx4 fl4YXWZ = _mm_shuffle_ps( fl4Product, fl4Product, MM_SHUFFLE_REV(1,0,3,2) );
+	fltx4 fl4UUVV = AddSIMD( fl4Product, fl4YXWZ ); // U = X+Y; V = Z+W
+	fltx4 fl4VVUU = RotateLeft2( fl4UUVV );
+	return AddSIMD( fl4UUVV, fl4VVUU );
 }
 
 //TODO: implement as four-way Taylor series (see xbox implementation)
@@ -4120,6 +4182,12 @@ inline bool IsVector3LessThan(const fltx4 &v1, const fltx4 &v2 )
 	return IsAnyNegative( isOut );
 }
 
+inline bool IsVector4LessThan(const fltx4 &v1, const fltx4 &v2 )
+{
+	bi32x4 isOut = CmpLtSIMD( v1, v2 );
+	return IsAnyNegative( isOut );
+}
+
 
 // ------------------------------------
 // INTEGER SIMD OPERATIONS.
@@ -4240,7 +4308,20 @@ FORCEINLINE fltx4 UnsignedIntConvertToFltSIMD( const u32x4 &vSrcA )
 	return retval;
 }
 
+// Take a fltx4 containing fixed-point sints and 
+// return them as single precision floats. No 
+// fixed point conversion is done.
+FORCEINLINE fltx4 SignedIntConvertToFltSIMD( const i32x4 &vSrcA )
+{
+	return  _mm_cvtepi32_ps( (const __m128i &)vSrcA );
+}
 
+FORCEINLINE fltx4 SignedIntConvertToFltSIMD( const shortx8 &vSrcA )
+{
+	return  _mm_cvtepi32_ps( vSrcA );
+}
+
+#if 0
 // Take a fltx4 containing fixed-point sints and 
 // return them as single precision floats. No 
 // fixed point conversion is done.
@@ -4253,6 +4334,8 @@ FORCEINLINE fltx4 SignedIntConvertToFltSIMD( const i32x4 &vSrcA )
 	SubFloat( retval, 3 ) = ( (float) (reinterpret_cast<const int32 *>(&vSrcA)[3]));
 	return retval;
 }
+
+#endif
 
 /*
   works on fltx4's as if they are four uints.
@@ -4285,11 +4368,11 @@ FORCEINLINE i32x4 IntShiftLeftWordSIMD(const i32x4 &vSrcA, const i32x4 &vSrcB)
 // like this.
 FORCEINLINE void ConvertStoreAsIntsSIMD(intx4 * RESTRICT pDest, const fltx4 &vSrc)
 {
-#if __SSE2__ || defined (COMPILER_MSVC64)
-	/// [samuelfzormeister]: I think for modern platforms, we should prefer SSE2 over MMX.
-	///						 This should in theory do the exact same function.
-	__m128i conv = _mm_cvttps_epi32(vSrc);
-	*reinterpret_cast<__m128i *>(&(*pDest)[0]) = conv;
+#if defined(_MSC_VER) && _MSC_VER >= 1900 && defined(COMPILER_MSVC64)
+	(*pDest)[0] = (int)SubFloat(vSrc, 0);
+	(*pDest)[1] = (int)SubFloat(vSrc, 1);
+	(*pDest)[2] = (int)SubFloat(vSrc, 2);
+	(*pDest)[3] = (int)SubFloat(vSrc, 3);
 #else
 	__m64 bottom = _mm_cvttps_pi32( vSrc );
 	__m64 top    = _mm_cvttps_pi32( _mm_movehl_ps(vSrc,vSrc) );
@@ -4315,7 +4398,7 @@ FORCEINLINE void RotateLeftDoubleSIMD( fltx4 &a, fltx4 &b )
 
 // // Some convenience operator overloads, which are just aliasing the functions above.
 // Unneccessary on 360, as you already have them from xboxmath.h (same for PS3 PPU and SPU)
-#if !defined(PLATFORM_PPC) && !defined( POSIX ) && !defined(SPU) && !defined (__clang__)
+#if !defined(PLATFORM_PPC) && !defined( POSIX ) && !defined(SPU) && !defined (COMPILER_CLANG)
 #if 1  // TODO: verify generation of non-bad code. 
 // Componentwise add
 FORCEINLINE fltx4 operator+( FLTX4 a, FLTX4 b )
@@ -4406,8 +4489,8 @@ struct ALIGN16 fourplanes_t
 	// fast SIMD loads
 	void Set4Planes( const VPlane *pPlanes );
 	void Set2Planes( const VPlane *pPlanes );
-	void Get4Planes( VPlane *pPlanesOut );
-	void Get2Planes( VPlane *pPlanesOut );
+	void Get4Planes( VPlane *pPlanesOut ) const;
+	void Get2Planes( VPlane *pPlanesOut ) const;
 	// not-SIMD, much slower
 	void GetPlane( int index, Vector *pNormal, float *pDist ) const;
 	void SetPlane( int index, const Vector &vecNormal, float planeDist );
@@ -4420,7 +4503,7 @@ public:
 	void SetPlane( int i, const Vector &vecNormal, float dist );
 	void GetPlane( int i, Vector *pNormalOut, float *pDistOut ) const;
 	void SetPlanes( const VPlane *pPlanes );
-	void GetPlanes( VPlane *pPlanesOut );
+	void GetPlanes( VPlane *pPlanesOut ) const;
 	// returns false if the box is within the frustum, true if it is outside
 	bool CullBox( const Vector &mins, const Vector &maxs ) const;
 	bool CullBoxCenterExtents( const Vector &center, const Vector &extents ) const;
@@ -4428,8 +4511,55 @@ public:
 	bool CullBox( const fltx4 &fl4Mins, const fltx4 &fl4Maxs ) const;
 	bool CullBoxCenterExtents( const fltx4 &fl4Center, const fltx4 &fl4Extents ) const;
 
+
+	// Return true if frustum contains this bounding volume, false if any corner is outside
+	bool Contains( const Vector &mins, const Vector &maxs ) const;
+
+	// Return true if this frustum intersects the frustum, false if it is outside
+	bool Intersects( Frustum_t &otherFrustum ) const;
+
+	// Return true if this bounding volume intersects the frustum, false if it is outside
+	bool Intersects( const Vector &mins, const Vector &maxs ) const;
+	bool IntersectsCenterExtents( const Vector &center, const Vector &extents ) const;
+
+	bool Intersects( const fltx4 &fl4Mins, const fltx4 &fl4Maxs ) const;
+	bool IntersectsCenterExtents( const fltx4 &fl4Center, const fltx4 &fl4Extents ) const;
+
+	
+	void CreatePerspectiveFrustum( const Vector& origin, const Vector &forward, 
+		const Vector &right, const Vector &up, float flZNear, float flZFar, 
+		float flFovX, float flAspect );
+
+	void CreatePerspectiveFrustumFLU( const Vector& vOrigin, const Vector &vForward, 
+		const Vector &vLeft, const Vector &vUp, float flZNear, float flZFar, 
+		float flFovX, float flAspect );
+
+	// Version that accepts angles instead of vectors
+	void CreatePerspectiveFrustum( const Vector& origin, const QAngle &angles, float flZNear, 
+		float flZFar, float flFovX, float flAspectRatio );
+
+	// Generate a frustum based on orthographic parameters
+	void CreateOrthoFrustum( const Vector &origin, const Vector &forward, const Vector &right, const Vector &up, 
+		float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar );
+
+	void CreateOrthoFrustumFLU( const Vector &vOrigin, const Vector &vForward, const Vector &vLeft, const Vector &vUp, 
+		float flLeft, float flRight, float flBottom, float flTop, float flZNear, float flZFar );
+
+	// The points returned correspond to the corners of the frustum faces 
+	// Points 0 to 3 correspond to the near face 
+	// Points 4 to 7 correspond to the far face 
+	// Returns points in a face in this order:
+	//  2--3
+	//	|  |
+	//	0--1
+	// Returns false if a corner couldn't be generated for some reason.
+	bool GetCorners( Vector *pPoints ) const;
+		
 	fourplanes_t	planes[2];
 };
+
+#endif
+
 class FourQuaternions;
 /// class FourVectors stores 4 independent vectors for use in SIMD processing. These vectors are
 /// stored in the format x x x x y y y y z z z z so that they can be efficiently SIMD-accelerated.
@@ -4449,11 +4579,44 @@ public:
 		z=src.z;
 	}
 
-	FORCEINLINE FourVectors( float a )
+	explicit FORCEINLINE FourVectors( float a )
 	{
 		fltx4 aReplicated = ReplicateX4( a );
 		x = y = z = aReplicated;
 	}
+
+	FORCEINLINE void Init( void )
+	{
+		x = Four_Zeros;
+		y = Four_Zeros;
+		z = Four_Zeros;
+	}
+
+	FORCEINLINE void Init( float flX, float flY, float flZ )
+	{
+		x = ReplicateX4( flX );
+		y = ReplicateX4( flY );
+		z = ReplicateX4( flZ );
+	}
+
+	FORCEINLINE FourVectors( float flX, float flY, float flZ )
+	{
+		Init( flX, flY, flZ );
+	}
+
+	FORCEINLINE void Init( fltx4 const &fl4X, fltx4 const &fl4Y, fltx4 const &fl4Z )
+	{
+		x = fl4X;
+		y = fl4Y;
+		z = fl4Z;
+	}
+
+	FORCEINLINE FourVectors( fltx4 const &fl4X, fltx4 const &fl4Y, fltx4 const &fl4Z )
+	{
+		Init( fl4X, fl4Y, fl4Z );
+	}
+
+
 
 	/// construct a FourVectors from 4 separate Vectors
 	FORCEINLINE FourVectors(Vector const &a, Vector const &b, Vector const &c, Vector const &d)
@@ -4499,29 +4662,11 @@ public:
 		z=AddSIMD(z,b.z);
 	}
 
-	FORCEINLINE FourVectors operator+(FourVectors const &b)			//< add 4 vectors to another 4 vectors
-	{
-		FourVectors result;
-		result.x=AddSIMD(x,b.x);
-		result.y=AddSIMD(y,b.y);
-		result.z=AddSIMD(z,b.z);
-		return result;
-	}
-
 	FORCEINLINE void operator-=(FourVectors const &b)			//< subtract 4 vectors from another 4
 	{
 		x=SubSIMD(x,b.x);
 		y=SubSIMD(y,b.y);
 		z=SubSIMD(z,b.z);
-	}
-
-	FORCEINLINE FourVectors operator-(FourVectors const &b)			//< add 4 vectors to another 4 vectors
-	{
-		FourVectors result;
-		result.x=SubSIMD(x,b.x);
-		result.y=SubSIMD(y,b.y);
-		result.z=SubSIMD(z,b.z);
-		return result;
 	}
 
 	FORCEINLINE void operator*=(FourVectors const &b)			//< scale all four vectors per component scale
@@ -4570,7 +4715,16 @@ public:
 		return res;
 	}
 
-	FORCEINLINE void VProduct(FourVectors const &b)				//< component by component mul
+	FORCEINLINE FourVectors operator*( FLTX4 fl4Scale ) const					//< scale
+	{
+		FourVectors res;
+		res.x = MulSIMD( x, fl4Scale );
+		res.y = MulSIMD( y, fl4Scale );
+		res.z = MulSIMD( z, fl4Scale );
+		return res;
+	}
+
+	FORCEINLINE void VProduct( FourVectors const &b )				//< component by component mul
 	{
 		x=MulSIMD(x,b.x);
 		y=MulSIMD(y,b.y);
@@ -4831,12 +4985,15 @@ public:
 #endif
 	}
 
+#if !defined(__SPU__)
 	/// Store a FourVectors into four NON-CONTIGUOUS Vector*'s. 
 	FORCEINLINE void StoreUnalignedVector3SIMD( Vector * RESTRICT out0, Vector * RESTRICT out1, Vector * RESTRICT out2, Vector * RESTRICT out3 ) const;
+#endif
 
 	/// Store a FourVectors into four NON-CONTIGUOUS VectorAligned s. 
 	FORCEINLINE void StoreAlignedVectorSIMD( VectorAligned * RESTRICT out0, VectorAligned * RESTRICT out1, VectorAligned * RESTRICT out2, VectorAligned * RESTRICT out3 ) const;
 
+#if !defined(__SPU__)
 	/// Store a FourVectors into four CONSECUTIVE Vectors in memory,
 	/// where the first vector IS NOT aligned on a 16-byte boundary. 
 	FORCEINLINE void StoreUnalignedContigVector3SIMD( Vector * RESTRICT pDestination )
@@ -4845,12 +5002,14 @@ public:
 		TransposeOnto(a,b,c,d);
 		StoreFourUnalignedVector3SIMD( a, b, c, d, pDestination );
 	}
+#endif
 
 	/// Store a FourVectors into four CONSECUTIVE Vectors in memory,
 	/// where the first vector IS aligned on a 16-byte boundary. 
 	/// (since four Vector3s = 48 bytes, groups of four can be said
 	///  to be 16-byte aligned though obviously the 2nd, 3d, and 4th
 	///  vectors in the group individually are not)
+#if !defined(__SPU__)
 	FORCEINLINE void StoreAlignedContigVector3SIMD( Vector * RESTRICT pDestination )
 	{
 		fltx4 a,b,c,d;
@@ -4862,6 +5021,14 @@ public:
 	FORCEINLINE void StoreAlignedContigVectorASIMD( VectorAligned * RESTRICT pDestination )
 	{
 		StoreAlignedVectorSIMD( pDestination, pDestination + 1, pDestination + 2, pDestination + 3 );
+	}
+#endif
+
+	/// return the squared length of all 4 vectors, the same name as used on Vector
+	FORCEINLINE fltx4 LengthSqr( void ) const
+	{
+		const FourVectors &a = *this;
+		return a * a;
 	}
 
 	/// return the squared length of all 4 vectors
@@ -4875,6 +5042,13 @@ public:
 	{
 		return SqrtEstSIMD(length2());
 	}
+
+	/// full precision square root. upper/lower case name is an artifact - the lower case one should be changed to refelct the lower accuracy. I added the mixed case one for compat with Vector
+	FORCEINLINE fltx4 Length( void ) const
+	{
+		return SqrtSIMD( length2() );
+	}
+
 
 	/// normalize all 4 vectors in place. not mega-accurate (uses reciprocal approximation instruction)
 	FORCEINLINE void VectorNormalizeFast(void)
@@ -4925,7 +5099,68 @@ public:
 		lineDelta *= fl4T;
 		return v4OurPnt.DistToSqr( lineDelta );
 	}
+	FORCEINLINE FourVectors Normalized()const
+	{
+		fltx4 fl4LengthInv = ReciprocalSqrtSIMD( LengthSqr() );
+		FourVectors out;
+		out.x = x * fl4LengthInv;
+		out.y = y * fl4LengthInv;
+		out.z = z * fl4LengthInv;
+		return out;
+	}
+
+	FORCEINLINE FourVectors NormalizedSafeX() const
+	{
+		fltx4 f4LenSqr = LengthSqr();
+		fltx4 isBigEnough = CmpGeSIMD( f4LenSqr, Four_Epsilons );
+		fltx4 fl4LengthInv = ReciprocalSqrtSIMD( f4LenSqr );
+		FourVectors out;
+		out.x = MaskedAssign( isBigEnough, x * fl4LengthInv, Four_Ones );
+		out.y = AndSIMD( y * fl4LengthInv, isBigEnough );
+		out.z = AndSIMD( z * fl4LengthInv, isBigEnough );
+		return out;
+	}
+	FORCEINLINE FourVectors NormalizedSafeY() const
+	{
+		fltx4 f4LenSqr = LengthSqr();
+		fltx4 isBigEnough = CmpGeSIMD( f4LenSqr, Four_Epsilons );
+		fltx4 fl4LengthInv = ReciprocalSqrtSIMD( f4LenSqr );
+		FourVectors out;
+		out.x = AndSIMD( x * fl4LengthInv, isBigEnough );
+		out.y = MaskedAssign( isBigEnough, y * fl4LengthInv, Four_Ones );
+		out.z = AndSIMD( z * fl4LengthInv, isBigEnough );
+		return out;
+	}
+
+	FORCEINLINE FourVectors NormalizedSafeZ() const
+	{
+		fltx4 f4LenSqr = LengthSqr();
+		fltx4 isBigEnough = CmpGeSIMD( f4LenSqr, Four_Epsilons );
+		fltx4 fl4LengthInv = ReciprocalSqrtSIMD( f4LenSqr );
+		FourVectors out;
+		out.x = AndSIMD( x * fl4LengthInv, isBigEnough );
+		out.y = AndSIMD( y * fl4LengthInv, isBigEnough );
+		out.z = MaskedAssign( isBigEnough, z * fl4LengthInv, Four_Ones );
+		return out;
+	}
 };
+
+
+inline FourVectors CrossProduct( const FourVectors& a, const FourVectors& b )
+{
+	return FourVectors( a.y*b.z - a.z*b.y, a.z*b.x - a.x*b.z, a.x*b.y - a.y*b.x );
+}
+
+inline fltx4 DotProduct( const FourVectors& a, const FourVectors& b )
+{
+	return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
+inline FourVectors operator * ( fltx4 left, const FourVectors &right )
+{
+	return right * left;
+}
+
 
 //
 inline FourVectors Mul( const FourVectors &a, const fltx4 &b )	
@@ -4971,6 +5206,15 @@ inline FourVectors operator-(const FourVectors &a, const FourVectors &b)
 	ret.x=SubSIMD(a.x,b.x);
 	ret.y=SubSIMD(a.y,b.y);
 	ret.z=SubSIMD(a.z,b.z);
+	return ret;
+}
+
+inline FourVectors operator+( const FourVectors &a, const FourVectors &b )
+{
+	FourVectors ret;
+	ret.x = AddSIMD( a.x, b.x );
+	ret.y = AddSIMD( a.y, b.y );
+	ret.z = AddSIMD( a.z, b.z );
 	return ret;
 }
 
@@ -5054,6 +5298,7 @@ FORCEINLINE FourVectors VectorNormalizeFast( const FourVectors &src )
 	return result;
 }
 
+#if !defined(__SPU__)
 /// Store a FourVectors into four NON-CONTIGUOUS Vector*'s. 
 FORCEINLINE void FourVectors::StoreUnalignedVector3SIMD( Vector * RESTRICT out0, Vector * RESTRICT out1, Vector * RESTRICT out2, Vector * RESTRICT out3 ) const
 {
@@ -5110,8 +5355,9 @@ FORCEINLINE void FourVectors::StoreAlignedVectorSIMD( VectorAligned * RESTRICT o
 	StoreAligned3SIMD( out3, d );
 
 }
+#endif
 
-
+#if !defined(__SPU__)
 // Assume the given matrix is a rotation, and rotate these vectors by it.
 // If you have a long list of FourVectors structures that you all want 
 // to rotate by the same matrix, use FourVectors::RotateManyBy() instead.
@@ -5199,6 +5445,7 @@ void FourVectors::TransformBy(const matrix3x4_t& matrix)
 	y = AddSIMD( outY, ReplicateX4( matrix[1][3] ));
 	 z = AddSIMD( outZ, ReplicateX4( matrix[2][3] ));
 }
+#endif
 
 fltx4 NoiseSIMD( FourVectors const &v );
 
@@ -5208,7 +5455,8 @@ FourVectors DNoiseSIMD( FourVectors const &v );
 // vector value "curl" noise function. see http://hyperphysics.phy-astr.gsu.edu/hbase/curl.html
 FourVectors CurlNoiseSIMD( FourVectors const &v );
 
-#endif
+//#endif // !defined SPU
+
 
 /// quick, low quality perlin-style noise() function suitable for real time use.
 /// return value is -1..1. Only reliable around +/- 1 million or so.
@@ -5696,4 +5944,29 @@ inline const fltx4 Normalized3SIMD (const fltx4 vec)
 }
 
 
+// Some convenience operator overloads, which are just aliasing the functions above.
+// Unneccessary on 360, as you already have them from xboxmath.h
+// Componentwise add
+#if !defined( COMPILER_GCC ) && !defined ( COMPILER_CLANG )
+
+FORCEINLINE fltx4 operator+=( fltx4 &a, FLTX4 b )
+{
+	a = AddSIMD( a, b );
+	return a;
+}
+
+FORCEINLINE fltx4 operator-=( fltx4 &a, FLTX4 b )
+{
+	a = SubSIMD( a, b );
+	return a;
+}
+
+
+FORCEINLINE fltx4 operator*=( fltx4 &a, FLTX4 b )
+{
+	a = MulSIMD( a, b );
+	return a;
+}
+
+#endif
 #endif // _ssemath_h

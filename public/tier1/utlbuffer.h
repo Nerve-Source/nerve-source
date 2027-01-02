@@ -109,21 +109,23 @@ typedef unsigned short ushort;
 
 template < class A >
 static const char *GetFmtStr( int nRadix = 10, bool bPrint = true ) { Assert( 0 ); return ""; }
-
-#if defined(__clang__) || ( defined(__GNUC__) && __GNUC_MINOR__ >= 2 )
-#define STATIC_ARG
+#if defined( LINUX ) || defined( __clang__ ) || ( defined( _MSC_VER ) && _MSC_VER >= 1900 )
+template <> const char *GetFmtStr< short >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hd"; }
+template <> const char *GetFmtStr< ushort >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hu"; }
+template <> const char *GetFmtStr< int >		( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%d"; }
+template <> const char *GetFmtStr< uint >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 || nRadix == 16 ); return nRadix == 16 ? "%x" : "%u"; }
+template <> const char *GetFmtStr< int64 >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%lld"; }
+template <> const char *GetFmtStr< float >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%f"; }
+template <> const char *GetFmtStr< double >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return bPrint ? "%.15lf" : "%lf"; } // force Printf to print DBL_DIG=15 digits of precision for doubles - defaults to FLT_DIG=6
 #else
-#define STATIC_ARG static
+template <> static const char *GetFmtStr< short >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hd"; }
+template <> static const char *GetFmtStr< ushort >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hu"; }
+template <> static const char *GetFmtStr< int >		( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%d"; }
+template <> static const char *GetFmtStr< uint >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 || nRadix == 16 ); return nRadix == 16 ? "%x" : "%u"; }
+template <> static const char *GetFmtStr< int64 >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%lld"; }
+template <> static const char *GetFmtStr< float >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%f"; }
+template <> static const char *GetFmtStr< double >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return bPrint ? "%.15lf" : "%lf"; } // force Printf to print DBL_DIG=15 digits of precision for doubles - defaults to FLT_DIG=6
 #endif
-template <> STATIC_ARG const char *GetFmtStr< short >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hd"; }
-template <> STATIC_ARG const char *GetFmtStr< ushort >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%hu"; }
-template <> STATIC_ARG const char *GetFmtStr< int >		( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%d"; }
-template <> STATIC_ARG const char *GetFmtStr< uint >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 || nRadix == 16 ); return nRadix == 16 ? "%x" : "%u"; }
-template <> STATIC_ARG const char *GetFmtStr< int64 >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%lld"; }
-template <> STATIC_ARG const char *GetFmtStr< float >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return "%f"; }
-template <> STATIC_ARG const char *GetFmtStr< double >	( int nRadix, bool bPrint ) { Assert( nRadix == 10 ); return bPrint ? "%.15lf" : "%lf"; } // force Printf to print DBL_DIG=15 digits of precision for doubles - defaults to FLT_DIG=6
-
-
 //-----------------------------------------------------------------------------
 // Command parsing..
 //-----------------------------------------------------------------------------
@@ -169,7 +171,19 @@ public:
 	CUtlBuffer( int growSize = 0, int initSize = 0, int nFlags = 0 );
 	CUtlBuffer( const void* pBuffer, int size, int nFlags = 0 );
 	// This one isn't actually defined so that we catch contructors that are trying to pass a bool in as the third param.
-	CUtlBuffer( const void *pBuffer, int size, bool crap );
+	CUtlBuffer( const void *pBuffer, int size, bool crap ) = delete;
+
+	// UtlBuffer objects should not be copyable; we do a slow copy if you use this but it asserts.
+	// (REI: I'd like to delete these but we have some python bindings that currently rely on being able to copy these objects)
+	CUtlBuffer( const CUtlBuffer& ); // = delete;
+	CUtlBuffer& operator= ( const CUtlBuffer& ); // = delete;
+
+#if VALVE_CPP11
+	// UtlBuffer is non-copyable (same as CUtlMemory), but it is moveable.  We would like to declare these with '= default'
+	// but unfortunately VS2013 isn't fully C++11 compliant, so we have to manually declare these in the boilerplate way.
+	CUtlBuffer( CUtlBuffer&& moveFrom ); // = default;
+	CUtlBuffer& operator= ( CUtlBuffer&& moveFrom ); // = default;
+#endif
 
 	unsigned char	GetFlags() const;
 
@@ -189,6 +203,14 @@ public:
 	void			AssumeMemory( void *pMemory, int nSize, int nInitialPut, int nFlags = 0 );
 	void			*Detach();
 	void*			DetachMemory();
+
+	// copies data from another buffer
+	void			CopyBuffer( const CUtlBuffer &buffer );
+	void			CopyBuffer( const void *pubData, int cubData );
+
+	void			Swap( CUtlBuffer &buf );
+	void			Swap( CUtlMemory<uint8> &mem );
+
 
 	FORCEINLINE void ActivateByteSwappingIfBigEndian( void )
 	{
@@ -224,12 +246,13 @@ public:
 	int64			GetInt64( );
 	unsigned int	GetIntHex( );
 	unsigned int	GetUnsignedInt( );
+	uint64			GetUnsignedInt64( );
 	float			GetFloat( );
 	double			GetDouble( );
 	void *			GetPtr();
-	void			GetString( char* pString, int nMaxChars = 0 );
-	void			Get( void* pMem, int size );
-	void			GetLine( char* pLine, int nMaxChars = 0 );
+	void			GetString( char* pString, int nMaxChars );
+	bool			Get( void* pMem, int size );
+	void			GetLine( char* pLine, int nMaxChars );
 
 	// Used for getting objects that have a byteswap datadesc defined
 	template <typename T> void GetObjects( T *dest, int count = 1 );
@@ -260,7 +283,7 @@ public:
 	int				PeekDelimitedStringLength( CUtlCharConversion *pConv, bool bActualSize = true );
 
 	// Just like scanf, but doesn't work in binary mode
-	int				Scanf( const char* pFmt, ... );
+	int				Scanf( SCANF_FORMAT_STRING const char* pFmt, ... );
  	int				VaScanf( const char* pFmt, va_list list );
 
 	// Eats white space, advances Get index
@@ -298,6 +321,7 @@ public:
 	void			PutInt( int i );
 	void			PutInt64( int64 i );
 	void			PutUnsignedInt( unsigned int u );
+	void			PutUnsignedInt64( uint64 u );
 	void			PutFloat( float f );
 	void			PutDouble( double d );
 	void			PutPtr( void * ); // Writes the pointer, not the pointed to
@@ -313,7 +337,7 @@ public:
 	void			PutDelimitedChar( CUtlCharConversion *pConv, char c );
 
 	// Just like printf, writes a terminating zero in binary mode
-	void			Printf( const char* pFmt, ... ) FMTFUNCTION( 2, 3 );
+	void			Printf( PRINTF_FORMAT_STRING const char* pFmt, ... ) FMTFUNCTION( 2, 3 );
 	void			VaPrintf( const char* pFmt, va_list list );
 
 	// What am I writing (put)/reading (get)?
@@ -922,6 +946,14 @@ inline unsigned int CUtlBuffer::GetUnsignedInt( )
 	return i;
 }
 
+inline uint64 CUtlBuffer::GetUnsignedInt64()
+{
+	uint64 i;
+	GetType( i );
+	return i;
+}
+
+
 inline float CUtlBuffer::GetFloat( )
 {
 	float f;
@@ -940,7 +972,7 @@ inline void *CUtlBuffer::GetPtr( )
 {
 	void *p;
 	// LEGACY WARNING: in text mode, PutPtr writes 32 bit pointers in hex, while GetPtr reads 32 or 64 bit pointers in decimal
-#ifndef PLATFORM_64BITS
+#if !defined(X64BITS) && !defined(PLATFORM_64BITS)
 	p = ( void* )GetUnsignedInt();
 #else
 	p = ( void* )GetInt64();
@@ -1230,6 +1262,12 @@ inline void CUtlBuffer::PutUnsignedInt( unsigned int u )
 	PutType( u );
 }
 
+inline void CUtlBuffer::PutUnsignedInt64( uint64 i )
+{
+	PutType( i );
+}
+
+
 inline void CUtlBuffer::PutFloat( float f )
 {
 	PutType( f );
@@ -1391,6 +1429,20 @@ inline void CUtlBuffer::SwapCopy(  CUtlBuffer &other  )
 	m_Memory.Swap( other.m_Memory );
 }
 #endif
+
+inline void CUtlBuffer::CopyBuffer( const CUtlBuffer &buffer )
+{
+	CopyBuffer( buffer.Base(), buffer.TellPut() );
+}
+
+inline void	CUtlBuffer::CopyBuffer( const void *pubData, int cubData )
+{
+	Clear();
+	if ( cubData )
+	{
+		Put( pubData, cubData );
+	}
+}
 
 #endif // UTLBUFFER_H
 

@@ -535,7 +535,7 @@ bool CX360NetworkMgr::ConnectionPeerOpenPassive( XUID xuidRemote, netpacket_t *p
 	XNADDR xnaddrRemote = {0};
 	XNKID xnkidRemote = {0};
 	IN_ADDR inaddrRemote = {0};
-	inaddrRemote.s_addr = pktIncoming->from.GetIP();
+	inaddrRemote.s_addr = pktIncoming->from.GetIPHostByteOrder();
 	
 	if ( pxnkidSession )
 		xnkidRemote = *pxnkidSession;
@@ -707,7 +707,7 @@ void CX360NetworkMgr::ConnectionPeerUpdateXuid( XUID xuidRemoteOld, XUID xuidRem
 void CX360NetworkMgr::ConnectionPeerClose( netpacket_t *pktIncoming )
 {
 	IN_ADDR inaddrRemote;
-	inaddrRemote.s_addr = pktIncoming->from.GetIP();
+	inaddrRemote.s_addr = pktIncoming->from.GetIPHostByteOrder();
 
 	g_pMatchExtensions->GetIXOnline()->XNetUnregisterInAddr( inaddrRemote );
 }

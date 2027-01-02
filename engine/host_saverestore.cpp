@@ -2917,7 +2917,7 @@ static void SaveGame( const CCommand &args )
 //-----------------------------------------------------------------------------
 CON_COMMAND_F( save, "Saves current game.", FCVAR_DONTRECORD )
 {
-	if (cmd_source != src_command)
+	if (args.Source() != kCommandSrcUserInput)
 		return;
 
 	// Can we save at this point?
@@ -2963,7 +2963,7 @@ CON_COMMAND_F( save, "Saves current game.", FCVAR_DONTRECORD )
 //-----------------------------------------------------------------------------
 CON_COMMAND_F( xsave, "Saves current game to a console storage device.", FCVAR_DONTRECORD )
 {
-	if (cmd_source != src_command)
+	if (args.Source() != kCommandSrcUserInput)
 		return;
 
 	// Can we save at this point?
@@ -3129,7 +3129,7 @@ CON_COMMAND( autosave, "Autosave" )
 //-----------------------------------------------------------------------------
 CON_COMMAND( autosavedangerous, "AutoSaveDangerous" )
 {
-	if (cmd_source != src_command)
+	if (args.Source() != kCommandSrcUserInput)
 		return;
 
 	// Can we save at this point?
@@ -3218,7 +3218,7 @@ void SetLoadLaunchOptions()
 //-----------------------------------------------------------------------------
 void Host_Loadgame_f( const CCommand &args )
 {
-	if ( cmd_source != src_command )
+	if ( args.Source() != kCommandSrcUserInput )
 		return;
 
 	if ( sv.IsMultiplayer() && !save_multiplayer_override.GetBool() )

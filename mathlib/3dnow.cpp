@@ -16,9 +16,6 @@
 // memdbgon must be the last include file in a .cpp file!!!
 #include "tier0/memdbgon.h"
 
-/// [samuelfzormeister]: I don't think this file is ever used in P2 Source.
-#if !PLATFORM_64BITS
-
 #ifdef COMPILER_MSVC
 #pragma warning(disable:4244)   // "conversion from 'const int' to 'float', possible loss of data"
 #pragma warning(disable:4730)	// "mixing _m64 and floating point expressions may result in incorrect code"
@@ -161,5 +158,3 @@ float _3DNow_InvRSquared(const float* v)
 
 	return r2;
 }
-
-#endif

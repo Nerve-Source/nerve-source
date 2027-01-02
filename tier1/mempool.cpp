@@ -12,11 +12,7 @@
 #include "tier1/strtools.h"
 
 #ifndef _PS3
-	#ifdef OSX
-		#include <malloc/malloc.h>
-	#else
-		#include <malloc.h>
-	#endif
+#include <malloc.h>
 #endif
 
 // Should be last include
@@ -109,7 +105,6 @@ void CUtlMemoryPool::Clear()
 //-----------------------------------------------------------------------------
 bool CUtlMemoryPool::IsAllocationWithinPool( void *pMem ) const
 {
-	// Free everything..
 	for( CBlob *pCur = m_BlobHead.m_pNext; pCur != &m_BlobHead; pCur = pCur->m_pNext )
 	{
 		// Is the allocation within the blob?
@@ -117,7 +112,9 @@ bool CUtlMemoryPool::IsAllocationWithinPool( void *pMem ) const
 			continue;
 
 		// Make sure the allocation is on a block boundary
-		intp nOffset = (intp)pMem - (intp)pCur->m_Data;
+		intp pFirstAllocation = AlignValue( ( intp ) pCur->m_Data, m_nAlignment );
+
+		intp nOffset = (intp)pMem - pFirstAllocation;
 		return ( nOffset % m_BlockSize ) == 0;
 	}
 
@@ -130,12 +127,12 @@ bool CUtlMemoryPool::IsAllocationWithinPool( void *pMem ) const
 //-----------------------------------------------------------------------------
 void CUtlMemoryPool::ReportLeaks()
 {
+#ifdef _DEBUG
 	if (!g_ReportFunc)
 		return;
 
 	g_ReportFunc("Memory leak: mempool blocks left in memory: %d\n", m_BlocksAllocated);
 
-#ifdef _DEBUG
 	// walk and destroy the free list so it doesn't intefere in the scan
 	while (m_pHeadOfFreeList != NULL)
 	{
@@ -156,7 +153,7 @@ void CUtlMemoryPool::ReportLeaks()
 		while (scanPoint < scanEnd)
 		{
 			// search for and dump any strings
-			if ((unsigned)(*scanPoint + 1) <= 256 && isprint(*scanPoint))
+			if ((unsigned)(*scanPoint + 1) <= 256 && V_isprint(*scanPoint))
 			{
 				g_ReportFunc("%c", *scanPoint);
 				needSpace = true;
@@ -296,7 +293,7 @@ void *CUtlMemoryPool::AllocZero( size_t amount )
 	void *mem = Alloc( amount );
 	if ( mem )
 	{
-		V_memset( mem, 0x00, amount );
+		V_memset( mem, 0x00, ( int )amount );
 	}
 	return mem;
 }
@@ -337,4 +334,14 @@ void CUtlMemoryPool::Free( void *memBlock )
 	m_pHeadOfFreeList = memBlock;
 }
 
+int CUtlMemoryPool::Size() const		
+{ 
+	uint32 size = 0;
+
+	for( CBlob *pCur=m_BlobHead.m_pNext; pCur != &m_BlobHead; pCur=pCur->m_pNext )
+	{
+		size += pCur->m_NumBytes;
+	}
+	return size;
+}
 

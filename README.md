@@ -10,6 +10,10 @@ Nerve aims to provide the following:
 
 Nerve Source implements code snippets from quite frankly too many places. Affectionately, this Source engine has been called 'Portal Strike: Global Offensive Fortress 2' while in development internally. This is because we've had to lift code from TF2 and CS:GO's engines in order to lessen the need to reimplement everything.
 
+## DISCLAIMER
+
+Nerve Source, and its developers are in no way affiliated with, endorsed by or developed by Valve Corporation. "Valve Hammer Editor", "Source", "Counter-Strike", "Counter-Strike: Global Offensive", "CS:GO", "DOTA", "DOTA2" "Half-Life 2", "Portal", "Portal 2", "Steam" and "Steamworks" are the intellectual property and are registered trademarks of Valve Corporation.
+
 ## How To Build
 
 ### Build Customisation

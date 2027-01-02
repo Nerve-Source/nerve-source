@@ -28,6 +28,7 @@ add_library(mathlib STATIC
     box_buoyancy.cpp
     bumpvects.cpp
     camera.cpp
+    capsule.cpp
     cholesky.cpp
     color_conversion.cpp
     eigen.cpp
@@ -47,11 +48,14 @@ add_library(mathlib STATIC
     simdvectormatrix.cpp
     simplex.cpp
     sparse_convolution_noise.cpp
+    sphere.cpp
     spherical.cpp
     sse.cpp
     sseconst.cpp
     ssenoise.cpp
+    transform.cpp
     vmatrix.cpp
+    volumeculler.cpp
 )
 
 nerve_target_defaults(mathlib)

@@ -28,6 +28,10 @@
 #include "mathlib/mathlib.h"
 #include "mathlib/ssemath.h"
 #ifdef _PS3
+#if defined(__SPU__)
+#include <spu_intrinsics.h>
+#include <vmx2spu.h>
+#endif
 #include <vectormath/cpp/vectormath_aos.h>
 #endif
 
@@ -37,6 +41,17 @@
 #pragma ms_struct on
 #pragma reverse_bitfields on
 #endif
+
+#ifdef OSX
+#pragma GCC diagnostic ignored "-Wtautological-compare"
+#endif
+
+class Quaternion48;
+
+
+FORCEINLINE fltx4 UnpackQuaternion48SIMD( const Quaternion48 * RESTRICT pVec );
+
+
 //=========================================================
 // fit a 3D vector into 32 bits
 //=========================================================
@@ -176,16 +191,27 @@ private:
 
 inline Quaternion64::operator Quaternion ()	 const
 {
+#if defined(__SPU__)
+	fltx4 tmpV;
+	QuaternionAligned tmpQ;
+
+	tmpV = LoadUnalignedSIMD();
+	StoreAlignedSIMD( (float *)&tmpQ, tmpV );
+
+	return tmpQ;
+#else
 	Quaternion tmp;
 
 	// shift to -1048576, + 1048575, then round down slightly to -1.0 < x < 1.0
-	tmp.x = ((int)x - 1048576) * (1 / 1048576.5f);
-	tmp.y = ((int)y - 1048576) * (1 / 1048576.5f);
-	tmp.z = ((int)z - 1048576) * (1 / 1048576.5f);
+ 	tmp.x = ((int)x - 1048576) * (1 / 1048576.5f);
+ 	tmp.y = ((int)y - 1048576) * (1 / 1048576.5f);
+ 	tmp.z = ((int)z - 1048576) * (1 / 1048576.5f);
+
 	tmp.w = sqrt( 1 - tmp.x * tmp.x - tmp.y * tmp.y - tmp.z * tmp.z );
 	if (wneg)
 		tmp.w = -tmp.w;
 	return tmp; 
+#endif
 }
 
 inline Quaternion64& Quaternion64::operator=(const Quaternion &vOther)	
@@ -201,7 +227,66 @@ inline Quaternion64& Quaternion64::operator=(const Quaternion &vOther)
 
 inline fltx4 Quaternion64::LoadUnalignedSIMD() const 
 {
-#ifdef _PS3 // assume big endian packing
+#ifdef _PS3 // assume little endian packing
+
+#if 1
+
+	const static u32x4 xmask = { 0x00000000, 0x001fffff, 0, 0 }; // bottom 21 bits ( 0 .. 20 ) true
+	const static u32x4 ymask = { 0x000003ff, 0xffe00000, 0, 0 }; // bits 21 .. 41 true
+	const static u32x4 zmask = { 0x7ffffC00, 0x00000000, 0, 0 }; // bits 42 .. 62 true
+	const static u32x4 wmask = { 0x80000000, 0x00000000, 0, 0 }; // only bit 63 is true
+
+
+	const u32x4 qbits = (u32x4)( ::LoadUnalignedSIMD( this ) ) ;
+	// fish x, y, and z and put them into the the first words of their respective vec registers
+	// the end type for these registers must be signed for the following subtract, BUT!
+	// the shift has to happen as an UNSIGNED type so that it doesn't sign-extend.
+	// the code as present assumes that the fused multiply-add operation has an intermediate
+	// precision higher than 32 bits -- otherwise, we'll need to perform the initial subtract as an 
+	// int op because of course 21 bits is right at the limit of floating point precision.
+	i32x4 ix =  (i32x4) (ShiftLeftByBits<32>(vec_and( qbits, xmask ))); // shift x by eleven bits so its 21 bits of precision are sitting at the low end of the first word
+	i32x4 iy =  (i32x4) (ShiftLeftByBits<11>(vec_and( qbits, ymask ))); // shift y, which straddles the first two words, left by 10 bits so its 21 bits of precision are sitting at the low end of the first word
+	i32x4 iz =  (i32x4) (ShiftRightByBits<10>(vec_and( qbits, zmask ))); // shift z, which straddles the first two words, left by 31 bits so its 21 bits of precision are sitting at the low end of the first word
+
+	/* // this is how to put them into their respective words instead (but we don't want to do that because we need a dot product) 
+	i32x4 iy =  (i32x4) (ShiftRightByBits<22>(vec_and( qbits, ymask ))); // shift y, which straddles the first two words, right by 22 bits so its 21 bits of precision are sitting at the low end of the second word
+	i32x4 iz =  (i32x4) (ShiftRightByBits<33>(vec_and( qbits, zmask ))); // shift z right by 33 bits so its 21 bits of precision are sitting at the low end of the third word
+	*/
+	i32x4 wsignbit = (i32x4) (ShiftRightByBits<96>(vec_and( qbits, wmask ))); // shift the w bit RIGHT so that it sits at the sign bit of the LAST word.
+
+	// convert each of the vectors from int to float. (because of the way the pipeline is organized, 
+	// it's as fast to do this as it would have been to do by combining them into one register above
+	// and converting all at once.) Also, we can do the fixed point conversion in the vcfsx op. It'll
+	// map us onto [0,2] which we'll shift to [-1,1] -- it includes the endpoints of unlike the float-
+	// by-float conversion above, but the better stability of the vector quaternion ops makes that okay.
+	const fltx4 ONE = LoadOneSIMD();
+#if defined(__SPU__)
+	fltx4 fx = SubSIMD( vec_ctf( ix, 20 ), ONE);
+	fltx4 fy = SubSIMD( vec_ctf( iy, 20 ), ONE);
+	fltx4 fz = SubSIMD( vec_ctf( iz, 20 ), ONE);
+#else
+	fltx4 fx = SubSIMD( vec_vcfsx( ix, 20 ), ONE);
+	fltx4 fy = SubSIMD( vec_vcfsx( iy, 20 ), ONE);
+	fltx4 fz = SubSIMD( vec_vcfsx( iz, 20 ), ONE);
+#endif
+
+	// compute the dot product
+	fltx4 fw = MsubSIMD( fz, fz, ONE ); // 1 - z*z
+	fltx4 fxsqysq = MaddSIMD( fy, fy, MulSIMD( fx,fx ) ); // x*x + y*y
+	fw = SubSIMD( fw, fxsqysq ); // 1 - x*x - y*y - z*z
+	fw = SqrtSIMD( fw ); // unfortunately we really do need full precision here
+
+	fltx4 result = Compress4SIMD( fx, fy, fz, fw );
+	// and for the coup de grace, set the sign bit of fw appropriately
+	result = OrSIMD( result, (fltx4)wsignbit );
+
+	return result;
+
+
+
+#else 
+	// original version 
+
 	/*
 	union Qmask {
 	struct qq {
@@ -240,9 +325,15 @@ inline fltx4 Quaternion64::LoadUnalignedSIMD() const
 	// map us onto [0,2] which we'll shift to [-1,1] -- it includes the endpoints of unlike the float-
 	// by-float conversion above, but the better stability of the vector quaternion ops makes that okay.
 	const fltx4 ONE = LoadOneSIMD();
+#if defined(__SPU__)
+	fltx4 fx = SubSIMD( vec_ctf( ix, 20 ), ONE);
+	fltx4 fy = SubSIMD( vec_ctf( iy, 20 ), ONE);
+	fltx4 fz = SubSIMD( vec_ctf( iz, 20 ), ONE);
+#else
 	fltx4 fx = SubSIMD( vec_vcfsx( ix, 20 ), ONE);
 	fltx4 fy = SubSIMD( vec_vcfsx( iy, 20 ), ONE);
 	fltx4 fz = SubSIMD( vec_vcfsx( iz, 20 ), ONE);
+#endif
 
 	// compute the dot product
 	fltx4 fw = MsubSIMD( ONE, fz, fz ); // 1 - z*z
@@ -255,6 +346,8 @@ inline fltx4 Quaternion64::LoadUnalignedSIMD() const
 	result = OrSIMD( result, (fltx4)wsignbit );
 
 	return result;
+
+#endif
 
 #elif 0 // basic C implementation (which ends up being slower than writing the whole Q onto the stack and then reading it back at once)
 	struct { float x; float y; float z; float w; } tmp;
@@ -289,6 +382,8 @@ public:
 	// Quaternion& operator=(const Quaternion48 &vOther);
 	Quaternion48& operator=(const Quaternion &vOther);
 	operator Quaternion () const;
+	inline fltx4 LoadUnalignedSIMD() const; // load onto a SIMD register without assumptions of being on a 16byte boundary  
+
 //private:
 	unsigned short x:16;
 	unsigned short y:16;
@@ -299,6 +394,21 @@ public:
 
 inline Quaternion48::operator Quaternion ()	const
 {
+#if defined(__SPU__)
+
+	fltx4 tmpV;
+	QuaternionAligned tmpQ;
+
+	tmpV = LoadUnalignedSIMD();
+	StoreAlignedSIMD( (float *)&tmpQ, tmpV );
+
+	tmpV = UnpackQuaternion48SIMD( this );
+	StoreAlignedSIMD( (float *)&tmpQ, tmpV );
+
+	return tmpQ;
+
+#else
+
 	Quaternion tmp;
 
 	tmp.x = ((int)x - 32768) * (1 / 32768.5);
@@ -308,7 +418,10 @@ inline Quaternion48::operator Quaternion ()	const
 	if (wneg)
 		tmp.w = -tmp.w;
 	return tmp; 
+
+#endif
 }
+
 
 inline Quaternion48& Quaternion48::operator=(const Quaternion &vOther)	
 {
@@ -319,6 +432,71 @@ inline Quaternion48& Quaternion48::operator=(const Quaternion &vOther)
 	z = clamp( (int)(vOther.z * 16384) + 16384, 0, 32767 );
 	wneg = (vOther.w < 0);
 	return *this; 
+}
+
+inline fltx4 Quaternion48::LoadUnalignedSIMD() const 
+{
+#ifdef _PS3 // assume little endian packing
+
+	const static u32x4 xmask = { 0x00000000, 0xffff0000, 0, 0 }; 
+	const static u32x4 ymask = { 0x0000ffff, 0x00000000, 0, 0 }; 
+	const static u32x4 zmask = { 0x7fff0000, 0x00000000, 0, 0 }; 
+	const static u32x4 wmask = { 0x80000000, 0x00000000, 0, 0 }; 
+
+	const u32x4 qbits = (u32x4)( ::LoadUnalignedSIMD( this ) ) ;
+	// fish x, y, and z and put them into the the first words of their respective vec registers
+	i32x4 ix =  (i32x4) (ShiftLeftByBits<16>(vec_and( qbits, xmask ))); 
+	i32x4 iy =  (i32x4) ((vec_and( qbits, ymask ))); 
+	i32x4 iz =  (i32x4) (ShiftRightByBits<16>(vec_and( qbits, zmask ))); 
+
+	// shift the w bit RIGHT so that it sits at the sign bit of the LAST word.
+	i32x4 wsignbit = (i32x4) (ShiftRightByBits<96>(vec_and( qbits, wmask ))); 
+
+	// convert each of the vectors from int to float. (because of the way the pipeline is organized, 
+	// it's as fast to do this as it would have been to do by combining them into one register above
+	// and converting all at once.) Also, we can do the fixed point conversion in the vcfsx op. It'll
+	// map us onto [0,2] which we'll shift to [-1,1] -- it includes the endpoints of unlike the float-
+	// by-float conversion above, but the better stability of the vector quaternion ops makes that okay.
+	const fltx4 ONE = LoadOneSIMD();
+#if defined(__SPU__)
+	fltx4 fx = SubSIMD( vec_ctf( ix, 15 ), ONE);
+	fltx4 fy = SubSIMD( vec_ctf( iy, 15 ), ONE);
+	fltx4 fz = SubSIMD( vec_ctf( iz, 14 ), ONE);
+#else
+	fltx4 fx = SubSIMD( vec_vcfsx( ix, 15 ), ONE);
+	fltx4 fy = SubSIMD( vec_vcfsx( iy, 15 ), ONE);
+	fltx4 fz = SubSIMD( vec_vcfsx( iz, 14 ), ONE);
+#endif
+
+	// compute the dot product
+	fltx4 fw = MsubSIMD( fz, fz, ONE ); // 1 - z*z
+	fltx4 fxsqysq = MaddSIMD( fy, fy, MulSIMD( fx,fx ) ); // x*x + y*y
+	fw = SubSIMD( fw, fxsqysq ); // 1 - x*x - y*y - z*z
+	fw = SqrtSIMD( fw ); // unfortunately we really do need full precision here
+
+	fltx4 result = Compress4SIMD( fx, fy, fz, fw );
+	// and for the coup de grace, set the sign bit of fw appropriately
+	result = OrSIMD( result, (fltx4)wsignbit );
+
+	return result;
+
+
+#elif 0 // basic C implementation (which ends up being slower than writing the whole Q onto the stack and then reading it back at once)
+	struct { float x; float y; float z; float w; } tmp;
+
+	tmp.x = ((int)x - 32768) * (1 / 32768.5);
+	tmp.y = ((int)y - 32768) * (1 / 32768.5);
+	tmp.z = ((int)z - 16384) * (1 / 16384.5);
+	tmp.w = sqrt( 1 - tmp.x * tmp.x - tmp.y * tmp.y - tmp.z * tmp.z );
+	if (wneg)
+		tmp.w = -tmp.w;
+	
+	fltx4 ret = { tmp.x, tmp.y, tmp.z, tmp.w };
+	return ret;
+#else // naive implementation (which ends up being faster than the explicit c imp above)
+	const QuaternionAligned q(Quaternion(*this)) ;
+	return LoadAlignedSIMD( &q );
+#endif
 }
 
 
@@ -356,6 +534,18 @@ public:
 
 inline Quaternion48S::operator Quaternion ()	const
 {
+#if defined(__SPU__)
+
+	fltx4 tmpV;
+	QuaternionAligned tmpQ;
+
+	tmpV = *this;
+	StoreAlignedSIMD( (float *)&tmpQ, tmpV );
+
+	return tmpQ;
+
+#else
+
 	Quaternion tmp;
 
 	COMPILE_TIME_ASSERT( sizeof( Quaternion48S ) == 6 );
@@ -373,6 +563,8 @@ inline Quaternion48S::operator Quaternion ()	const
 		ptmp[id] = -ptmp[id];
 
 	return tmp; 
+
+#endif
 }
 
 inline Quaternion48S& Quaternion48S::operator=(const Quaternion &vOther)	
@@ -411,7 +603,7 @@ inline Quaternion48S& Quaternion48S::operator=(const Quaternion &vOther)
 // decode onto a SIMD register
 inline Quaternion48S::operator fltx4 ()	const RESTRICT
 {
-	AssertMsg1( (((uintp) this) & 1) == 0, "Quaternion48S is unaligned at %x\n", this );
+	AssertMsg1( (((uintp) this) & 1) == 0, "Quaternion48S is unaligned at %p\n", this );
 #ifdef PLATFORM_PPC // this algorithm depends heavily on the Altivec permute op, for which there is no analogue in SSE. This function should not be used on PC.
 	// define some vector constants. the shift-scale will be done as a fused multiply-add,
 	// with the scale already distributed onto the shift (the part subtracted)
@@ -501,6 +693,8 @@ public:
 	// Quaternion& operator=(const Quaternion48 &vOther);
 	Quaternion32& operator=(const Quaternion &vOther);
 	operator Quaternion ();
+	inline fltx4 LoadUnalignedSIMD() const; // load onto a SIMD register without assumptions of being on a 16byte boundary  
+
 private:
 	unsigned int x:11;
 	unsigned int y:10;
@@ -511,6 +705,18 @@ private:
 
 inline Quaternion32::operator Quaternion ()	
 {
+#if defined(__SPU__)
+
+	fltx4 tmpV;
+	QuaternionAligned tmpQ;
+
+	tmpV = LoadUnalignedSIMD();
+	StoreAlignedSIMD( (float *)&tmpQ, tmpV );
+
+	return tmpQ;
+
+#else
+
 	Quaternion tmp;
 
 	tmp.x = ((int)x - 1024) * (1 / 1024.0);
@@ -520,6 +726,8 @@ inline Quaternion32::operator Quaternion ()
 	if (wneg)
 		tmp.w = -tmp.w;
 	return tmp; 
+
+#endif
 }
 
 inline Quaternion32& Quaternion32::operator=(const Quaternion &vOther)	
@@ -532,6 +740,72 @@ inline Quaternion32& Quaternion32::operator=(const Quaternion &vOther)
 	wneg = (vOther.w < 0);
 	return *this; 
 }
+
+
+
+inline fltx4 Quaternion32::LoadUnalignedSIMD() const 
+{
+#ifdef _PS3 // assume little endian packing
+
+	const static u32x4 xmask = { 0x000007ff, 0, 0, 0 }; 
+	const static u32x4 ymask = { 0x001ff800, 0, 0, 0 }; 
+	const static u32x4 zmask = { 0x7fe00000, 0, 0, 0 }; 
+	const static u32x4 wmask = { 0x80000000, 0, 0, 0 }; 
+
+	const u32x4 qbits = (u32x4)( ::LoadUnalignedSIMD( this ) ) ;
+	// fish x, y, and z and put them into the the first words of their respective vec registers
+	i32x4 ix =  (i32x4) ((vec_and( qbits, xmask ))); 
+	i32x4 iy =  (i32x4) (ShiftRightByBits<11>(vec_and( qbits, ymask ))); 
+	i32x4 iz =  (i32x4) (ShiftRightByBits<21>(vec_and( qbits, zmask ))); 
+
+	// shift the w bit RIGHT so that it sits at the sign bit of the LAST word.
+	i32x4 wsignbit = (i32x4) (ShiftRightByBits<96>(vec_and( qbits, wmask ))); 
+
+	// convert each of the vectors from int to float. (because of the way the pipeline is organized, 
+	// it's as fast to do this as it would have been to do by combining them into one register above
+	// and converting all at once.) Also, we can do the fixed point conversion in the vcfsx op. It'll
+	// map us onto [0,2] which we'll shift to [-1,1] -- it includes the endpoints of unlike the float-
+	// by-float conversion above, but the better stability of the vector quaternion ops makes that okay.
+	const fltx4 ONE = LoadOneSIMD();
+#if defined(__SPU__)
+	fltx4 fx = SubSIMD( vec_ctf( ix, 10 ), ONE);
+	fltx4 fy = SubSIMD( vec_ctf( iy, 9 ), ONE);
+	fltx4 fz = SubSIMD( vec_ctf( iz, 9 ), ONE);
+#else
+	fltx4 fx = SubSIMD( vec_vcfsx( ix, 10 ), ONE);
+	fltx4 fy = SubSIMD( vec_vcfsx( iy, 10 ), ONE);
+	fltx4 fz = SubSIMD( vec_vcfsx( iz, 9 ), ONE);
+#endif
+
+	// compute the dot product
+	fltx4 fw = MsubSIMD( fz, fz, ONE ); // 1 - z*z
+	fltx4 fxsqysq = MaddSIMD( fy, fy, MulSIMD( fx,fx ) ); // x*x + y*y
+	fw = SubSIMD( fw, fxsqysq ); // 1 - x*x - y*y - z*z
+	fw = SqrtSIMD( fw ); // unfortunately we really do need full precision here
+
+	fltx4 result = Compress4SIMD( fx, fy, fz, fw );
+	// and for the coup de grace, set the sign bit of fw appropriately
+	result = OrSIMD( result, (fltx4)wsignbit );
+
+	return result;
+
+#else
+
+	struct { float x; float y; float z; float w; } tmp;
+
+	tmp.x = ((int)x - 1024) * (1 / 1024.0);
+	tmp.y = ((int)y - 512) * (1 / 512.0);
+	tmp.z = ((int)z - 512) * (1 / 512.0);
+	tmp.w = sqrt( 1 - tmp.x * tmp.x - tmp.y * tmp.y - tmp.z * tmp.z );
+	if (wneg)
+		tmp.w = -tmp.w;
+
+	fltx4 ret = { tmp.x, tmp.y, tmp.z, tmp.w };
+	return ret;
+
+#endif
+}
+
 
 //=========================================================
 // 16 bit float
@@ -673,6 +947,10 @@ public:
 	float16 z;
 };
 
+// The uses of isel below are malformed because the first expression is unsigned and thus always >= 0,
+// so this whole expression maps to a simple assignment. This was found through a noisy clang
+// warning. I am preprocessing this out until it is needed.
+#if 0
 inline void float16::ConvertFourFloatsTo16BitsAtOnce( float16 * RESTRICT pOut,
 											const float *a, const float *b, const float *c, const float *d  )
 {
@@ -713,6 +991,7 @@ inline void float16::ConvertFourFloatsTo16BitsAtOnce( float16 * RESTRICT pOut,
 		// positive IEEE754s can be compared as if they were ints. So, we need to do a little extra
 		// work to test the negative case efficiently.
 		// clamp to -maxfloat16
+#error See above for explanation of why this and other uses of isel in this file are broken.
 		int clampedNeg = isel( ((int)(onGPR & ~SIGNBIT)) -  maxfloat16bitsAsInt, // -in >= maxfloatbits so in <= -maxfloat
 			maxfloat16bitsAsInt | SIGNBIT, // -65504.0f
 			onGPR	);
@@ -741,7 +1020,7 @@ inline void float16::ConvertFourFloatsTo16BitsAtOnce( float16 * RESTRICT pOut,
 		pOut[i].m_storage.rawWord = output.rawWord;
 	}
 }
-
+#endif
 
 #ifdef _X360
 #define __cntlzw _CountLeadingZeros
@@ -752,7 +1031,7 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 { 
 	float16bits output;
 	float32bits inFloat;
-	if ( !BRANCHLESS ) // x86 code
+	//if ( !BRANCHLESS ) // x86 code
 	{
 		if ( input > maxfloat16bits )
 			input = maxfloat16bits;
@@ -763,6 +1042,9 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 		inFloat.rawFloat = input;
 
 	}
+	/*
+	// The use of isel is incorrect because the first expression is unsigned and therefore always passes
+	// the test.
 	else // PPC code
 	{
 		// force the float onto the stack and then a GPR so we eat the LHS only once.
@@ -780,6 +1062,7 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 			{
 				// because floats are sign-magnitude, not two's comp, need to 
 				// flip the int positive briefly to do the isel comparison
+#error See above for explanation of why this and other uses of isel in this file are broken.
 				rawint = isel( ((int)(rawint & ~0x80000000)) -  maxfloat16bitsAsInt, // -in >= maxfloatbits so in <= -maxfloat
 					maxfloat16bitsAsInt | 0x80000000, // -65504.0f
 					rawint	);
@@ -792,9 +1075,10 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 			}
 		}
 	}
+	*/
 	output.bits.sign = inFloat.bits.sign;
 
-	if ( (inFloat.bits.biased_exponent == 0) ) 
+	if ( (inFloat.bits.biased_exponent==0) ) 
 	{ 
 		// zero and denorm both map to zero
 		output.bits.mantissa = 0;
@@ -804,7 +1088,7 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 	{
 		if ( !BRANCHLESS )
 		{
-			if ( (inFloat.bits.mantissa == 0) ) 
+			if ( (inFloat.bits.mantissa==0) ) 
 			{ 
 				/*
 				// infinity
@@ -834,7 +1118,11 @@ inline unsigned short float16::ConvertFloatTo16bitsNonDefault( float input )
 			// else if ( inFloat.bits.biased_exponent==0xff )  // either infinity (biased_exponent is 0xff) or NaN.
 			{
 #ifdef PLATFORM_PPC
+#if defined(__SPU__)
+				int mantissamask = __builtin_clz( output.bits.mantissa ) - 32; // this is 0 if the mantissa is zero, and negative otherwise
+#else
 				int mantissamask = __cntlzw( output.bits.mantissa ) - 32; // this is 0 if the mantissa is zero, and negative otherwise
+#endif
 #else
 				int mantissamask = output.bits.mantissa ? -1 : 0;
 #endif
@@ -997,6 +1285,10 @@ inline void Vector2d32::Init( vec_t ix, vec_t iy )
 	x.SetFloat(ix);
 	y.SetFloat(iy);
 }
+
+
+
+
 
 //=========================================================
 //      FAST SIMD BATCH OPERATIONS
@@ -1274,12 +1566,21 @@ FORCEINLINE fltx4 UnpackQuaternion48SIMD( const Quaternion48 * RESTRICT pVec )
 	// w is inferred from 1 - the dot product of the other tree components. the top bit of what would otherwise be the 16-bit z is
 	// w's sign bit.
 	fltx4 q16s = LoadUnaligned3SIMD((const void *)pVec);
+#if defined(__SPU__)
+	vec_ushort8 shift = vec_ld( 0, (short unsigned int *)g_SIMD_Quat48_Unpack_Shift ); // load the aligned shift mask that we use to shuffle z.
+	vec_uchar16 permute = vec_ld(0, (unsigned char *)g_SIMD_Quat48_Unpack_Permute0 ); // load the permute word that shuffles x,y,z into their own words
+#else
 	vec_ushort8 shift = vec_ld( 0, g_SIMD_Quat48_Unpack_Shift ); // load the aligned shift mask that we use to shuffle z.
 	vec_uchar16 permute = vec_ld(0, g_SIMD_Quat48_Unpack_Permute0 ); // load the permute word that shuffles x,y,z into their own words
+#endif
 	bool wneg = pVec->wneg; // loading pVec into two different kinds of registers -- but not shuffling between (I hope!) so no LHS.
 
 	q16s = vec_perm( q16s, Four_Threes, permute ); // permute so that x, y, and z are now each in their own words. The top half is the floating point rep of 3.0f
+#if defined(__SPU__)
+	q16s = (fltx4) vec_sl( (vec_ushort8) q16s, shift); // shift the z component left by one bit, tossing out the wneg sign bit and mapping z from [0..2^15) to [0..2^16)
+#else
 	q16s = (fltx4) vec_vslh( (vec_ushort8) q16s, shift); // shift the z component left by one bit, tossing out the wneg sign bit and mapping z from [0..2^15) to [0..2^16)
+#endif
 
 	// each word of q16s contains 3.0 + n * 2^-22 -- convert this so that we get numbers on the range -1..1
 	const fltx4 vUpkMul = SplatXSIMD(g_SIMD_Quat48_Unpack_Magic_Constants); // { UnpackMul16s, UnpackMul16s, UnpackMul16s, UnpackMul16s };
@@ -1301,6 +1602,11 @@ FORCEINLINE fltx4 UnpackQuaternion48SIMD( const Quaternion48 * RESTRICT pVec )
 }
 
 #endif
+
+
+
+
+
 
 
 #if defined( _X360 )

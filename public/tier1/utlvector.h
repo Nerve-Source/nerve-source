@@ -24,10 +24,19 @@
 #include "tier1/utlblockmemory.h"
 #include "tier1/strtools.h"
 
+#include <algorithm>
+
 #define FOR_EACH_VEC( vecName, iteratorName ) \
-	for ( int iteratorName = 0; iteratorName < (vecName).Count(); iteratorName++ )
+	for ( int iteratorName = 0; (vecName).IsUtlVector && iteratorName < (vecName).Count(); iteratorName++ )
 #define FOR_EACH_VEC_BACK( vecName, iteratorName ) \
-	for ( int iteratorName = (vecName).Count()-1; iteratorName >= 0; iteratorName-- )
+	for ( int iteratorName = (vecName).Count()-1; (vecName).IsUtlVector && iteratorName >= 0; iteratorName-- )
+
+// UtlVector derives from this so we can do the type check above
+struct base_vector_t
+{
+public:
+	enum { IsUtlVector = true }; // Used to match this at compiletime 		
+};
 
 //-----------------------------------------------------------------------------
 // The CUtlVector class:
@@ -38,15 +47,22 @@
 // by index (they should *never* maintain pointers to elements in the vector).
 //-----------------------------------------------------------------------------
 template< class T, class A = CUtlMemory<T> >
-class CUtlVector
+class CUtlVector : public base_vector_t
 {
 	typedef A CAllocator;
 public:
 	typedef T ElemType_t;
+	typedef T* iterator;
+	typedef const T* const_iterator;
 
-	// constructor, destructor
-	CUtlVector( int growSize = 0, int initSize = 0 );
-	CUtlVector( T* pMemory, int allocationCount, int numElements = 0 );
+	// Set the growth policy and initial capacity. Count will always be zero. This is different from std::vector
+	// where the constructor sets count as well as capacity.
+	// growSize of zero implies the default growth pattern which is exponential.
+	explicit CUtlVector( int growSize = 0, int initialCapacity = 0 );
+
+	// Initialize with separately allocated buffer, setting the capacity and count.
+	// The container will not be growable.
+	CUtlVector( T* pMemory, int initialCapacity, int initialCount = 0 );
 	~CUtlVector();
 	
 	// Copy the array.
@@ -62,12 +78,24 @@ public:
 	T& Tail();
 	const T& Tail() const;
 
+	// STL compatible member functions. These allow easier use of std::sort
+	// and they are forward compatible with the C++ 11 range-based for loops.
+	iterator begin()						{ return Base(); }
+	const_iterator begin() const			{ return Base(); }
+	iterator end()							{ return Base() + Count(); }
+	const_iterator end() const				{ return Base() + Count(); }
+
 	// Gets the base address (can change when adding elements!)
 	T* Base()								{ return m_Memory.Base(); }
 	const T* Base() const					{ return m_Memory.Base(); }
 
 	// Returns the number of elements in the vector
 	int Count() const;
+	/// are there no elements? For compatibility with lists.
+	inline bool IsEmpty( void ) const
+	{
+		return ( Count() == 0 );
+	}
 
 	// Is element index valid?
 	bool IsValidIndex( int i ) const;
@@ -76,6 +104,7 @@ public:
 	// Adds an element, uses default constructor
 	int AddToHead();
 	int AddToTail();
+	T *AddToTailGetPtr();
 	int InsertBefore( int elem );
 	int InsertAfter( int elem );
 
@@ -94,7 +123,11 @@ public:
 	int InsertMultipleAfter( int elem, int num );
 
 	// Calls RemoveAll() then AddMultipleToTail.
+	// SetSize is a synonym for SetCount
 	void SetSize( int size );
+	// SetCount deletes the previous contents of the container and sets the
+	// container to have this many elements.
+	// Use GetCount to retrieve the current count.
 	void SetCount( int count );
 	void SetCountNonDestructively( int count ); //sets count by adding or removing elements to tail TODO: This should probably be the default behavior for SetCount
 	
@@ -114,9 +147,11 @@ public:
 	bool HasElement( const T& src ) const;
 
 	// Makes sure we have enough memory allocated to store a requested # of elements
+	// Use NumAllocated() to retrieve the current capacity.
 	void EnsureCapacity( int num );
 
 	// Makes sure we have at least this many elements
+	// Use GetCount to retrieve the current count.
 	void EnsureCount( int num );
 
 	// Element removal
@@ -147,10 +182,22 @@ public:
 
 	// Call this to quickly sort non-contiguously allocated vectors
 	void InPlaceQuickSort( int (__cdecl *pfnCompare)(const T *, const T *) );
+	// reverse the order of elements
+	void Reverse( );
 
 #ifdef DBGFLAG_VALIDATE
 	void Validate( CValidator &validator, char *pchName );		// Validate our internal structures
 #endif // DBGFLAG_VALIDATE
+
+
+	int SortedFindLessOrEqual( const T& search, bool( __cdecl *pfnLessFunc )( const T& src1, const T& src2, void *pCtx ), void *pLessContext ) const;
+	int SortedInsert( const T& src, bool( __cdecl *pfnLessFunc )( const T& src1, const T& src2, void *pCtx ), void *pLessContext );
+
+	/// sort using std:: and expecting a "<" function to be defined for the type
+	void Sort( void );
+
+	/// sort using std:: with a predicate. e.g. [] -> bool ( T &a, T &b ) { return a < b; }
+	template <class F> void SortPredicate( F &&predicate );
 
 protected:
 	// Can't copy this unless we explicitly do it!
@@ -187,11 +234,11 @@ private:
 
 // this is kind of ugly, but until C++ gets templatized typedefs in C++0x, it's our only choice
 template < class T >
-class CUtlBlockVector : public CUtlVector< T, CUtlBlockMemory< T, int > >
+class CUtlBlockVector : public CUtlVector< T, CUtlBlockMemory< T, intp > >
 {
 public:
-	CUtlBlockVector( int growSize = 0, int initSize = 0 )
-		: CUtlVector< T, CUtlBlockMemory< T, int > >( growSize, initSize ) {}
+	explicit CUtlBlockVector( int growSize = 0, int initSize = 0 )
+		: CUtlVector< T, CUtlBlockMemory< T, intp > >( growSize, initSize ) {}
 };
 
 //-----------------------------------------------------------------------------
@@ -209,7 +256,7 @@ public:
 	// MUTEX_TYPE Mutex_t;
 
 	// constructor, destructor
-	CUtlVectorMT( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
+	explicit CUtlVectorMT( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
 	CUtlVectorMT( typename BaseClass::ElemType_t* pMemory, int numElements ) : BaseClass( pMemory, numElements ) {}
 };
 
@@ -225,7 +272,7 @@ class CUtlVectorFixed : public CUtlVector< T, CUtlMemoryFixed<T, MAX_SIZE > >
 public:
 
 	// constructor, destructor
-	CUtlVectorFixed( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
+	explicit CUtlVectorFixed( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
 	CUtlVectorFixed( T* pMemory, int numElements ) : BaseClass( pMemory, numElements ) {}
 };
 
@@ -241,9 +288,24 @@ class CUtlVectorFixedGrowable : public CUtlVector< T, CUtlMemoryFixedGrowable<T,
 
 public:
 	// constructor, destructor
-	CUtlVectorFixedGrowable( int growSize = 0 ) : BaseClass( growSize, MAX_SIZE ) {}
+	explicit CUtlVectorFixedGrowable( int growSize = 0 ) : BaseClass( growSize, MAX_SIZE ) {}
 };
 
+// A fixed growable vector that's castable to CUtlVector
+template< class T, size_t FIXED_SIZE >
+class CUtlVectorFixedGrowableCompat : public CUtlVector< T >
+{
+	typedef CUtlVector< T > BaseClass;
+
+public:
+	// constructor, destructor
+	CUtlVectorFixedGrowableCompat(int growSize = 0) : BaseClass(nullptr, FIXED_SIZE, growSize)
+	{
+		this->m_Memory.m_pMemory = m_FixedMemory.Base();
+	}
+
+	AlignedByteArray_t< FIXED_SIZE, T > m_FixedMemory;
+};
 
 //-----------------------------------------------------------------------------
 // The CUtlVectorConservative class:
@@ -256,7 +318,7 @@ class CUtlVectorConservative : public CUtlVector< T, CUtlMemoryConservative<T> >
 public:
 
 	// constructor, destructor
-	CUtlVectorConservative( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
+	explicit CUtlVectorConservative( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
 	CUtlVectorConservative( T* pMemory, int numElements ) : BaseClass( pMemory, numElements ) {}
 };
 
@@ -300,6 +362,10 @@ template <typename T, typename A = CUtlVectorUltraConservativeAllocator >
 class CUtlVectorUltraConservative : private A
 {
 public:
+	// Don't inherit from base_vector_t because multiple-inheritance increases
+	// class size!
+	enum { IsUtlVector = true }; // Used to match this at compiletime 		
+
 	CUtlVectorUltraConservative()
 	{
 		m_pData = StaticData();
@@ -358,12 +424,12 @@ public:
 		}
 		if ( m_pData == StaticData() )
 		{
-			m_pData = (Data_t *)A::Alloc( sizeof(int) + ( num * sizeof(T) ) );
+			m_pData = (Data_t *)A::Alloc( sizeof(Data_t) + ( num * sizeof(T) ) );
 			m_pData->m_Size = 0;
 		}
 		else
 		{
-			int nNeeded = sizeof(int) + ( num * sizeof(T) );
+			int nNeeded = sizeof(Data_t) + ( num * sizeof(T) );
 			int nHave = A::GetSize( m_pData );
 			if ( nNeeded > nHave )
 			{
@@ -381,13 +447,19 @@ public:
 		return iNew;
 	}
 
+	T * AddToTailGetPtr()
+	{
+		return &Element( AddToTail() );
+	}
+
 	void RemoveAll()
 	{
 		if ( Count() )
 		{
 			for (int i = m_pData->m_Size; --i >= 0; )
 			{
-				Destruct(&m_pData->m_Elements[i]);
+				// Global scope to resolve conflict with Scaleform 4.0
+				::Destruct(&m_pData->m_Elements[i]);
 			}
 		}
 		if ( m_pData != StaticData() )
@@ -414,7 +486,8 @@ public:
 	{
 		Assert( IsValidIndex(elem) );
 
-		Destruct( &Element(elem) );
+		// Global scope to resolve conflict with Scaleform 4.0
+		::Destruct( &Element(elem) );
 		if (Count() > 0)
 		{
 			if ( elem != m_pData->m_Size -1 )
@@ -430,7 +503,8 @@ public:
 
 	void Remove( int elem )
 	{
-		Destruct( &Element(elem) );
+		// Global scope to resolve conflict with Scaleform 4.0
+		::Destruct( &Element(elem) );
 		ShiftElementsLeft(elem);
 		--m_pData->m_Size;
 		if ( !m_pData->m_Size )
@@ -474,10 +548,12 @@ public:
 		return false;
 	}
 
+	bool DebugCompileError_ANonVectorIsUsedInThe_FOR_EACH_VEC_Macro( void ) const { return true; }
+
 	struct Data_t
 	{
 		int m_Size;
-		T m_Elements[0];
+		T m_Elements[];
 	};
 
 	Data_t *m_pData;
@@ -509,6 +585,9 @@ private:
 
 #pragma warning(pop)
 
+// Make sure nobody adds multiple inheritance and makes this class bigger.
+COMPILE_TIME_ASSERT( sizeof(CUtlVectorUltraConservative<int>) == sizeof(void*) );
+
 
 //-----------------------------------------------------------------------------
 // The CCopyableUtlVector class:
@@ -521,10 +600,28 @@ class CCopyableUtlVector : public CUtlVector< T, CUtlMemory<T> >
 {
 	typedef CUtlVector< T, CUtlMemory<T> > BaseClass;
 public:
-	CCopyableUtlVector( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
+	explicit CCopyableUtlVector( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
 	CCopyableUtlVector( T* pMemory, int numElements ) : BaseClass( pMemory, numElements ) {}
 	virtual ~CCopyableUtlVector() {}
 	CCopyableUtlVector( CCopyableUtlVector const& vec ) { this->CopyArray( vec.Base(), vec.Count() ); }
+	CCopyableUtlVector( CUtlVector<T> const& vec ) { this->CopyArray( vec.Base(), vec.Count() ); }
+};
+
+//-----------------------------------------------------------------------------
+// The CCopyableUtlVector class:
+// A array class that allows copy construction (so you can nest a CUtlVector inside of another one of our containers)
+//  WARNING - this class lets you copy construct which can be an expensive operation if you don't carefully control when it happens
+// Only use this when nesting a CUtlVector() inside of another one of our container classes (i.e a CUtlMap)
+//-----------------------------------------------------------------------------
+template< class T, size_t MAX_SIZE >
+class CCopyableUtlVectorFixed : public CUtlVectorFixed< T, MAX_SIZE >
+{
+	typedef CUtlVectorFixed< T, MAX_SIZE > BaseClass;
+public:
+	explicit CCopyableUtlVectorFixed( int growSize = 0, int initSize = 0 ) : BaseClass( growSize, initSize ) {}
+	CCopyableUtlVectorFixed( T* pMemory, int numElements ) : BaseClass( pMemory, numElements ) {}
+	virtual ~CCopyableUtlVectorFixed() {}
+	CCopyableUtlVectorFixed( CCopyableUtlVectorFixed const& vec ) { this->CopyArray( vec.Base(), vec.Count() ); }
 };
 
 // TODO (Ilya): It seems like all the functions in CUtlVector are simple enough that they should be inlined.
@@ -626,6 +723,24 @@ inline const T& CUtlVector<T, A>::Tail() const
 
 
 //-----------------------------------------------------------------------------
+//-----------------------------------------------------------------------------
+// Reverse - reverse the order of elements, akin to std::vector<>::reverse()
+//-----------------------------------------------------------------------------
+template< typename T, class A >
+void CUtlVector<T, A>::Reverse( )
+{
+	for ( int i = 0; i < m_Size / 2; i++ )
+	{
+		V_swap( m_Memory[ i ], m_Memory[ m_Size - 1 - i ] );
+#if defined( UTLVECTOR_TRACK_STACKS )
+		if ( bTrackingEnabled )
+		{
+			V_swap( m_pElementStackStatsIndices[ i ], m_pElementStackStatsIndices[ m_Size - 1 - i ] );
+		}
+#endif
+	}
+}
+
 // Count
 //-----------------------------------------------------------------------------
 template< typename T, class A >
@@ -670,6 +785,49 @@ void CUtlVector<T, A>::GrowVector( int num )
 	m_Size += num;
 	ResetDbgInfo();
 }
+
+
+//-----------------------------------------------------------------------------
+// finds a particular element
+// You must sort the list before using or your results will be wrong
+//-----------------------------------------------------------------------------
+template< typename T, class A >
+int CUtlVector<T, A>::SortedFindLessOrEqual( const T& search, bool (__cdecl *pfnLessFunc)( const T& src1, const T& src2, void *pCtx ), void *pLessContext ) const
+{
+	int start = 0, end = Count() - 1;
+	while (start <= end)
+	{
+		int mid = (start + end) >> 1;
+		if ( pfnLessFunc( Element(mid), search, pLessContext ) )
+		{
+			start = mid + 1;
+		}
+		else if ( pfnLessFunc( search, Element(mid), pLessContext ) )
+		{
+			end = mid - 1;
+		}
+		else
+		{
+			return mid;
+		}
+	}
+	return end;
+}
+
+
+template< typename T, class A >
+int CUtlVector<T, A>::SortedInsert( const T& src, bool (__cdecl *pfnLessFunc)( const T& src1, const T& src2, void *pCtx ), void *pLessContext )
+{
+	int pos = SortedFindLessOrEqual( src, pfnLessFunc, pLessContext ) + 1;
+	GrowVector();
+	ShiftElementsRight(pos);
+	CopyConstruct<T>( &Element(pos), src );
+	//UTLVECTOR_STACK_STATS_ALLOCATED_SINGLE( pos );
+	return pos;
+}
+
+
+
 
 
 //-----------------------------------------------------------------------------
@@ -764,6 +922,19 @@ void CUtlVector<T, A>::InPlaceQuickSort( int (__cdecl *pfnCompare)(const T *, co
 	InPlaceQuickSort_r( pfnCompare, 0, Count() - 1 );
 }
 
+template< typename T, class A >
+void CUtlVector<T, A>::Sort( void )
+{
+	//STACK STATS TODO: Do we care about allocation tracking precision enough to match element origins across a sort?
+	std::sort( Base(), Base() + Count() );
+}
+
+template< typename T, class A >
+template <class F>
+void CUtlVector<T, A>::SortPredicate( F &&predicate )
+{
+	std::sort( Base(), Base() + Count(), predicate );
+}
 
 //-----------------------------------------------------------------------------
 // Makes sure we have enough memory allocated to store a requested # of elements
@@ -831,6 +1002,12 @@ template< typename T, class A >
 inline int CUtlVector<T, A>::AddToTail()
 {
 	return InsertBefore( m_Size );
+}
+
+template< typename T, class A >
+inline T *CUtlVector<T, A>::AddToTailGetPtr()
+{
+	return &Element( AddToTail() );
 }
 
 template< typename T, class A >
@@ -1081,7 +1258,8 @@ void CUtlVector<T, A>::FastRemove( int elem )
 {
 	Assert( IsValidIndex(elem) );
 
-	Destruct( &Element(elem) );
+	// Global scope to resolve conflict with Scaleform 4.0
+	::Destruct( &Element(elem) );
 	if (m_Size > 0)
 	{
 		if ( elem != m_Size -1 )
@@ -1093,7 +1271,8 @@ void CUtlVector<T, A>::FastRemove( int elem )
 template< typename T, class A >
 void CUtlVector<T, A>::Remove( int elem )
 {
-	Destruct( &Element(elem) );
+	// Global scope to resolve conflict with Scaleform 4.0
+	::Destruct( &Element(elem) );
 	ShiftElementsLeft(elem);
 	--m_Size;
 }
@@ -1128,8 +1307,9 @@ void CUtlVector<T, A>::RemoveMultiple( int elem, int num )
 	Assert( elem >= 0 );
 	Assert( elem + num <= Count() );
 
+	// Global scope to resolve conflict with Scaleform 4.0
 	for (int i = elem + num; --i >= elem; )
-		Destruct(&Element(i));
+		::Destruct(&Element(i));
 
 	ShiftElementsLeft(elem, num);
 	m_Size -= num;
@@ -1140,8 +1320,9 @@ void CUtlVector<T, A>::RemoveMultipleFromHead( int num )
 {
 	Assert( num <= Count() );
 
+	// Global scope to resolve conflict with Scaleform 4.0
 	for (int i = num; --i >= 0; )
-		Destruct(&Element(i));
+		::Destruct(&Element(i));
 
 	ShiftElementsLeft(0, num);
 	m_Size -= num;
@@ -1152,8 +1333,9 @@ void CUtlVector<T, A>::RemoveMultipleFromTail( int num )
 {
 	Assert( num <= Count() );
 
+	// Global scope to resolve conflict with Scaleform 4.0
 	for (int i = m_Size-num; i < m_Size; i++)
-		Destruct(&Element(i));
+		::Destruct(&Element(i));
 
 	m_Size -= num;
 }
@@ -1163,7 +1345,8 @@ void CUtlVector<T, A>::RemoveAll()
 {
 	for (int i = m_Size; --i >= 0; )
 	{
-		Destruct(&Element(i));
+		// Global scope to resolve conflict with Scaleform 4.0
+		::Destruct(&Element(i));
 	}
 
 	m_Size = 0;
@@ -1250,6 +1433,29 @@ public:
 		return strcmp( *sz1, *sz2 );
 	}
 
+	CUtlStringList(){}
+
+	CUtlStringList( char const *pString, char const *pSeparator )
+	{
+		SplitString( pString, pSeparator );
+	}
+
+	CUtlStringList( char const *pString, const char **pSeparators, int nSeparators )
+	{
+		SplitString2( pString, pSeparators, nSeparators );
+	}
+
+	void SplitString( char const *pString, char const *pSeparator )
+	{
+		V_SplitString( pString, pSeparator, *this );
+	}
+
+	void SplitString2( char const *pString, const char **pSeparators, int nSeparators )
+	{
+		V_SplitString2( pString, pSeparators, nSeparators, *this );
+	}
+private:
+	CUtlStringList( const CUtlStringList &other ); // copying directly will cause double-release of the same strings; maybe we need to do a deep copy, but unless and until such need arises, this will guard against double-release
 };
 
 
@@ -1258,9 +1464,13 @@ public:
 class CSplitString: public CUtlVector<char*, CUtlMemory<char*, intp> >
 {
 public:
+	CSplitString();
 	CSplitString(const char *pString, const char *pSeparator);
 	CSplitString(const char *pString, const char **pSeparators, int nSeparators);
 	~CSplitString();
+
+	void Set(const char *pString, const char **pSeparators, int nSeparators);
+
 	//
 	// NOTE: If you want to make Construct() public and implement Purge() here, you'll have to free m_szBuffer there
 	//

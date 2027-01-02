@@ -1,0 +1,397 @@
+#######################################################################
+#  COPYRIGHT (C) 2027 SAMUEL ZORMEISTER, ALL RIGHTS RESERVED.
+#
+#  Redistribution and use in source and binary forms, with or without modification, 
+#  are permitted provided that the following conditions are met:
+#
+#  1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+#
+#  2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and 
+#     the following disclaimer in the documentation and/or other materials provided with the distribution.
+#
+#  3. Neither the name of the copyright holder nor the names of its contributors may be used to 
+#     endorse or promote products derived from this software without specific prior written permission.
+#
+#  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS “AS IS” AND ANY EXPRESS OR IMPLIED WARRANTIES,
+#  INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED.
+#  IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+#  (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+#  HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+#  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+#######################################################################
+
+include(NerveTargetDefaults)
+include(NerveLinkSteamworks)
+
+add_library(hammer_dll SHARED
+    anchormgr.cpp
+    anglebox.cpp
+    archdlg.cpp
+    autoselcombo.cpp
+    axes2.cpp
+    boundbox.cpp
+    box3d.cpp
+    brushops.cpp
+    bsplighting.cpp
+    bsplightingthread.cpp
+    buildnum.cpp
+    camera.cpp
+    childfrm.cpp
+    clipcode.cpp
+    clock.cpp
+    cmdsyncmesh.cpp
+    cordonlist.cpp
+    createarch.cpp
+    culltreenode.cpp
+    detailobjects.cpp
+    dialogwithcheckbox.cpp
+    dispdlg.cpp
+    dispmanager.cpp
+    disppaint.cpp
+    dispsew.cpp
+    dispshore.cpp
+    dispsubdiv.cpp
+    dlglistmanage.cpp
+    dummytexture.cpp
+    dynamicdialogwnd.cpp
+    editgameclass.cpp
+    editgameconfigs.cpp
+    editgroups.cpp
+    editpathdlg.cpp
+    editpathnodedlg.cpp
+    editprefabdlg.cpp
+    entityconnection.cpp
+    entityhelpdlg.cpp
+    entityreportdlg.cpp
+    entitysprinkledlg.cpp
+    events.cpp
+    faceedit_disppage.cpp
+    faceedit_materialpage.cpp
+    faceeditsheet.cpp
+    fadedlg.cpp
+    filechangewatcher.cpp
+    filtercontrol.cpp
+    filteredcombobox.cpp
+    foundrytool.cpp
+    gameconfig.cpp
+    gamepalette.cpp
+    gizmo.cpp
+    gotobrushdlg.cpp
+    gridnav.cpp
+    grouplist.cpp
+    hammer_mathlib.cpp
+    hammer.cpp
+    hammerbar.cpp
+    hammerscene.cpp
+    hammervgui.cpp
+    helperfactory.cpp
+    history.cpp
+    iconcombobox.cpp
+    keyboard.cpp
+    listboxex.cpp
+    loadsave_map.cpp
+    loadsave_rmf.cpp
+    lpreview_thread.cpp
+    lprvwindow.cpp
+    mainfrm.cpp
+    makeprefablibrary.cpp
+    manifest.cpp
+    manifestdialog.cpp
+    mapalignedbox.cpp
+    mapanimationdlg.cpp
+    mapanimator.cpp
+    mapaxishandle.cpp
+    mapcheckdlg.cpp
+    mapclass.cpp
+    mapcylinder.cpp
+    mapdecal.cpp
+    mapdiffdlg.cpp
+    mapdisp.cpp
+    mapdoc.cpp
+    mapentity.cpp
+    maperrorsdlg.cpp
+    mapface.cpp
+    mapfrustum.cpp
+    mapgroup.cpp
+    maphelper.cpp
+    mapinfodlg.cpp
+    mapinstance.cpp
+    mapkeyframe.cpp
+    maplight.cpp
+    maplightcone.cpp
+    mapline.cpp
+    maplineoccluder.cpp
+    mapoccluder.cpp
+    mapoverlay.cpp
+    mapoverlaytrans.cpp
+    mappath.cpp
+    mapplayerhullhandle.cpp
+    mappoint.cpp
+    mappointhandle.cpp
+    mapquadbounds.cpp
+    mapsidelist.cpp
+    mapsolid.cpp
+    mapsphere.cpp
+    mapsprite.cpp
+    mapstudiomodel.cpp
+    mapsweptplayerhull.cpp
+    mapview.cpp
+    mapview2d.cpp
+    mapview2dbase.cpp
+    mapview3d.cpp
+    mapviewer.cpp
+    mapviewlogical.cpp
+    mapworld.cpp
+    material.cpp
+    materialproxyfactory_wc.cpp
+    mdiclientwnd.cpp
+    messagewnd.cpp
+    misc.cpp
+    modelbrowser.cpp
+    modelfactory.cpp
+    newdoctype.cpp
+    newkeyvalue.cpp
+    newvisgroupdlg.cpp
+    noise.cpp
+    objectbar.cpp
+    objectpage.cpp
+    objectproperties.cpp
+    op_entity.cpp
+    op_flags.cpp
+    op_groups.cpp
+    op_input.cpp
+    op_model.cpp
+    op_output.cpp
+    optbuild.cpp
+    optconfigs.cpp
+    optionproperties.cpp
+    opttextures.cpp
+    optview2d.cpp
+    optview3d.cpp
+    osver.cpp
+    pakdoc.cpp
+    pakframe.cpp
+    pakviewdirec.cpp
+    pakviewfiles.cpp
+    particlebrowser.cpp
+    pastespecialdlg.cpp
+    prefab3d.cpp
+    prefabs.cpp
+    prefabsdlg.cpp
+    progdlg.cpp
+    render.cpp
+    render2d.cpp
+    render3d.cpp
+    render3dms.cpp
+    renderutils.cpp
+    replacetexdlg.cpp
+    richeditctrlex.cpp
+    runcommands.cpp
+    runmap.cpp
+    runmapcfgdlg.cpp
+    runmapexpertdlg.cpp
+    saveinfo.cpp
+    scaleverticesdlg.cpp
+    scenepreviewdlg.cpp
+    sculptoptions.cpp
+    searchbox.cpp
+    searchreplacedlg.cpp
+    selectentitydlg.cpp
+    selection.cpp
+    selectmodedlgbar.cpp
+    shell.cpp
+    shellmessagewnd.cpp
+    smoothinggroupmgr.cpp
+    soundbrowser.cpp
+    soundsystem.cpp
+    splash.cpp
+    sprite.cpp
+    ssolid.cpp
+    stocksolids.cpp
+    strdlg.cpp
+    studiomodel.cpp
+    subdiv.cpp
+    syncfiledialog.cpp
+    tablet.cpp
+    targetnamecombo.cpp
+    texture.cpp
+    texturebar.cpp
+    texturebox.cpp
+    texturebrowser.cpp
+    texturesystem.cpp
+    texturewindow.cpp
+    titlewnd.cpp
+    tool3d.cpp
+    toolaxishandle.cpp
+    toolbase.cpp
+    toolblock.cpp
+    toolcamera.cpp
+    toolclipper.cpp
+    toolcordon.cpp
+    tooldecal.cpp
+    tooldisplace.cpp
+    toolentity.cpp
+    toolmagnify.cpp
+    toolmanager.cpp
+    toolmaterial.cpp
+    toolmorph.cpp
+    tooloverlay.cpp
+    toolpickangles.cpp
+    toolpickentity.cpp
+    toolpickface.cpp
+    toolpointhandle.cpp
+    toolselection.cpp
+    toolsphere.cpp
+    toolsprinkle.cpp
+    toolswepthull.cpp
+    torusdlg.cpp
+    transformdlg.cpp
+    treelist.cpp
+    undowarningdlg.cpp
+    updatehint.cpp
+    versioncontroldialog.cpp
+    vguiwnd.cpp
+    visgroup.cpp
+    wadtexture.cpp
+
+    ${NERVE_SRCROOT}/common/configmanager.cpp
+    ${NERVE_SRCROOT}/common/sourceappinfo.cpp
+    ${NERVE_SRCROOT}/common/vmfentitysupport.cpp
+    ${NERVE_SRCROOT}/common/vmfmeshdatasupport.cpp
+
+    ${NERVE_SRCROOT}/utils/common/scriplib.cpp
+
+    ${NERVE_PUBLICROOT}/builddisp.cpp
+    ${NERVE_PUBLICROOT}/chunkfile.cpp
+    ${NERVE_PUBLICROOT}/collisionutils.cpp
+    ${NERVE_PUBLICROOT}/disp_common.cpp
+    ${NERVE_PUBLICROOT}/disp_powerinfo.cpp
+    ${NERVE_PUBLICROOT}/filesystem_helpers.cpp
+    ${NERVE_PUBLICROOT}/filesystem_init.cpp
+    ${NERVE_PUBLICROOT}/interpolatortypes.cpp
+    ${NERVE_PUBLICROOT}/keyframe/keyframe.cpp
+    ${NERVE_PUBLICROOT}/registry.cpp
+    ${NERVE_PUBLICROOT}/rope_physics.cpp
+    ${NERVE_PUBLICROOT}/simple_physics.cpp
+    ${NERVE_PUBLICROOT}/studio.cpp
+    ${NERVE_PUBLICROOT}/vgui_controls/vgui_controls.cpp
+)
+
+nerve_target_defaults(hammer_dll)
+nerve_link_steamworks(hammer_dll)
+
+target_compile_definitions(hammer_dll PRIVATE
+    VALVE
+    PROTECTED_THINGS_DISABLE
+    VERSION_SAFE_STEAM_API_INTERFACES
+)
+
+target_include_directories(hammer_dll PRIVATE
+    ${NERVE_SRCROOT}/common/shaderdll
+    ${NERVE_SRCROOT}/common/iostream
+    ${NERVE_SRCROOT}/engine
+    ${NERVE_SRCROOT}/game/shared
+    ${NERVE_SRCROOT}/public/wintab/include
+    ${NERVE_SRCROOT}/utils/common
+)
+
+if (NERVE_PLATFORM_WINDOWS)
+    target_sources(hammer_dll PRIVATE 
+        res/afx_idi_.ico
+        res/bitmap1.bmp
+        res/bmp00001.bmp
+        res/bmp00002.bmp
+        res/camera.ico
+        res/crosshair.cur
+        res/crosshair.ico
+        res/cube.bmp
+        res/cur00001.cur
+        res/cur00002.cur
+        res/cursor1.cur
+        res/cursor2.cur
+        res/cursor3.cur
+        res/dispedit.bmp
+        res/elevtool.bmp
+        res/entity.cur
+        res/eyedropper.cur
+        res/eyedropper.ico
+        res/forge.ico
+        res/forgedoc.ico
+        res/forgemap.bmp
+        res/gizmoaxis.bmp
+        res/gizmorotate.bmp
+        res/gizmoscale.bmp
+        res/gizmotranslate.bmp
+        res/handclos.cur
+        res/handcurs.cur
+        res/ico00001.ico
+        res/ico00002.ico
+        res/ico00003.ico
+        res/ico00004.ico
+        res/icon1.ico
+        res/idr_manifest.ico
+        res/input_grey.ico
+        res/input.ico
+        res/inputbad_grey.ico
+        res/inputbad.ico
+        res/magnify.cur
+        res/manifest.bmp
+        res/manifest2.bmp
+        res/mapdoc_n.bmp
+        res/mapdoc.bmp
+        res/mapedit.bmp
+        res/mapedit256.bmp
+        res/mapeditt.bmp
+        res/mapopera.bmp
+        res/newsplash.bmp
+        res/newtoolbar.bmp
+        res/ouput.ico
+        res/output_external.ico
+        res/output_grey.ico
+        res/outputbad_grey.ico
+        res/outputbad.ico
+        res/paktool.bmp
+        res/paktypes.bmp
+        res/set_u.bmp
+        res/settingsu.bmp
+        res/smartclick.cur
+        res/splash7b.bmp
+        res/texturew.ico
+        res/toolbar.bmp
+        res/toolbar1.bmp
+        res/treelistchecks.bmp
+        res/treeroot.bmp
+        res/undoredo.bmp
+        res/wcsplash.bmp
+        hammer.rc
+    )
+
+    target_link_libraries(hammer_dll PRIVATE
+        winmm
+        rpcrt4
+        psapi
+        wintab
+    )
+endif()
+
+target_link_libraries(hammer_dll PRIVATE
+    bitmap
+    bonesetup
+    choreoobjects
+    datamodel
+    dme_controls
+    dmserializers
+    dmxloader
+    fgdlib
+    fow
+    jpeglib
+    mathlib
+    matsys_controls
+    movieobjects
+    particles
+    raytrace
+    tier2
+    tier3
+    toolutils
+    vgui_controls
+)

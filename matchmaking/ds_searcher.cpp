@@ -510,10 +510,10 @@ void CDsSearcher::Steam_SearchPass()
 				{
 					for ( int iAdrKnown = 0; iAdrKnown < ARRAYSIZE( adrsKnown ); ++ iAdrKnown )
 					{
-						if ( adrsForced[iAdrForced].GetIP() && adrsKnown[iAdrKnown].GetIP() &&
+						if ( adrsForced[iAdrForced].GetIPHostByteOrder() && adrsKnown[iAdrKnown].GetIPHostByteOrder() &&
 							 adrsForced[iAdrForced].CompareAdr( adrsKnown[iAdrKnown] ) )
 						{
-							if ( !adrsForced[!iAdrForced].GetIP() )	// user not forcing other address, but we know it
+							if ( !adrsForced[!iAdrForced].GetIPHostByteOrder() )	// user not forcing other address, but we know it
 								adrsStrings[!iAdrForced] = adrsStringsKnown[!iAdrKnown];
 							goto finished_server_lookup;
 						}
@@ -633,7 +633,7 @@ void CDsSearcher::CServerListListener::ServerResponded( HServerListRequest hReq,
 		netadr_t adrPublic;
 		adrPublic.SetFromString( pServer->m_NetAdr.GetConnectionAddressString() );
 
-		XUID xuidOnline = uint64( adrPublic.GetIP() ) | ( uint64( adrPublic.GetPort() ) << 32ull );
+		XUID xuidOnline = uint64( adrPublic.GetIPHostByteOrder() ) | ( uint64( adrPublic.GetIPHostByteOrder() ) << 32ull );
 		if ( IMatchServer *pMatchServer = g_pServerManager->GetServerByOnlineId( xuidOnline ) )
 		{
 			szPrivateAddress = pMatchServer->GetGameDetails()->GetString( "server/adrlocal" );

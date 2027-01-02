@@ -239,6 +239,104 @@ CUtlBuffer::CUtlBuffer( const void *pBuffer, int nSize, int nFlags ) :
 }
 
 
+CUtlBuffer::CUtlBuffer( const CUtlBuffer& copyFrom )
+: m_Get( copyFrom.m_Get )
+, m_Put( copyFrom.m_Put )
+, m_Error( copyFrom.m_Error )
+, m_Flags( copyFrom.m_Flags )
+, m_Reserved( copyFrom.m_Reserved )
+#if defined( _GAMECONSOLE )
+, pad( copyFrom.pad )
+#endif
+, m_nTab( copyFrom.m_nTab )
+, m_nMaxPut( copyFrom.m_nMaxPut )
+, m_nOffset( copyFrom.m_nOffset )
+, m_GetOverflowFunc( copyFrom.m_GetOverflowFunc )
+, m_PutOverflowFunc( copyFrom.m_PutOverflowFunc )
+, m_Byteswap( copyFrom.m_Byteswap )
+{
+	if(copyFrom.m_Memory.Count() > 0)
+	{
+		Assert( false ); // This is a slow path, don't do this.
+
+		// copy memory
+		m_Memory.EnsureCapacity( copyFrom.m_Memory.Count() );
+		memcpy( m_Memory.Base(), copyFrom.m_Memory.Base(), copyFrom.m_Memory.Count() );
+	}
+}
+
+
+CUtlBuffer& CUtlBuffer::operator=( const CUtlBuffer& copyFrom )
+{
+	if ( copyFrom.m_Memory.Count() > 0 )
+	{
+		Assert( false ); // This is a slow path, don't do this.
+		if(this != &copyFrom)
+		{
+			m_Memory.Purge();
+			m_Memory.EnsureCapacity( copyFrom.m_Memory.Count() );
+			memcpy( m_Memory.Base(), copyFrom.m_Memory.Base(), copyFrom.m_Memory.Count() );
+		}
+	}
+	m_Get = copyFrom.m_Get;
+	m_Put = copyFrom.m_Put;
+	m_Error = copyFrom.m_Error;
+	m_Flags = copyFrom.m_Flags;
+	m_Reserved = copyFrom.m_Reserved;
+#if defined( _GAMECONSOLE )
+	pad = copyFrom.pad;
+#endif
+	m_nTab = copyFrom.m_nTab;
+	m_nMaxPut = copyFrom.m_nMaxPut;
+	m_nOffset = copyFrom.m_nOffset;
+	m_GetOverflowFunc = copyFrom.m_GetOverflowFunc;
+	m_PutOverflowFunc = copyFrom.m_PutOverflowFunc;
+	m_Byteswap = copyFrom.m_Byteswap;
+
+	return *this;
+}
+
+#if VALVE_CPP11
+CUtlBuffer::CUtlBuffer( CUtlBuffer&& moveFrom ) // = default
+: m_Memory( Move( moveFrom.m_Memory ) )
+, m_Get( Move( moveFrom.m_Get ) )
+, m_Put( Move( moveFrom.m_Put ) )
+, m_Error( Move( moveFrom.m_Error ) )
+, m_Flags( Move( moveFrom.m_Flags ) )
+, m_Reserved( Move( moveFrom.m_Reserved ) )
+#if defined( _GAMECONSOLE )
+, pad( Move( moveFrom.pad ) )
+#endif
+, m_nTab( Move( moveFrom.m_nTab ) )
+, m_nMaxPut( Move( moveFrom.m_nMaxPut ) )
+, m_nOffset( Move( moveFrom.m_nOffset ) )
+, m_GetOverflowFunc( Move( moveFrom.m_GetOverflowFunc ) )
+, m_PutOverflowFunc( Move( moveFrom.m_PutOverflowFunc ) )
+, m_Byteswap( Move( moveFrom.m_Byteswap ) )
+{}
+
+CUtlBuffer& CUtlBuffer::operator=( CUtlBuffer&& moveFrom ) // = default
+{
+	m_Memory = Move( moveFrom.m_Memory );
+	m_Get = Move( moveFrom.m_Get );
+	m_Put = Move( moveFrom.m_Put );
+	m_Error = Move( moveFrom.m_Error );
+	m_Flags = Move( moveFrom.m_Flags );
+	m_Reserved = Move( moveFrom.m_Reserved );
+#if defined( _GAMECONSOLE )
+	pad = Move( moveFrom.pad );
+#endif
+	m_nTab = Move( moveFrom.m_nTab );
+	m_nMaxPut = Move( moveFrom.m_nMaxPut );
+	m_nOffset = Move( moveFrom.m_nOffset );
+	m_GetOverflowFunc = Move( moveFrom.m_GetOverflowFunc );
+	m_PutOverflowFunc = Move( moveFrom.m_PutOverflowFunc );
+	m_Byteswap = Move( moveFrom.m_Byteswap );
+
+	return *this;
+}
+#endif
+
 //-----------------------------------------------------------------------------
 // Modifies the buffer to be binary or text; Blows away the buffer and the CONTAINS_CRLF value. 
 //-----------------------------------------------------------------------------
@@ -367,13 +465,15 @@ void CUtlBuffer::EnsureCapacity( int num )
 //-----------------------------------------------------------------------------
 // Base get method from which all others derive
 //-----------------------------------------------------------------------------
-void CUtlBuffer::Get( void* pMem, int size )
+bool CUtlBuffer::Get( void* pMem, int size )
 {
 	if ( size > 0 && CheckGet( size ) )
 	{
 		memcpy( pMem, &m_Memory[m_Get - m_nOffset], size );
 		m_Get += size;
+		return true;
 	}
+	return false;
 }
 
 
@@ -625,9 +725,10 @@ void CUtlBuffer::GetString( char* pString, int nMaxChars )
 		return;
 	}
 
-	if ( nMaxChars == 0 )
+	Assert( nMaxChars > 0 );
+	if ( nMaxChars <= 0 )
 	{
-		nMaxChars = INT_MAX;
+		return;
 	}
 
 	// Remember, this *includes* the null character
@@ -639,26 +740,21 @@ void CUtlBuffer::GetString( char* pString, int nMaxChars )
 		EatWhiteSpace();
 	}
 
-	if ( nLen == 0 )
+	if ( nLen <= 0 )
 	{
 		*pString = 0;
 		m_Error |= GET_OVERFLOW;
 		return;
 	}
+
+	const int nCharsToRead = Min( nLen, nMaxChars ) - 1;
 	
-	// Strip off the terminating NULL
-	if ( nLen <= nMaxChars )
+	Get( pString, nCharsToRead );
+	pString[ nCharsToRead ] = 0;
+
+	if ( nLen > ( nCharsToRead + 1 ) )
 	{
-		Get( pString, nLen - 1 );
-		pString[ nLen - 1 ] = 0;
-	}
-	else
-	{
-		Get( pString, nMaxChars - 1 );
-		pString[ nMaxChars - 1 ] = 0;
-		// skip the remaining characters, EXCEPT the terminating null
-		// thus it's ( nLen - ( nMaxChars - 1 ) - 1 )
-		SeekGet( SEEK_CURRENT, nLen - nMaxChars );
+		SeekGet( SEEK_CURRENT, nLen - ( nCharsToRead + 1 ) );
 	}
 
 	// Read the terminating NULL in binary formats
@@ -674,7 +770,7 @@ void CUtlBuffer::GetString( char* pString, int nMaxChars )
 //-----------------------------------------------------------------------------
 void CUtlBuffer::GetLine( char* pLine, int nMaxChars )
 {
-	Assert( IsText() && !ContainsCRLF() );
+	//Assert( IsText() && !ContainsCRLF() );
 
 	if ( !IsValid() )
 	{
@@ -1059,7 +1155,7 @@ int CUtlBuffer::VaScanf( const char* pFmt, va_list list )
 				case 's':
 					{
 						char* s = va_arg( list, char * );
-						GetString( s );
+						GetString( s, 64 ); // [SECURITY EXPLOIT: Scanf %s should be deprecated as malicious data can overrun stack buffers! Here we'd assume that at least 64 bytes are available on the stack, and even if not this shouldn't give attracker much room for code execution]
 					}
 					break;
 
@@ -1722,6 +1818,30 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 	return true;
 }
 
+//-----------------------------------------------------------------------------
+// Fast swap
+//-----------------------------------------------------------------------------
+void CUtlBuffer::Swap( CUtlBuffer &buf )
+{
+	V_swap( m_Get, buf.m_Get );
+	V_swap( m_Put, buf.m_Put );
+	V_swap( m_nMaxPut, buf.m_nMaxPut );
+	V_swap( m_Error, buf.m_Error );
+	m_Memory.Swap( buf.m_Memory );
+}
+
+
+//-----------------------------------------------------------------------------
+// Fast swap w/ a CUtlMemory.
+//-----------------------------------------------------------------------------
+void CUtlBuffer::Swap( CUtlMemory<uint8> &mem )
+{
+	m_Get = 0;
+	m_Put = mem.Count();
+	m_nMaxPut = mem.Count();
+	m_Error = 0;
+	m_Memory.Swap( mem );
+}
 
 //---------------------------------------------------------------------------
 // Implementation of CUtlInplaceBuffer
@@ -1730,7 +1850,6 @@ bool CUtlBuffer::ConvertCRLF( CUtlBuffer &outBuf )
 CUtlInplaceBuffer::CUtlInplaceBuffer( int growSize /* = 0 */, int initSize /* = 0 */, int nFlags /* = 0 */ ) :
 	CUtlBuffer( growSize, initSize, nFlags )
 {
-	NULL;
 }
 
 bool CUtlInplaceBuffer::InplaceGetLinePtr( char **ppszInBufferPtr, int *pnLineLength )
