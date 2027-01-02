@@ -33,7 +33,7 @@ $Configuration	"Release"
 
 $Configuration
 {
-	$General [$VS2010]
+	$General
 	{
 		$TargetName	"dx_proxy"
 	}

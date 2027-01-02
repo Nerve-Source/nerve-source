@@ -315,6 +315,7 @@ char s_dummyBuffer[ 512 ];
 
 
 // Proxied routines
+//__declspec(dllexport) - undef this to figure out the new decorated name in case you update the direct3d headers
 HRESULT WINAPI
 Proxy_D3DXCompileShaderFromFile(
 								LPCSTR                          pSrcFile,
@@ -349,7 +350,7 @@ Proxy_D3DXCompileShaderFromFile(
 #endif
 
 #if defined( DX10_V00_PC )
-	#pragma comment(linker, "/EXPORT:Proxy_D3DXCompileShaderFromFile=?Proxy_D3DXCompileShaderFromFile@@YGJPBDPBU_D3D10_SHADER_MACRO@@PAUID3D10Include@@00KPAPAUID3D10Blob@@3PAPAX@Z")
+	#pragma comment(linker, "/EXPORT:Proxy_D3DXCompileShaderFromFile=?Proxy_D3DXCompileShaderFromFile@@YGJPBDPBU_D3D_SHADER_MACRO@@PAUID3DInclude@@00KPAPAUID3D10Blob@@3PAPAX@Z")
 	hr = D3DX10CompileFromMemory( pShaderData, numBytes, pSrcFile, pDefines, pInclude, pFunctionName, pProfile, Flags, 0, NULL, ppShader, ppErrorMsgs, NULL );
 #endif
 

@@ -14,6 +14,8 @@
 
 #include "tier0/platform.h"
 #include "tier0/basetypes.h"
+
+#define _SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
 #include <hash_map>
 
 #pragma warning ( disable : 4200 )

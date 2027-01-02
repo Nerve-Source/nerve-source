@@ -851,7 +851,7 @@ private:
 COptimalComboFile g_OptimalComboFile;
 
 // Proxied routines
-#pragma comment(linker, "/EXPORT:Proxy_D3DXCompileShaderFromFile=?Proxy_D3DXCompileShaderFromFile@@YGJPBDPBU_D3D10_SHADER_MACRO@@PAUID3D10Include@@00KPAPAUID3D10Blob@@3PAPAX@Z")
+#pragma comment(linker, "/EXPORT:Proxy_D3DXCompileShaderFromFile=?Proxy_D3DXCompileShaderFromFile@@YGJPBDPBU_D3D_SHADER_MACRO@@PAUID3DInclude@@00KPAPAUID3D10Blob@@3PAPAX@Z")
 HRESULT WINAPI
 Proxy_D3DXCompileShaderFromFile(LPCSTR                          pSrcFile,
 								CONST D3DXMACRO*                pDefines,

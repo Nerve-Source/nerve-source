@@ -120,7 +120,7 @@ namespace InterceptFxc
 	inline char * FindOptionD( char * pCommand )
 	{
 		char * p = pCommand;
-		while( isspace(*p) )
+		while( V_isspace(*p) )
 			++p;
 		while( *p )
 		{
@@ -243,10 +243,10 @@ namespace InterceptFxc
 			if ( !s_bNoIntercept )
 			{
 				const char * pExecutable = pCommand;
-				while( *pExecutable && isspace(*pExecutable) )
+				while( *pExecutable && V_isspace(*pExecutable) )
 					++pExecutable;
 				const char *pExecutableEnd = pExecutable;
-				while( *pExecutableEnd && !isspace(*pExecutableEnd) )
+				while( *pExecutableEnd && !V_isspace(*pExecutableEnd) )
 					++pExecutableEnd;
 
 				for( int i = 0;i < EXEC_COUNT; ++i )
@@ -258,7 +258,7 @@ namespace InterceptFxc
 						//Msg( "[shadercompile] Intercepting call to %s\n", g_pExecutables[i] );
 						
 						const char *pParameters = pExecutableEnd;
-						while( *pParameters && isspace(*pParameters) )
+						while( *pParameters && V_isspace(*pParameters) )
 							++pParameters ;
 						
 						InterceptFxc::ExecuteCommand( ( ExecutableEnum )i, pParameters, ppResponse );

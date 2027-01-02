@@ -16,14 +16,12 @@ $Configuration
 {
 	$Compiler
 	{
-		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\win32\vs2005"	[$VS2005]
-		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\win32"			[$VS2010]
+		$AdditionalIncludeDirectories	"$BASE;$(XEDK)\include\win32"
 	}
 	
 	$Linker
 	{
-		$AdditionalLibraryDirectories	"$BASE;$(XEDK)\lib\win32\vs2005"		[$VS2005]
-		$AdditionalLibraryDirectories	"$BASE;$(XEDK)\lib\win32\vs2010"		[$VS2010]
+		$AdditionalLibraryDirectories	"$BASE;$(XEDK)\lib\win32\vs2010"
 	}
 }
 

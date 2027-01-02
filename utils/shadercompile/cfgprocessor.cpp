@@ -363,7 +363,7 @@ protected:
 	IExpression *m_pDefTrue, *m_pDefFalse;
 };
 
-void CComplexExpression::Parse( char const *szExpression )
+void CComplexExpression::Parse( char const *szExpressionIn )
 {
 	Clear();
 
@@ -372,10 +372,12 @@ void CComplexExpression::Parse( char const *szExpression )
 
 	m_pRoot = m_pDefFalse;
 
-	if (szExpression)
+	if ( szExpressionIn )
 	{
-		QuickString qs( szExpression );
-		char *szExpression = qs.Get(), *szExpectEnd = szExpression + qs.Size(), *szParse = szExpression;
+		QuickString qs( szExpressionIn );
+		char *szExpression = qs.Get(); 
+		char *szExpectEnd = szExpression + qs.Size();
+		char *szParse = szExpression;
 		m_pRoot = ParseTopLevel( szParse );
 
 		if ( szParse != szExpectEnd )
@@ -393,7 +395,7 @@ IExpression * CComplexExpression::ParseTopLevel( char *&szExpression )
 	for ( ; ; )
 	{
 		// Skip whitespace
-		while ( *szExpression && isspace( *szExpression ) )
+		while ( *szExpression && V_isspace( *szExpression ) )
 		{
 			++ szExpression;
 		}
@@ -503,7 +505,7 @@ IExpression * CComplexExpression::ParseTopLevel( char *&szExpression )
 IExpression * CComplexExpression::ParseInternal( char *&szExpression )
 {
 	// Skip whitespace
-	while ( *szExpression && isspace( *szExpression ) )
+	while ( *szExpression && V_isspace( *szExpression ) )
 	{
 		++ szExpression;
 	}
@@ -515,7 +517,7 @@ IExpression * CComplexExpression::ParseInternal( char *&szExpression )
 	{
 		NULL;
 	}
-	else if ( isdigit( *szExpression ) )
+	else if ( V_isdigit( *szExpression ) )
 	{
 		long lValue = strtol( szExpression, &szExpression, 10 );
 		return Allocated( new CExprConstant( lValue ) );
@@ -545,7 +547,7 @@ IExpression * CComplexExpression::ParseInternal( char *&szExpression )
 		size_t lenVariable = 0;
 		for ( char *szEndVar = szExpression + 1; *szEndVar; ++ szEndVar, ++ lenVariable )
 		{
-			if ( !isalnum( *szEndVar ) )
+			if ( !V_isalnum( *szEndVar ) )
 			{
 				switch ( *szEndVar )
 				{
@@ -932,11 +934,11 @@ have_combo_iteration:
 
 			if ( g_bIsPS3 )
 			{
-				sprintf( pchBuffer, "-DSHADERCOMBO=%d ", m_iComboNumber );
+				sprintf( pchBuffer, "-DSHADERCOMBO=%I64d ", m_iComboNumber );
 			}
 			else
 			{
-				sprintf( pchBuffer, "/DSHADERCOMBO=%d ", m_iComboNumber );
+				sprintf( pchBuffer, "/DSHADERCOMBO=%I64d ", m_iComboNumber );
 			}
 			
 			pchBuffer += strlen( pchBuffer );
@@ -1004,7 +1006,7 @@ have_combo_iteration:
 		{
 			// Trim trailing whitespace as well
 			size_t len = ( size_t ) strlen( szLine );
-			while ( len -- > 0 && isspace( szLine[ len ] ) )
+			while ( len -- > 0 && V_isspace( szLine[ len ] ) )
 			{
 				szLine[ len ] = 0;
 			}
@@ -1058,7 +1060,7 @@ have_combo_iteration:
 				continue;
 			}
 
-			while ( *szLine && isspace(*szLine) )
+			while ( *szLine && V_isspace(*szLine) )
 			{
 				++ szLine;
 			}
@@ -1071,7 +1073,7 @@ have_combo_iteration:
 			char *pchStartRange = pchEq + 1;
 			*pchEq = 0;
 			while ( -- pchEq >= szLine &&
-				isspace( *pchEq ) )
+				V_isspace( *pchEq ) )
 			{
 				*pchEq = 0;
 			}

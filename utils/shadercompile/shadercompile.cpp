@@ -72,12 +72,12 @@ static inline UtlSymId_t int_as_symid( int x )
 
 static bool isspace_force_valid_characters( char c )
 {
-	return !!isspace( ( unsigned char )c );
+	return !!V_isspace( ( unsigned char )c );
 }
 
 static bool isalpha_force_valid_characters( char c )
 {
-	return !!isalpha( ( unsigned char )c );
+	return !!V_isalpha( ( unsigned char )c );
 }
 
 
@@ -519,7 +519,7 @@ void ErrMsgDispatchMsgLine( char const *szCommand, char *szMsgLine, char const *
 void ErrMsgDispatchInt( char *szMessage, char const *szShaderName = NULL )
 {
 	// First line is the command number "szCommand"
-	char *szCommand = ConsumeCharacters( szMessage, isspace );
+	char *szCommand = ConsumeCharacters( szMessage, V_isspace );
 	char *szMessageListing = FindNext(szCommand, "\r\n");
 	char chTerminator = *szMessageListing;
 	*( szMessageListing ++ ) = 0;
@@ -1305,7 +1305,11 @@ size_t AssembleWorkerReplyPackage( CfgProcessor::CfgEntryInfo const *pEntry, uin
 
 	GLOBAL_DATA_MTX_LOCK();
 	if ( pStComboRec )
+	{
+		CStaticCombo *pCombo = pByteCodeArray->FindByKey( nComboOfEntry );
 		pByteCodeArray->DeleteByKey( nComboOfEntry );
+		delete pCombo;
+	}
 	if( fabs( fCurTime - s_fLastInfoTime ) > 1.f )
 	{
 		Msg( "\rCompiling  %s  [ %2d remaining ] ...         \r",
@@ -1345,7 +1349,9 @@ size_t CopyWorkerReplyPackage( CfgProcessor::CfgEntryInfo const *pEntry, uint64 
 	if ( pStComboRec )
 	{
 		GLOBAL_DATA_MTX_LOCK();
+			CStaticCombo *pCombo = pByteCodeArray->FindByKey( nComboOfEntry );
 			pByteCodeArray->DeleteByKey( nComboOfEntry );
+			delete pCombo;
 		GLOBAL_DATA_MTX_UNLOCK();
 	}
 
@@ -1527,7 +1533,7 @@ void CWorkerAccumState < TMutexType > ::PrepareSubProcess( SubProcess **ppSp, Su
 		pSp->dwSvcThreadId = ThreadGetCurrentId();
 
 		char chBaseNameBuffer[0x30];
-		sprintf( chBaseNameBuffer, "SHCMPL_SUB_%08X_%08X_%08X", pSp->dwSvcThreadId, time( NULL ), GetCurrentProcessId() );
+		sprintf( chBaseNameBuffer, "SHCMPL_SUB_%08X_%I64X_%08X", pSp->dwSvcThreadId, time( NULL ), GetCurrentProcessId() );
 		pCommObjs = pSp->pCommObjs = new SubProcessKernelObjects_Create( chBaseNameBuffer );
 
 		ZeroMemory( &pSp->pi, sizeof( pSp->pi ) );
@@ -1595,6 +1601,8 @@ void CWorkerAccumState < TMutexType > ::ExecuteCompileCommandThreaded( CfgProces
 
 		HandleCommandResponse( hCombo, pResponse );
 
+		delete pResponse;
+
 		shrmem.Unlock();
 	}
 }
@@ -1657,7 +1665,7 @@ void CWorkerAccumState < TMutexType > ::HandleCommandResponse( CfgProcessor::Com
 		char chUnreportedListing[0xFF];
 		if ( !szListing )
 		{
-			sprintf( chUnreportedListing, "(0): error 0000: Compiler failed without error description, latest version of fxc.exe might give a description.", chCommandNumber );
+			sprintf( chUnreportedListing, "(0): error %s: shadercompile.cpp: Compiler failed without error description - possible DX_PROXY DLL, D3DX DLL, D3DCOMPILER DLL, or other .DLL dependency problem?", chCommandNumber );
 			szListing = chUnreportedListing;
 		}
 
@@ -1868,16 +1876,16 @@ protected:
 void Worker_ProcessCommandRange_Singleton::Startup( void )
 {
 	bool bInitializedThreadPool = false;
-	CPUInformation const *cpu = GetCPUInformation();
+	CPUInformation const &cpu = GetCPUInformation();
 
-	if ( cpu->m_nLogicalProcessors > 1 )
+	if ( cpu.m_nLogicalProcessors > 1 )
 	{
 		// Attempt to initialize thread pool
 		m_MT.pThreadPool = CommandLine()->FindParm("-singlethreaded") ? NULL : g_pThreadPool;
 		if ( m_MT.pThreadPool )
 		{
 			m_MT.tpsp.bIOThreads = false;
-			m_MT.tpsp.nThreads = cpu->m_nLogicalProcessors - 1;
+			m_MT.tpsp.nThreads = cpu.m_nLogicalProcessors - 1;
 
 			if ( m_MT.pThreadPool->Start( m_MT.tpsp ) )
 			{
@@ -2101,7 +2109,7 @@ void Shader_ParseShaderInfoFromCompileCommands( CfgProcessor::CfgEntryInfo const
 			{
 				char &rchLastChar = (*pszSm = *pShaderModel ++);
 				if ( !rchLastChar ||
-					isspace( rchLastChar ) ||
+					V_isspace( rchLastChar ) ||
 					'=' == rchLastChar )
 				{
 					rchLastChar = 0;
@@ -2733,9 +2741,9 @@ int ShaderCompile_Main( int argc, char* argv[] )
 
 				if ( !pEnd )
 					pEnd = str + strlen( str );
-				while ( pBegin && *pBegin && !isspace( *pBegin ) )
+				while ( pBegin && *pBegin && !V_isspace( *pBegin ) )
 					++ pBegin;
-				while ( pBegin && *pBegin && isspace( *pBegin ) )
+				while ( pBegin && *pBegin && V_isspace( *pBegin ) )
 					++ pBegin;
 
 				// Now parse all combo defines in [pBegin, pEnd]
