@@ -37,3 +37,5 @@ add_library(datamodel STATIC
     dmserializerkeyvalues2.cpp
     undomanager.cpp
 )
+
+nerve_target_defaults(datamodel)

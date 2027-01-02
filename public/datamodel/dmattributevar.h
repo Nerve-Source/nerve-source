@@ -13,7 +13,7 @@
 
 #include "datamodel/dmattribute.h"
 #include "tier1/utlvector.h"
-#include "Color.h"
+#include "color.h"
 #include "mathlib/vector2d.h"
 #include "mathlib/vector.h"
 #include "mathlib/vector4d.h"
@@ -1189,7 +1189,7 @@ inline void CDmaElement<T>::Init( CDmElement *pOwner, const char *pAttributeName
 template <class T>
 inline CUtlSymbolLarge CDmaElement<T>::GetElementType() const
 {
-	return this->Data().m_ElementType;
+	return this->Storage().m_ElementType;
 }
 
 template <class T>
